@@ -1,0 +1,40 @@
+// legal page copy, English. Mirrors `legal-zh.ts` key for key.
+import type { legalZh } from './legal-zh.js'
+
+export const legalEn: { [K in keyof typeof legalZh]: string } = {
+  'legal.draftNotice': 'This document is a draft and must pass legal review before release.',
+
+  'legal.terms.scope.title': 'Scope of the service',
+  'legal.terms.scope.body': 'Infinia is a local-first AI workbench released under the AGPL-3.0 licence. These terms cover the Infinia website, the account service and the plugin store (together, the "service"). Downloading the app and reading the docs need no account.',
+  'legal.terms.account.title': 'Accounts',
+  'legal.terms.account.body': 'Register with a real, accurate email address; keep your credentials safe and remain responsible for the activity under your account. If you see unauthorised use, contact us through the support email as soon as possible.',
+  'legal.terms.use.title': 'Acceptable use',
+  'legal.terms.use.body': 'Do not use the service to break applicable law or the rights of others; do not try to break its integrity, bypass its safeguards or exhaust its quotas. When you breach this section we may limit or end your use of the service.',
+  'legal.terms.plugins.title': 'Plugins and third-party content',
+  'legal.terms.plugins.body': 'Plugins in the store are provided by their publishers, who answer for them. Review the permissions a plugin declares before installing; the publisher answers for what it does on your device, and we do not warrant third-party plugins.',
+  'legal.terms.property.title': 'Intellectual property',
+  'legal.terms.property.body': "Infinia's source code is available under AGPL-3.0. You keep ownership of what you publish and grant us a licence only as far as showing and distributing plugins requires.",
+  'legal.terms.warranty.title': 'Disclaimer',
+  'legal.terms.warranty.body': 'The service is provided "as is", without warranty of any kind, express or implied, including merchantability, fitness for a particular purpose and non-infringement. Whether and how you use the service is your own judgement and at your own risk.',
+  'legal.terms.liability.title': 'Limitation of liability',
+  'legal.terms.liability.body': 'To the maximum extent the law allows, we are not liable for indirect, incidental, special or consequential damages, or for lost profit or data, arising from the use of, or the inability to use, the service.',
+  'legal.terms.changes.title': 'Changes to these terms',
+  'legal.terms.changes.body': 'We may revise these terms as the service grows. Material changes are announced on the website; continuing to use the service after an announcement means you accept the revised terms.',
+
+  'legal.privacy.collect.title': 'What we collect',
+  'legal.privacy.collect.body': 'When you register and use the account service we keep your email address, display name, creation time and a record of your recent sign-in devices; publishing a plugin keeps its package information and release records.',
+  'legal.privacy.local.title': 'Data that stays on your computer',
+  'legal.privacy.local.body': 'Conversations, projects, settings and tool configurations live in the data directory on your computer; the account and store services neither receive nor store them.',
+  'legal.privacy.models.title': 'Conversations and model providers',
+  'legal.privacy.models.body': 'Conversation content goes only to the model providers you configure, to generate replies; the account and store services never handle or keep your conversations.',
+  'legal.privacy.use.title': 'How information is used',
+  'legal.privacy.use.body': 'The information above serves and improves the account and store services only: sign-in verification, plugin distribution and abuse prevention. We do not sell your personal information.',
+  'legal.privacy.retention.title': 'How long information is kept',
+  'legal.privacy.retention.body': 'Profile data is kept while the account exists; after you delete the account we remove or anonymise it within a reasonable period, except for records the law requires us to keep.',
+  'legal.privacy.sharing.title': 'How information is shared',
+  'legal.privacy.sharing.body': 'We share your information only with your consent, on lawful request by competent authorities, or with processors the service needs (for example the mail provider that sends verification emails on our behalf).',
+  'legal.privacy.security.title': 'Security',
+  'legal.privacy.security.body': 'Traffic is encrypted with TLS and passwords are stored as salted hashes. If a breach affects your data we notify you promptly and describe what we have done and will do about it.',
+  'legal.privacy.rights.title': 'Your rights and how to reach us',
+  'legal.privacy.rights.body': 'You can review and correct your profile or delete your account in the account centre at any time; to exercise access, correction and deletion rights, write to the support email in the footer.',
+}

@@ -1,0 +1,8 @@
+{
+  "kind": "infinia-plugin",
+  "specVersion": 1,
+  "id": "app.infinia.fixture",
+  "name": "",
+  "description": "Fixture plugin for the validate rule table.",
+  "version": "1.0.0"
+}

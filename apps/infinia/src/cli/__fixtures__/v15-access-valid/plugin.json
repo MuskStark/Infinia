@@ -1,0 +1,33 @@
+{
+  "kind": "infinia-plugin",
+  "specVersion": 1,
+  "id": "app.infinia.fixture",
+  "name": "Fixture",
+  "description": "Fixture plugin for the validate rule table.",
+  "version": "1.0.0",
+  "mcpServers": [
+    {
+      "name": "echo",
+      "transport": "stdio",
+      "command": "mcp/echo-server.mjs"
+    },
+    {
+      "name": "second",
+      "transport": "http",
+      "url": "https://example.com/mcp"
+    }
+  ],
+  "skills": [
+    {
+      "path": "skills/demo"
+    }
+  ],
+  "access": {
+    "mode": "paid",
+    "price": {
+      "currency": "USD",
+      "amount": 900
+    },
+    "trialDays": 14
+  }
+}

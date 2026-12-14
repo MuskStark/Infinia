@@ -1,0 +1,429 @@
+# 桌面端发布流水线（发布卡，2026-12-13；预发布版本补，2026-12-14）。
+#
+# 触发：tag `v*`（正式发布），或 workflow_dispatch（`dry_run` 默认 true：
+# 全流程构建但不发布任何东西）。四个阶段：
+#   notes  → 版本校验（scripts/check-release-version.mjs：tag 必须是
+#            vX.Y.Z 或 vX.Y.Z-preview.N，且 = packages/desktop 的版本——桌面
+#            应用 `app.getVersion()` 报的就是它；版本提升是发布提交自己的事）
+#            → 上一 tag..本 tag 的提交信息门禁（第一个 tag：区间从根提交算起）
+#            → changelog.mjs 生成发布说明（无 feat/fix 且无 release-notes/
+#            v<版本>.md 时按「不许空更新」规则失败；预览版本的说明以固定的
+#            Developer Preview 横幅开头）。
+#   verify → 在 ubuntu 上把 CI 的确定性门禁重跑一遍（provenance/boundaries/
+#            file-size + 全 workspace typecheck + test）。选这条而不是用 gh 查
+#            CI 结果：不依赖两个 workflow 的时序与查询 API，发布永远不在红的
+#            源码上构建；端到端冒烟仍由 CI 负责（同一提交已跑过）。
+#   build  → 三平台矩阵打包，全部不带签名（无 Apple Developer ID / 无
+#            Authenticode，成本决定；以后买证书 = 加一步签名，其它不变）：
+#              macos-15     universal：.zip（Squirrel.Mac 更新源要 zip）+ .dmg
+#              windows-latest x64：NSIS .exe（SmartScreen 会警告，可继续安装）
+#              ubuntu-latest  x64：AppImage
+#            产物镜像到 https://www.infinia.fyi/downloads/<version>/<file> 由
+#            部署流水线负责（deploy-cloud）；GitHub Release 是备用下载源
+#            （中国用户运行时不依赖 GitHub）。
+#   feed   → 生成应用今天真实会读的更新源文件：只有 macOS 的 Squirrel.Mac
+#             releases.json（specs/desktop「更新源文件」；条目带 `signed: false`
+#             的诚实标记，url 指向 infinia.fyi 镜像，notes = 生成的发布说明），
+#             外加每个产物的 SHA256SUMS.txt。
+#            Windows / Linux 今天【不产生】更新源：内置 autoUpdater 没有
+#            NSIS / AppImage 后端。Windows 要自动更新需要 electron-updater
+#            （NSIS latest.yml）或 Squirrel.Windows 模块 + RELEASES（都是未来
+#            的依赖决策，加包 + 一个 feed 文件，不影响本次结构）；Linux 按
+#            specs/desktop R17 一直走「重新下载 AppImage」，不做自动更新。
+#   publish → `gh release create` 挂上全部产物 + SHA256SUMS.txt +
+#            releases.json + 发布说明（dry_run 跳过）。只在【公开仓库】
+#            （github.event.repository.private == false）创建：私有开发仓库里
+#            的 tag 运行是一场完整彩排（除创建 Release 外全做）。预览版本带
+#            `--prerelease`，标题 `Infinia v0.1.0-preview.1 — Developer
+#            Preview 1`；稳定版标题 `Infinia v0.1.0`（specs/desktop
+#            〔2026-12-14 补 · 预发布版本〕）。
+#
+# 诚实提醒：范围里的历史提交（v5.0.0 之后）有非 Conventional/带 CJK 的提交，
+# 提交门禁会如实拒绝——首个正式发布前需要把区间内的提交整理干净再打 tag。
+
+name: Release desktop
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build everything but publish nothing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+# Files travel between jobs through the Actions CACHE, never as artifacts:
+# artifact storage is one quota for every private repository of the account
+# (a neighbouring repository's 2.5 GB of old artifacts already exhausts it),
+# while the cache has its own per-repository allowance.
+env:
+  CACHE_PREFIX: release-${{ github.run_id }}
+
+concurrency:
+  group: release-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  notes:
+    name: Version check and release notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prev: ${{ steps.version.outputs.prev }}
+      to: ${{ steps.version.outputs.to }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          # These jobs run plain Node scripts only; there is no Yarn to cache.
+          package-manager-cache: false
+
+      # tag 推送：语法门禁（vX.Y.Z / vX.Y.Z-preview.N）+ 与 packages/desktop 的
+      # version 相等，都走 scripts/check-release-version.mjs（specs/desktop
+      # 〔2026-12-14 补 · 预发布版本〕）；手动触发没有 tag：版本直接取
+      # package.json（同样过语法门禁）。
+      - name: Resolve version and range
+        id: version
+        run: |
+          set -euo pipefail
+          desktop_version=$(node -p "require('./packages/desktop/package.json').version")
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="$GITHUB_REF_NAME"
+            json=$(node scripts/check-release-version.mjs --tag "$tag" --package packages/desktop/package.json --json)
+            version=$(node -p "JSON.parse(process.argv[1]).version" "$json")
+            to="$tag"
+          else
+            version="$desktop_version"
+            node scripts/check-release-version.mjs --version "$version" > /dev/null
+            to="$GITHUB_SHA"
+          fi
+          # The FIRST tag has no predecessor: `git describe` answers nothing and
+          # the range falls back to the root commit (changelog.mjs includes the
+          # root itself; the commit gate tolerates the empty or root-only range).
+          prev=$(git describe --tags --match 'v*' --abbrev=0 "$to^" 2>/dev/null || true)
+          if [ -z "$prev" ]; then
+            prev=$(git rev-list --max-parents=0 HEAD | tail -1)
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prev=$prev" >> "$GITHUB_OUTPUT"
+          echo "to=$to" >> "$GITHUB_OUTPUT"
+          echo "release $version: $prev..$to"
+
+      - name: Commit message gate (previous tag..this tag)
+        run: node scripts/check-commits.mjs --range "${{ steps.version.outputs.prev }}..${{ steps.version.outputs.to }}"
+
+      # --write 更新 runner 上的 CHANGELOG.md（仅证明真实可用）；发布说明本体
+      # 从 stdout 捕获（--write 的回执走 stderr）。没有 feat/fix 且没有
+      # release-notes/v<version>.md 时脚本按「不许空更新」退出 1。
+      - name: Generate release notes
+        run: |
+          node scripts/changelog.mjs \
+            --from "${{ steps.version.outputs.prev }}" \
+            --to "${{ steps.version.outputs.to }}" \
+            --version "${{ steps.version.outputs.version }}" \
+            --write \
+            --notes-file "release-notes/v${{ steps.version.outputs.version }}.md" \
+            > notes-body.md
+          echo "version=${{ steps.version.outputs.version }}" > version.txt
+
+      - name: Stage the notes where the later jobs expect them
+        run: |
+          mkdir -p artifacts/release-notes
+          mv notes-body.md version.txt artifacts/release-notes/
+      - uses: actions/cache/save@v4
+        with:
+          path: artifacts/release-notes
+          key: ${{ env.CACHE_PREFIX }}-notes
+
+  verify:
+    name: Gates, typecheck and tests (CI parity)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Enable corepack (pinned Yarn 4)
+        shell: bash
+        run: corepack enable
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          cache: yarn
+
+      - name: Install workspace dependencies (single root lockfile)
+        run: yarn install --immutable
+
+      - name: Build vendored Cherry UI
+        run: corepack yarn workspace @cherrystudio/ui run build
+
+      - name: Provenance gate
+        run: node scripts/check-provenance.mjs
+
+      - name: Boundaries gate
+        run: node scripts/check-boundaries.mjs
+
+      - name: File size gate
+        run: node scripts/check-file-size.mjs --root packages --root apps/infinia --root scripts
+
+      - name: Typecheck v2 workspaces
+        run: >
+          corepack yarn workspaces foreach --all --topological-dev
+          --include '@infinia/v2-*' run typecheck
+
+      - name: Test v2 workspaces
+        run: >
+          corepack yarn workspaces foreach --all --topological-dev
+          --include '@infinia/v2-*' run test
+
+  build:
+    name: Package (${{ matrix.id }})
+    needs: [notes, verify]
+    timeout-minutes: 60
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: mac
+            os: macos-15
+            target: mac
+            args: --universal
+          - id: win
+            os: windows-latest
+            target: win
+            args: ''
+          - id: linux
+            os: ubuntu-latest
+            target: linux
+            args: ''
+    env:
+      # 无证书决定（2026-12-13）：全平台不签名。electron-builder 的身份探测
+      # 关掉；electron-builder.yml 里 mac.identity 已是 null。以后买证书只加
+      # 一步签名（注入 identity / signtool），流水线结构不变。
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Enable corepack (pinned Yarn 4)
+        shell: bash
+        run: corepack enable
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          # No `cache: yarn` here: on windows-latest setup-node probes the
+          # package manager before corepack's shims win the PATH and finds the
+          # runner's global Yarn 1 ("packageManager defines yarn@4..."), which
+          # fails the job before it starts. The install costs a minute more.
+          package-manager-cache: false
+
+      - name: Install workspace dependencies (single root lockfile)
+        run: corepack yarn install --immutable
+
+      - name: Build vendored Cherry UI
+        run: corepack yarn workspace @cherrystudio/ui run build
+
+      - name: Build infinia host
+        run: corepack yarn workspace @infinia/v2-infinia run build
+
+      - name: Build web bundle
+        run: corepack yarn workspace @infinia/v2-web run build
+
+      # The Electron app itself (main + preload): electron-builder packs
+      # `dist/**`; without this step the asar has no entry and the packaging
+      # step fails with "dist/main/index.js was not found in this archive".
+      - name: Build desktop shell
+        run: corepack yarn workspace @infinia/v2-desktop run build
+
+      # 包脚本先跑 prepare-host.mjs（宿主 dist + web bundle + 生产依赖闭包），
+      # 再 electron-builder。矩阵参数追加在脚本尾部（yarn run 转发）。
+      - name: Package desktop (${{ matrix.target }})
+        run: corepack yarn workspace @infinia/v2-desktop run package:${{ matrix.target }} ${{ matrix.args }}
+
+      - name: Collect artifacts
+        shell: bash
+        run: |
+          mkdir -p "artifacts/dist-${{ matrix.id }}"
+          cp packages/desktop/release/*.zip "artifacts/dist-${{ matrix.id }}/" 2>/dev/null || true
+          cp packages/desktop/release/*.dmg "artifacts/dist-${{ matrix.id }}/" 2>/dev/null || true
+          cp packages/desktop/release/*.exe "artifacts/dist-${{ matrix.id }}/" 2>/dev/null || true
+          cp packages/desktop/release/*.AppImage "artifacts/dist-${{ matrix.id }}/" 2>/dev/null || true
+          ls -l "artifacts/dist-${{ matrix.id }}/"
+
+      - uses: actions/cache/save@v4
+        with:
+          path: artifacts/dist-${{ matrix.id }}
+          key: ${{ env.CACHE_PREFIX }}-dist-${{ matrix.id }}
+          # Written so that the Linux feed/publish jobs can read it back.
+          enableCrossOsArchive: true
+
+  feed:
+    name: Update feed and checksums
+    needs: [notes, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          # These jobs run plain Node scripts only; there is no Yarn to cache.
+          package-manager-cache: false
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: artifacts/release-notes
+          key: ${{ env.CACHE_PREFIX }}-notes
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: artifacts/dist-mac
+          key: ${{ env.CACHE_PREFIX }}-dist-mac
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: artifacts/dist-win
+          key: ${{ env.CACHE_PREFIX }}-dist-win
+          fail-on-cache-miss: true
+          # Must match the save side: cross-OS entries are only restored with
+          # this on.
+          enableCrossOsArchive: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: artifacts/dist-linux
+          key: ${{ env.CACHE_PREFIX }}-dist-linux
+          fail-on-cache-miss: true
+
+      # 只有 macOS 的 releases.json 是应用今天真实读取的更新源（specs/desktop
+      # 「更新源文件」）。url 指向云镜像；GitHub Release 只是备用源。signed:
+      # false = 产物未签名，应用据此走「发现新版 → 手动下载」而不是一条装不
+      # 完的自动安装（specs/desktop 〔2026-12-13 补〕）。
+      - name: Build macOS update feed
+        run: |
+          set -euo pipefail
+          version=$(tail -1 artifacts/release-notes/version.txt | sed 's/^version=//')
+          zip_path=$(find artifacts/dist-mac -name '*-mac.zip' | head -1)
+          if [ -z "$zip_path" ]; then
+            echo "::error::no macOS zip in dist-mac (Squirrel.Mac needs the zip)"
+            exit 1
+          fi
+          node scripts/build-update-feed.mjs macos \
+            --version "$version" \
+            --zip "$zip_path" \
+            --notes-file artifacts/release-notes/notes-body.md \
+            --base-url https://www.infinia.fyi/downloads \
+            --out feed
+          {
+            cat feed/releases.json
+            echo "# Windows / Linux update sources are not produced: the built-in"
+            echo "# autoUpdater has no NSIS or AppImage backend in this repository."
+            echo "# Windows auto-update needs electron-updater (NSIS latest.yml) or"
+            echo "# electron-builder-squirrel-windows + RELEASES (a future dependency"
+            echo "# decision). Linux updates stay manual per specs/desktop R17."
+          } > feed/README-updates.txt
+
+      - name: SHA256 checksums over every asset
+        run: |
+          set -euo pipefail
+          # Asset names contain spaces ("Infinia Setup 0.1.0-preview.1.exe"),
+          # so the list travels as null-separated records, not word splitting.
+          args=()
+          while IFS= read -r -d '' f; do args+=(--file "$f"); done < <(
+            find artifacts/dist-mac artifacts/dist-win artifacts/dist-linux -type f -print0 | sort -z
+          )
+          node scripts/build-update-feed.mjs sums "${args[@]}" --out feed/SHA256SUMS.txt
+          cat feed/SHA256SUMS.txt
+
+      - uses: actions/cache/save@v4
+        with:
+          path: feed
+          key: ${{ env.CACHE_PREFIX }}-update-feed
+
+  publish:
+    name: GitHub Release (fallback download source)
+    needs: [notes, build, feed]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Releases exist only on the PUBLIC repository (the dev repository's tag
+    # run is a full rehearsal: everything except this job). dry_run (manual
+    # dispatch default true) builds without publishing; a tag push publishes.
+    if: github.event_name == 'push' && github.event.repository.private == false && inputs.dry_run != true
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          # These jobs run plain Node scripts only; there is no Yarn to cache.
+          package-manager-cache: false
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: artifacts/release-notes
+          key: ${{ env.CACHE_PREFIX }}-notes
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: artifacts/dist-mac
+          key: ${{ env.CACHE_PREFIX }}-dist-mac
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: artifacts/dist-win
+          key: ${{ env.CACHE_PREFIX }}-dist-win
+          fail-on-cache-miss: true
+          # Must match the save side: cross-OS entries are only restored with
+          # this on.
+          enableCrossOsArchive: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: artifacts/dist-linux
+          key: ${{ env.CACHE_PREFIX }}-dist-linux
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: feed
+          key: ${{ env.CACHE_PREFIX }}-update-feed
+          fail-on-cache-miss: true
+      - name: Put the feed where the release step reads it
+        run: |
+          mkdir -p artifacts/update-feed
+          cp feed/* artifacts/update-feed/
+
+      - name: Create the GitHub Release
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          # Release identity (specs/desktop 〔2026-12-14 补 · 预发布版本〕):
+          # previews are `--prerelease` and titled
+          # "Infinia v0.1.0-preview.1 — Developer Preview 1"; stable releases
+          # are plain "Infinia v0.1.0".
+          title=$(node -p "require('./scripts/lib/version.mjs').releaseTitle(process.argv[1])" "$tag")
+          args=()
+          if node -e "process.exit(require('./scripts/lib/version.mjs').parseTag(process.argv[1]).preview === null ? 1 : 0)" "$tag"; then
+            args+=(--prerelease)
+          fi
+          mkdir -p assets
+          find artifacts/dist-mac artifacts/dist-win artifacts/dist-linux -type f -exec cp {} assets/ \;
+          cp artifacts/update-feed/releases.json artifacts/update-feed/SHA256SUMS.txt assets/
+          ls -l assets/
+          gh release create "$tag" \
+            --title "$title" \
+            --notes-file artifacts/release-notes/notes-body.md \
+            "${args[@]}" \
+            assets/*

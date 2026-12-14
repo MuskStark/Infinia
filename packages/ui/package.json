@@ -1,0 +1,46 @@
+{
+  "name": "@infinia/v2-ui",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -b tsconfig.json",
+    "test": "tsc -b tsconfig.json && vitest run",
+    "build": "tsc -b tsconfig.json",
+    "build:demo": "vite build"
+  },
+  "dependencies": {
+    "@cherrystudio/ui": "workspace:*",
+    "@hookform/resolvers": "^5.0.0",
+    "@infinia/v2-protocol": "workspace:*",
+    "@radix-ui/react-switch": "^1.4.1",
+    "@tailwindcss/vite": "^4.1.13",
+    "@tanstack/react-virtual": "^3.14.31",
+    "@vitejs/plugin-react": "^6.3.0",
+    "fast-diff": "^1.3.0",
+    "i18next": "^27.2.10",
+    "lucide-react": "^0.545.0",
+    "motion": "^12.42.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-hook-form": "^7.55.0",
+    "react-i18next": "^18.0.3",
+    "tailwindcss": "^4.1.13",
+    "vite": "^8.4.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.0.1",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./styles.css": "./src/styles/index.css"
+  }
+}

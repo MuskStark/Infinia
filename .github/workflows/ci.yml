@@ -1,0 +1,146 @@
+# CI 最小版（rebuild plan 卡：CI 最小版）。
+#
+# 一个 job，跑 v2 重建的全部门禁（计划 §9.1 的命令串）：
+#   install → 构建 vendor/cherry-ui → provenance / boundaries / file-size 门禁
+#   → 门禁脚本自身测试 → 全 workspace typecheck + test → git diff --check。
+#
+# 〔2026-12-13〕v1 已整体移除，工作区里只剩 v2 与 vendor/cherry-ui。
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # 完整历史：提交信息门禁（check-commits）按 PR 的 base..merge 或推送区间
+      # 取提交；浅克隆里取不到区间端点。
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # 根 package.json 的 packageManager 钉住 yarn@4.18.0。corepack 必须在
+      # actions/setup-node 之前启用，setup-node 的 `cache: yarn` 才能 resolve 到
+      # Yarn 4 的全局缓存目录（runner 预装的是 Yarn 1，会算错缓存目录）。
+      - name: Enable corepack (pinned Yarn 4)
+        shell: bash
+        run: corepack enable
+
+      # Node 26 是当前 LTS 主版本（2026-10 起），与开发机一致（本机 Node 26.1.0）。
+      # 写死主版本号：仓库没有 .nvmrc，根 package.json 也没有 engines 字段，
+      # node-version-file 无从读取。
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          cache: yarn
+
+      - name: Install workspace dependencies (single root lockfile)
+        run: yarn install --immutable
+
+      # vendor/cherry-ui（@cherrystudio/ui，整份移植的上游组件库）git 里没有
+      # dist/；packages/ui 与 packages/web 的 typecheck/test 依赖它的构建产物。
+      - name: Build vendored Cherry UI
+        run: corepack yarn workspace @cherrystudio/ui run build
+
+      - name: Provenance gate
+        run: node scripts/check-provenance.mjs
+
+      - name: Boundaries gate
+        run: node scripts/check-boundaries.mjs
+
+      # 与根 package.json 的 `yarn gates` 同一条命令：v1 移除后 `--root packages`
+      # 不再扫到旧包。
+      - name: File size gate
+        run: node scripts/check-file-size.mjs --root packages --root apps/infinia --root scripts
+
+      # 门禁脚本自身的测试（§9.1 的 node --test 串，另含 R0.6 的
+      # third-party-inventory；fixture 自足，不触真实 lockfile）。
+      - name: Gate script tests
+        run: >
+          node --test
+          scripts/check-provenance.test.mjs
+          scripts/check-boundaries.test.mjs
+          scripts/audit-similarity.test.mjs
+          scripts/check-file-size.test.mjs
+          scripts/third-party-inventory.test.mjs
+          scripts/check-window-chrome.test.mjs
+          scripts/check-commits.test.mjs
+          scripts/changelog.test.mjs
+          scripts/build-update-feed.test.mjs
+          scripts/store-official-lib.test.mjs
+          scripts/version.test.mjs
+          scripts/check-release-version.test.mjs
+          scripts/deploy-version.test.mjs
+
+      # 提交信息门禁（发布卡）：每条提交必须是英文 Conventional Commits，
+      # 主题与正文不得出现 CJK 字符；merge 提交跳过；空区间通过。
+      - name: Commit message gate (pull_request)
+        if: github.event_name == 'pull_request'
+        run: >
+          node scripts/check-commits.mjs
+          --range ${{ github.event.pull_request.base.sha }}..${{ github.sha }}
+
+      # push：github.event.before 是推送前的头（新分支首推为全零 —— 没有区间，
+      # 直接通过；发布卡规则与 check-commits 的"空区间通过"一致）。
+      - name: Commit message gate (push)
+        if: github.event_name == 'push'
+        run: |
+          before="${{ github.event.before }}"
+          if [ "$before" = "0000000000000000000000000000000000000000" ]; then
+            echo "new branch: nothing to check"
+            exit 0
+          fi
+          node scripts/check-commits.mjs --range "$before"..${{ github.sha }}
+
+      # 只对 @infinia/v2-* 跑：vendor/cherry-ui 的套件自成一体，不在这里跑。
+      - name: Typecheck v2 workspaces
+        run: >
+          corepack yarn workspaces foreach --all --topological-dev
+          --include '@infinia/v2-*' run typecheck
+
+      - name: Test v2 workspaces
+        run: >
+          corepack yarn workspaces foreach --all --topological-dev
+          --include '@infinia/v2-*' run test
+
+      # 端到端冒烟（R2.14 + 快照接线卡）：构建宿主与 web 产物后，对构建产物跑
+      # scripts/e2e-v2.mjs。假上游与宿主都绑 127.0.0.1，ubuntu runner 可用；
+      # 脚本自带 INFINIA_TOKEN 等环境变量，不依赖任何 CI secrets。
+      - name: Build infinia host
+        run: corepack yarn workspace @infinia/v2-infinia run build
+
+      - name: Build web bundle
+        run: corepack yarn workspace @infinia/v2-web run build
+
+      # 文档站的构建（收尾卡 item 6）：@infinia/v2-docs 的 typecheck/test 已被
+      # 上面的 @infinia/v2-* foreach 覆盖，build（tsc -b + build.mjs，产出并
+      # 校验文档）此前没有单独步骤，这里补上。
+      - name: Build docs site
+        run: corepack yarn workspace @infinia/v2-docs run build
+
+      # 官网（卡 R10）：@infinia/v2-website 的构建——云宿主以 `--web <dir>` 托管的
+      # 就是这份产物；typecheck/test 已被上面的 foreach 覆盖。
+      - name: Build website
+        run: corepack yarn workspace @infinia/v2-website run build
+
+      - name: End-to-end smoke (fake upstream + host, loopback only)
+        run: node scripts/e2e-v2.mjs
+
+      # 云端三方集成（R10.21，发布卡补进 CI）：真 cloud + 真 app 进程，
+      # 只走 HTTP，全部绑 127.0.0.1；需要宿主 dist、官网 dist 与 packages/cloud
+      # 的编译产物（cloud 的 build 只做 tsc -b）。
+      - name: Build cloud domain package
+        run: corepack yarn workspace @infinia/v2-cloud run build
+
+      - name: End-to-end cloud (cloud + app + website, loopback only)
+        run: node scripts/e2e-cloud.mjs
+
+      - name: Whitespace check
+        run: git diff --check

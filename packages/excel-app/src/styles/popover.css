@@ -1,0 +1,341 @@
+/* Popovers of the Excel splitter wizard (specs/excel/SPEC.md R30–R31, R33, R35):
+   the split-by menu and the two pickers. All of them are absolutely positioned
+   against .xl-inner by ui/place.ts, so they never push the step content down. */
+
+.xl-popover {
+  position: absolute;
+  z-index: 3;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  box-shadow: var(--shadow-md);
+}
+
+/* A listbox inside may hold the DOM focus; the highlight marks the active option. */
+.xl-popover:focus,
+.xl-popover:focus-visible {
+  outline: none;
+}
+
+.xl-popover .xl-ico {
+  color: var(--text-3);
+}
+
+/* ── Split-by menu ────────────────────────────────────────────────────────── */
+
+/* Its min-width is the trigger's width, set inline by ui/Popover.tsx. */
+.xl-menu {
+  width: max-content;
+  max-width: min(320px, 100%);
+  padding: 4px;
+}
+
+.xl-opt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.xl-opt:hover,
+.xl-opt.is-hl {
+  background: var(--bg-hover);
+}
+
+.xl-opt.is-on {
+  background: var(--accent-soft);
+}
+
+.xl-opt .xl-ico {
+  margin-left: auto;
+  color: var(--accent);
+}
+
+.xl-grp {
+  padding: 7px 8px 3px;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+}
+
+.xl-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
+/* ── Pickers (file and folder) ────────────────────────────────────────────── */
+
+.xl-picker {
+  z-index: 4;
+  width: min(620px, 100%);
+  padding: 8px;
+}
+
+.xl-picker-folder {
+  width: min(560px, 100%);
+}
+
+.xl-pick-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 8px;
+}
+
+.xl-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 0;
+  min-width: 120px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+}
+
+.xl-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.xl-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+.xl-search input::placeholder {
+  color: var(--text-3);
+}
+
+.xl-upbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.xl-upbtn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.xl-upbtn:disabled {
+  color: var(--text-3);
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* 「从电脑中选择…」 (specs/excel R36): the host-side native picker, last in .xl-pick-top,
+   with the same height, radius, border and font tokens as its neighbour .xl-upbtn. */
+
+.xl-crumb {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+
+.xl-picker-folder .xl-crumb {
+  flex: 1 1 0;
+}
+
+.xl-crumb button,
+.xl-crumb-cur {
+  flex: none;
+  max-width: 160px;
+  padding: 3px 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.xl-crumb button {
+  cursor: pointer;
+}
+
+.xl-crumb button:hover {
+  background: var(--bg-hover);
+}
+
+.xl-crumb i {
+  flex: none;
+  color: var(--text-3);
+  font-style: normal;
+}
+
+.xl-crumb-cur {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.xl-plist {
+  max-height: 282px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  /* Thin and out of sight at rest, like the host's scroll areas; the thumb appears over the list. */
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.xl-plist:hover {
+  scrollbar-color: var(--border) transparent;
+}
+
+.xl-plist:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Nothing to list at all (no project behind the picker): keep the focusable box, drop its frame. */
+.xl-plist.xl-plist-bare {
+  border-color: transparent;
+}
+
+.xl-prow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.xl-prow:last-child {
+  border-bottom: 0;
+}
+
+.xl-prow:hover,
+.xl-prow.is-hl {
+  background: var(--bg-hover);
+}
+
+/* The file that is in the field right now. */
+.xl-prow.is-cur {
+  background: var(--accent-soft);
+}
+
+.xl-prow-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xl-prow .xl-mut {
+  flex: none;
+  font-size: var(--fs-12);
+}
+
+.xl-prow > .xl-ico:last-child {
+  color: var(--text-3);
+}
+
+.xl-prow > .xl-ico.xl-prow-check {
+  color: var(--accent);
+}
+
+.xl-prow > .xl-ico.xl-prow-fico {
+  color: var(--text-2);
+}
+
+.xl-pempty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 26px 12px;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+  text-align: center;
+}
+
+.xl-pempty .xl-ico {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 2px;
+  stroke-width: 1.5;
+}
+
+.xl-prow-new {
+  height: 36px;
+  color: var(--text-2);
+}
+
+.xl-prow-new .xl-ph {
+  color: var(--text-3);
+}
+
+.xl-prow-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+.xl-pnote {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 4px 2px;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+}
+
+.xl-pnote .xl-ico {
+  width: 14px;
+  height: 14px;
+}
+
+.xl-pfoot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 2px 2px;
+}
+
+.xl-pfoot .xl-hint {
+  flex: 1;
+  margin: 0;
+}

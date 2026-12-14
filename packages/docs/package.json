@@ -1,0 +1,15 @@
+{
+  "name": "@infinia/v2-docs",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc -b tsconfig.json",
+    "test": "tsc -b tsconfig.json && vitest run",
+    "build": "tsc -b tsconfig.json && node build.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

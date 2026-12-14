@@ -1,0 +1,32 @@
+# Docker build context for the cloud image (card R10.20): everything the
+# in-image `yarn install` + workspace builds do not need, plus the trees that
+# must never enter a container (local data, secrets, the pre-rebuild lines).
+
+# VCS and tooling state
+.git
+.github
+.idea
+.zcode
+.zcode*
+.infinia
+coverage
+
+# Installed dependencies and build outputs (rebuilt inside the image)
+node_modules
+**/node_modules
+**/dist
+**/dist-demo
+**/*.tsbuildinfo
+# Desktop packaging output (about 1 GB of DMG / unpacked app on a dev machine)
+**/release
+packages/desktop/build
+
+# Local data directories and secrets
+user-data
+**/user-data
+secrets
+*.sqlite
+*.sqlite3
+
+# Release / docs artefacts not needed for the cloud image
+CHANGELOG.md

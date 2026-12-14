@@ -1,0 +1,130 @@
+/* Excel splitter wizard — step bar and the source strip (specs/excel/SPEC.md R29, R31). */
+
+/* ── Step bar ──────────────────────────────────────────────────────────────── */
+
+.xl-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+/* 32 px hit area drawn where the 20 px circle sits: the negative margin keeps the layout. */
+.xl-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  margin: -6px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.xl-step-n {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bg-muted);
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.xl-step[aria-current='step'] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.xl-step[aria-current='step'] .xl-step-n {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.xl-step.is-done {
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.xl-step.is-done .xl-step-n {
+  background: var(--bg-hover);
+}
+
+.xl-step.is-done:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.xl-step.is-done:hover:not(:disabled) .xl-step-n {
+  background: var(--bg-muted);
+}
+
+.xl-step-n .xl-ico {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.5;
+}
+
+.xl-step:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Source strip, icon blocks ────────────────────────────────────────────── */
+
+.xl-src {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg-subtle);
+}
+
+.xl-src-name {
+  /* min-width: 0 as a flex child lets a long absolute path ellipsize (specs/excel R36). */
+  min-width: 0;
+  max-width: 60%;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xl-src .xl-grow {
+  flex: 1;
+}
+
+/* The workbook icon block; the same measure as the tools page list. */
+.xl-xico {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.xl-xico .xl-ico {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2;
+}
+
+.xl-xico-sm {
+  width: 20px;
+  height: 20px;
+}

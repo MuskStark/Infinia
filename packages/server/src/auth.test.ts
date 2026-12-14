@@ -1,0 +1,54 @@
+import Fastify from 'fastify'
+import { describe, expect, it } from 'vitest'
+
+import { addBearerAuth } from './auth.js'
+
+const TOKEN = 't0k3n'
+
+/** A bare instance with one protected route — the hook under test is the only guard. */
+async function buildApp() {
+  const app = Fastify()
+  addBearerAuth(app, TOKEN)
+  app.get('/api/v1/ping', async () => ({ ok: true }))
+  app.get('/api/v1/health', async () => ({ status: 'ok' }))
+  await app.ready()
+  return app
+}
+
+async function statusOf(app: Awaited<ReturnType<typeof buildApp>>, url: string, token?: string): Promise<number> {
+  const response = await app.inject({
+    method: 'GET',
+    url,
+    headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
+  })
+  return response.statusCode
+}
+
+describe('bearer auth — an API path is recognised after percent-decoding', () => {
+  it('protects the plain API path', async () => {
+    const app = await buildApp()
+    expect(await statusOf(app, '/api/v1/ping')).toBe(401)
+    expect(await statusOf(app, '/api/v1/ping', TOKEN)).toBe(200)
+  })
+
+  it.each([
+    ['one encoded letter', '/%61pi/v1/ping'],
+    ['encoded slash', '/api%2Fv1/ping'],
+    ['every letter encoded', '/%61%70%69/v1/ping'],
+    ['encoded inside a segment', '/api/v%31/ping'],
+    ['with a query string', '/%61pi/v1/ping?x=1'],
+  ])('protects the API path reached as %s (%s)', async (_label, url) => {
+    const app = await buildApp()
+    // The request reaches a route only when the decoder is applied; a 404
+    // is as good as a 401 there — what must never happen is a 200.
+    const anonymous = await statusOf(app, url)
+    expect(anonymous).not.toBe(200)
+    expect(await statusOf(app, url, TOKEN)).not.toBe(401)
+  })
+
+  it('keeps GET /api/v1/health and static paths public', async () => {
+    const app = await buildApp()
+    expect(await statusOf(app, '/api/v1/health')).toBe(200)
+    expect(await statusOf(app, '/%61pi/v1/health')).toBe(200)
+  })
+})

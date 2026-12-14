@@ -1,0 +1,67 @@
+/*
+ * Infinia overrides of the upstream shadcn variable contract.
+ *
+ * Loaded after @cherrystudio/ui/dist/styles/theme.css, this file re-points
+ * the canonical variables at the Infinia design tokens (./tokens.css).
+ * Light values under :root, dark under .dark — identical bodies, because
+ * every value is a var() reference into tokens.css, which flips its own
+ * values via [data-theme="dark"].
+ *
+ * Deliberately NOT overridden (upstream defaults stand): --accent (name
+ * collision — tokens.css's brand honey wins the cascade), --border,
+ * --success, --info (same-name tokens win naturally), --chart-1..5,
+ * --sidebar-*, --destructive-foreground and the whole product layer.
+ */
+
+:root {
+  /* surfaces */
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--bg);
+  --card-foreground: var(--text);
+  --popover: var(--bg);
+  --popover-foreground: var(--text);
+  --secondary: var(--bg-muted);
+  --secondary-foreground: var(--text);
+  --muted: var(--bg-muted);
+  --muted-foreground: var(--text-2);
+
+  /* brand */
+  --primary: var(--accent);
+  --primary-foreground: var(--text-on-accent);
+
+  /* status */
+  --destructive: var(--danger);
+  --warning: var(--accent);
+
+  /* strokes and focus */
+  --input: var(--border-strong);
+  --ring: var(--accent);
+
+  /* shadcn radius input — Cherry Studio's 10px (specs/web R125) */
+  --radius: 10px;
+}
+
+.dark {
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--bg);
+  --card-foreground: var(--text);
+  --popover: var(--bg);
+  --popover-foreground: var(--text);
+  --secondary: var(--bg-muted);
+  --secondary-foreground: var(--text);
+  --muted: var(--bg-muted);
+  --muted-foreground: var(--text-2);
+
+  --primary: var(--accent);
+  --primary-foreground: var(--text-on-accent);
+
+  --destructive: var(--danger);
+  --warning: var(--accent);
+
+  --input: var(--border-strong);
+  --ring: var(--accent);
+
+  --radius: 10px;
+}

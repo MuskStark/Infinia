@@ -1,0 +1,233 @@
+/*
+ * Project-driven session list bar (specs/web R111–R112, card P3; card F1.3
+ * built the column, card U4 reshaped it to the Cherry reference, card U14
+ * removed its collapse).
+ *
+ * Ported from Cherry Studio (AGPL-3.0), main@d8130a121a27e6cab56139b4d9b5ea42b7b25cca:
+ *   - src/renderer/components/Sidebar/Sidebar.tsx — the panel shell: header
+ *     row, scroll region, empty-state slot, and the resize handle on the
+ *     right edge with its hover-reveal line.
+ *   - src/renderer/components/Sidebar/SidebarList.tsx — the list-of-rows
+ *     structure and context-menu wiring (see SessionRow).
+ * Modified by Infinia, 2026: the upstream data (shortcut registry, window
+ * chrome, footer, icon band) is replaced entirely by injected props — the
+ * sessions array, a statusOf lookup, and per-action callbacks; grouping,
+ * status dots, collapse and localStorage width persistence are new, icons
+ * are drawn locally, and every visible string is i18n. Card U4 (R82) made
+ * the column one flat pinned-first list with a disabled「添加智能体」
+ * placeholder header; card U14 (R106) removed the column's own collapse.
+ * Rewritten (card P3, R111): the column is PROJECT-driven — the header row
+ * is an enabled「＋ 新建项目」button plus a「⋯」menu (折叠/展开所有项目),
+ * and the body lists project groups (server R5 order) each with a project
+ * row (chevron collapse + hover「⋯」menu), an always-visible「＋ 新对话」
+ * row and its sessions nested flat (R82 row anatomy, pinned-first, no date
+ * buckets). Legacy sessions (R112) ride the host-root project or trail in
+ * the 未归属对话 group. Collapse state persists per project
+ * (projectCollapse.ts). Width handling (R82 band-shared store) is unchanged.
+ */
+import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, type SessionStatusTone } from '@infinia/v2-ui'
+import type { Project, Session } from '@infinia/v2-protocol'
+
+import { UNASSIGNED_GROUP_ID, buildProjectGroups } from './projects.js'
+import { useCollapsedProjects } from './projectCollapse.js'
+import { MoreIcon, NewSessionIcon } from './icons.js'
+import { ProjectRow } from './ProjectRow.js'
+import { SessionRow } from './SessionRow.js'
+import { useSidebarWidth } from './width.js'
+
+/**
+ * Live status of one session, projected from the shell's SessionView.
+ * `idle`/`running`/`awaiting-approval` come from the protocol Session;
+ * `cancelled` is the client-side SessionView extension.
+ */
+export type SessionRuntimeStatus = 'idle' | 'running' | 'awaiting-approval' | 'cancelled'
+
+export interface SessionSidebarProps {
+  /** Full session list from `GET /sessions` (archived included). */
+  sessions: Session[]
+  /** All projects from `GET /projects` (R5 order). */
+  projects: Project[]
+  /** The host-bound root (`GET /workspace`); legacy sessions ride it (R112). */
+  hostRootPath: string | null | undefined
+  /** Maps a session id to its live status; drives the status dot. */
+  statusOf: (sessionId: string) => SessionRuntimeStatus
+  /** The session shown in the content area, if any. */
+  activeSessionId: string | null
+  onSelect: (sessionId: string) => void
+  onPin: (sessionId: string) => void
+  onUnpin: (sessionId: string) => void
+  onArchive: (sessionId: string) => void
+  onRename: (sessionId: string, title: string) => void
+  /** No confirmation here — the shell owns the confirm dialog (F1.4). */
+  onDelete: (sessionId: string) => void
+  /** R114: create-or-reuse inside a project; `null` = the default resolution. */
+  onNewSessionInProject: (projectId: string | null) => void
+  /** R113: open the new-project dialog. */
+  onNewProject: () => void
+  onCopyProjectPath: (projectId: string) => void
+  onRenameProject: (projectId: string) => void
+  onDeleteProject: (projectId: string) => void
+}
+
+/** Protocol status → StatusDot tone (running blue, approval honey, ok green). */
+const STATUS_TONES: Record<SessionRuntimeStatus, SessionStatusTone> = {
+  running: 'running',
+  'awaiting-approval': 'awaiting-approval',
+  idle: 'ok',
+  cancelled: 'neutral',
+}
+
+const HEAD_BUTTON_CLASS =
+  'flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[var(--r-sm)] border-0 bg-transparent ' +
+  'p-0 text-[color:var(--text-2)] transition-colors hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text)] ' +
+  'focus-visible:shadow-[var(--focus)] focus-visible:outline-none [&_svg]:h-4 [&_svg]:w-4'
+
+export function SessionSidebar({
+
+  sessions,
+  projects,
+  hostRootPath,
+  statusOf,
+  activeSessionId,
+  onSelect,
+  onPin,
+  onUnpin,
+  onArchive,
+  onRename,
+  onDelete,
+  onNewSessionInProject,
+  onNewProject,
+  onCopyProjectPath,
+  onRenameProject,
+  onDeleteProject,
+}: SessionSidebarProps) {
+  const { t } = useTranslation()
+  const { width, startResize } = useSidebarWidth()
+  const collapsed = useCollapsedProjects()
+
+  // R111/R112: projects keep the server order; sessions group flat per
+  // project (pinned-first), legacy ones ride the host-root project or the
+  // trailing 未归属对话 group.
+  const groups = useMemo(
+    () => buildProjectGroups(projects, sessions, hostRootPath ?? null),
+    [projects, sessions, hostRootPath],
+  )
+  const groupIds = useMemo(() => groups.map((group) => group.id), [groups])
+
+  return (
+    <aside
+      aria-label={t('app.sidebar.aria')}
+      style={{ width }}
+      className="relative flex h-full min-w-0 shrink-0 select-none flex-col border-r-[0.5px] border-[color:var(--border)] bg-[color:var(--bg)]"
+    >
+      {/* R111 header row:「＋ 新建项目」(opens the R113 dialog) +「⋯」
+          (折叠所有项目 / 展开所有项目) — both wired, replacing the retired
+          disabled 添加智能体 placeholders (R82, superseded). */}
+      <div className="flex items-center gap-1 px-2.5 pb-1 pt-2.5">
+        <button
+          type="button"
+          data-part="sidebar-add-project"
+          aria-label={t('app.sidebar.project.newProject')}
+          title={t('app.sidebar.project.newProject')}
+          onClick={onNewProject}
+          className="flex h-7 min-w-0 cursor-pointer items-center gap-1 rounded-[var(--r-sm)] border-0 bg-transparent px-1 text-[length:var(--fs-13)] text-[color:var(--text-2)] transition-colors hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none [&_svg]:h-4 [&_svg]:w-4"
+        >
+          <span aria-hidden="true">
+            <NewSessionIcon />
+          </span>
+          <span className="truncate">{t('app.sidebar.project.newProject')}</span>
+        </button>
+        <div className="min-w-0 flex-1" />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              data-part="sidebar-more"
+              aria-label={t('app.sidebar.agents.more')}
+              title={t('app.sidebar.agents.more')}
+              className={HEAD_BUTTON_CLASS}
+            >
+              <MoreIcon />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              data-part="sidebar-collapse-all"
+              onSelect={() => collapsed.collapseAll(groupIds)}
+            >
+              {t('app.sidebar.project.collapseAll')}
+            </DropdownMenuItem>
+            <DropdownMenuItem data-part="sidebar-expand-all" onSelect={() => collapsed.expandAll()}>
+              {t('app.sidebar.project.expandAll')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        {groups.length === 0 ? (
+          <p className="px-2 py-3 text-[length:var(--fs-12)] text-[color:var(--text-3)]">{t('app.sidebar.project.empty')}</p>
+        ) : (
+          <div className="flex flex-col gap-1">
+            {groups.map((group) => {
+              const expanded = !collapsed.isCollapsed(group.id)
+              const groupPart = group.id === UNASSIGNED_GROUP_ID ? 'project-group-unassigned' : 'project-group'
+              return (
+                <section
+                  key={group.id}
+                  data-part={groupPart}
+                  data-project-id={group.id}
+                  aria-label={group.project === null ? t('app.sidebar.project.unassigned') : group.project.name}
+                >
+                  <ProjectRow
+                    project={group.project}
+                    expanded={expanded}
+                    onToggle={() => collapsed.toggle(group.id)}
+                    onNewSession={() => onNewSessionInProject(group.project?.id ?? null)}
+                    onCopyPath={() => group.project !== null && onCopyProjectPath(group.project.id)}
+                    onRename={() => group.project !== null && onRenameProject(group.project.id)}
+                    onDelete={() => group.project !== null && onDeleteProject(group.project.id)}
+                  />
+                  {expanded ? (
+                    <div className="flex flex-col gap-1 pl-2">
+                      {group.sessions.map((session) => {
+                        const status = statusOf(session.id)
+                        return (
+                          <SessionRow
+                            key={session.id}
+                            session={session}
+                            active={session.id === activeSessionId}
+                            tone={STATUS_TONES[status]}
+                            statusLabel={t(`app.sidebar.status.${status}`)}
+                            onSelect={onSelect}
+                            onPin={onPin}
+                            onUnpin={onUnpin}
+                            onArchive={onArchive}
+                            onRename={onRename}
+                            onDelete={onDelete}
+                          />
+                        )
+                      })}
+                    </div>
+                  ) : null}
+                </section>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Resize handle: ported from the upstream Sidebar's right-edge handle
+          (pointer events instead of mouse events; see width.ts). */}
+      <div
+        onPointerDown={startResize}
+        aria-label={t('app.sidebar.resize')}
+        className="group/handle absolute top-0 right-0 bottom-0 z-10 w-[3px] cursor-col-resize"
+      >
+        <div className="h-full w-full bg-[color:var(--border)] opacity-0 transition-opacity group-hover/handle:opacity-100" />
+      </div>
+    </aside>
+  )
+}

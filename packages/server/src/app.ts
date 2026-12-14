@@ -1,0 +1,176 @@
+import Fastify from 'fastify'
+
+import type { FastifyInstance } from 'fastify'
+
+import { addBearerAuth } from './auth.js'
+import { isApiRequestPath } from './api-path.js'
+import { addCors } from './cors.js'
+import { ApiError, installErrorHandler, sendError } from './errors.js'
+import { registerRoutes } from './routes.js'
+import type { AccountRouteDeps } from './routes/account.js'
+import type { SessionRoutesDeps } from './routes/helpers.js'
+import type { TaskRoutesDeps } from './routes/tasks.js'
+import type { LogRouteDeps } from './routes/logs.js'
+import type { MemoryRouteDeps } from './routes/memory.js'
+import type { McpRoutesDeps } from './routes/mcp.js'
+import type { NotificationRouteDeps } from './routes/notifications.js'
+import type { ProviderRoutesDeps } from './routes/providers.js'
+import type { ProjectRoutesDeps } from './routes/projects.js'
+import type { ScheduleRoutesDeps } from './routes/schedules.js'
+import type { SettingsRouteDeps } from './routes/settings.js'
+import type { SearchRouteDeps } from './routes/search.js'
+import type { DataRouteDeps } from './routes/data.js'
+import type { SkillsRouteDeps } from './routes/skills.js'
+import type { StoreRouteDeps } from './routes/store.js'
+import type { UpdateRouteDeps } from './routes/updates.js'
+import type { UsageRouteDeps } from './routes/usage.js'
+import type { TranslateRouteDeps } from './routes/translate.js'
+import type { WorkflowRoutesDeps } from './routes/workflows.js'
+import type { EventReplay, EventReplayTruncated, EventSubscribe } from './sse.js'
+import { isSpaDocumentPath, registerStaticHosting } from './static.js'
+
+export interface CreateAppOptions {
+  /** Bearer token required on every `/api/v1` route except health (S-15 R1). */
+  token: string
+  /** Log-backed replay behind `Last-Event-ID` (plan §3.3); injected by the composition root. */
+  replay: EventReplay
+  /** True when a replay cannot be complete (the bounded event log, R46). */
+  replayTruncated?: EventReplayTruncated
+  /** Live-event subscription; returns the unsubscribe handle. */
+  subscribe: EventSubscribe
+  /** Service version reported by `GET /api/v1/health`; `0.0.0` by default. */
+  version?: string
+  /** Extra exact CORS origins beyond the loopback + `app://shell` defaults (§3.1). */
+  extraOrigins?: readonly string[]
+  /** Directory hosted as the static web bundle with SPA fallback; omitted = no static. */
+  staticDir?: string
+  /**
+   * Whether hosted HTML carries the host token in `window.__INFINIA__` (default
+   * `true`). Must be `false` on a non-loopback bind: the page is served
+   * without authentication, so anyone who can reach the port could read the
+   * token; such a deployment is API-only behind the `Authorization` header.
+   */
+  hostTokenInHtml?: boolean
+  /** SSE heartbeat interval in milliseconds; 15000 by default. */
+  heartbeatMs?: number
+  /** Per-connection bound of SSE frames queued under backpressure (R46). */
+  maxPausedBytes?: number
+  // --- route services (wiring card): each group registers only when present ---
+  /** Session-domain services (sessions/models/approvals/workspace/uploads). */
+  sessions?: SessionRoutesDeps
+  /** Settings service (S-14). */
+  settings?: SettingsRouteDeps
+  /** Web-search adapter (specs/settings R34); registers when present. */
+  search?: SearchRouteDeps
+  /** Data maintenance + backup targets (specs/settings R41); registers when present. */
+  data?: DataRouteDeps
+  /** Notification service (S-14). */
+  notifications?: NotificationRouteDeps
+  /** Provider configuration service (S-15 提供商). */
+  providers?: ProviderRoutesDeps
+  // --- specs/projects (card P1): the project-domain routes --------------------
+  /** Project service (specs/projects). */
+  projects?: ProjectRoutesDeps
+  // --- 宿主接线卡: the three remaining RouteDeps groups (S-07/S-08/S-09) ---
+  /** Memory entry service (S-09). */
+  memory?: MemoryRouteDeps
+  /** Skill registry service (S-08). */
+  skills?: SkillsRouteDeps
+  /** MCP server directory service (S-07). */
+  mcp?: McpRoutesDeps
+  /** Workflow engine service (S-10/S-11, card R2.8c). */
+  workflows?: WorkflowRoutesDeps
+  /** Schedule service (S-11, card R2.9 host wiring): list/create/patch/fire/delete. */
+  schedules?: ScheduleRoutesDeps
+  // --- R2.11b (S-14): logs & updates -------------------------------------------
+  /** Log reader service (S-14 R23). */
+  logs?: LogRouteDeps
+  /** Update service (S-14 R27–R30). */
+  updates?: UpdateRouteDeps
+  // --- 收尾卡 item 1 (GET /usage,〔2026-12-03 补〕) -----------------------------
+  /** Token-usage aggregation service (S-15「系统」); registers `GET /api/v1/usage`. */
+  usage?: UsageRouteDeps
+  /** specs/http R45: the message footer's translate seam. */
+  translate?: TranslateRouteDeps
+  // --- card C33 (background tasks, specs/http R44) ------------------------------
+  /** Session task hub; registers the task list/output routes when present. */
+  tasks?: TaskRoutesDeps
+  // --- R10.17 (local account & store, S-24/S-12) --------------------------------
+  /** Local account service; registers the account routes when present. */
+  account?: AccountRouteDeps
+  /** Local store services; registers the store routes when present. */
+  store?: StoreRouteDeps
+}
+
+/**
+ * Builds the HTTP/SSE host (card R2.1): error envelope handler, CORS, bearer
+ * auth, `GET /api/v1/health`, `GET /api/v1/events`, optional static hosting
+ * with SPA fallback, and the route extension point for later cards. The
+ * instance is returned unbooted — routes may still be added by tests and
+ * future composition; `inject`/`listen` boot it.
+ */
+export function createApp(options: CreateAppOptions): FastifyInstance {
+  const app = Fastify({ logger: false })
+
+  installErrorHandler(app)
+  // CORS first so preflight requests are answered before the auth hook runs
+  // (preflights never carry the bearer token).
+  addCors(app, options.extraOrigins ?? [])
+  addBearerAuth(app, options.token)
+
+  const staticHosted = options.staticDir !== undefined
+  if (options.staticDir !== undefined) {
+    registerStaticHosting(app, options.staticDir, options.hostTokenInHtml === false ? null : options.token)
+  }
+
+  registerRoutes(app, {
+    version: options.version ?? '0.0.0',
+    replay: options.replay,
+    ...(options.replayTruncated === undefined ? {} : { replayTruncated: options.replayTruncated }),
+    subscribe: options.subscribe,
+    ...(options.heartbeatMs === undefined ? {} : { heartbeatMs: options.heartbeatMs }),
+    ...(options.maxPausedBytes === undefined ? {} : { maxPausedBytes: options.maxPausedBytes }),
+    ...(options.sessions === undefined ? {} : { sessions: options.sessions }),
+    ...(options.settings === undefined ? {} : { settings: options.settings }),
+    ...(options.search === undefined ? {} : { search: options.search }),
+    ...(options.data === undefined ? {} : { data: options.data }),
+    ...(options.notifications === undefined ? {} : { notifications: options.notifications }),
+    ...(options.providers === undefined ? {} : { providers: options.providers }),
+    ...(options.projects === undefined ? {} : { projects: options.projects }),
+    ...(options.memory === undefined ? {} : { memory: options.memory }),
+    ...(options.skills === undefined ? {} : { skills: options.skills }),
+    ...(options.mcp === undefined ? {} : { mcp: options.mcp }),
+    ...(options.workflows === undefined ? {} : { workflows: options.workflows }),
+    ...(options.schedules === undefined ? {} : { schedules: options.schedules }),
+    ...(options.logs === undefined ? {} : { logs: options.logs }),
+    ...(options.updates === undefined ? {} : { updates: options.updates }),
+    ...(options.usage === undefined ? {} : { usage: options.usage }),
+    ...(options.translate === undefined ? {} : { translate: options.translate }),
+    ...(options.tasks === undefined ? {} : { tasks: options.tasks }),
+    ...(options.account === undefined ? {} : { account: options.account }),
+    ...(options.store === undefined ? {} : { store: options.store }),
+  })
+
+  app.setNotFoundHandler((request, reply) => {
+    const isApi = isApiRequestPath(request.url)
+    const isDocumentRequest =
+      (request.method === 'GET' || request.method === 'HEAD') && !isApi
+    // §9.4 fix 1: only extension-less document paths fall back to index.html;
+    // a missing asset (`/assets/<hash>.js`) 404s instead of returning HTML.
+    if (staticHosted && isDocumentRequest && isSpaDocumentPath(request.url)) {
+      reply.sendFile('index.html')
+      return
+    }
+    sendError(
+      reply,
+      new ApiError({
+        // Unmatched routes are outside the S-15 resource table; the code is
+        // named to land in the `*_NOT_FOUND` → 404 namespace (S-15 R4).
+        code: 'ROUTE_NOT_FOUND',
+        message: `No route for ${request.method} ${request.url}`,
+      }),
+    )
+  })
+
+  return app
+}

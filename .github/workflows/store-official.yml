@@ -1,0 +1,142 @@
+# store-official — official store resources pipeline (specs/store R28,
+# 〔2026-12-13 补 · 付费预留〕; self-hosted runner, pre-release card
+# 2026-12-14).
+#
+# Cloudflare answers GitHub datacenter IPs with a managed challenge, so
+# NOTHING that talks to https://www.infinia.fyi may run on a GitHub-hosted
+# runner. Split:
+#   verify  (ubuntu-latest)   pure-repository checks only — the real
+#                             validator through a freshly built CLI, no
+#                             network.
+#   dry-run ([self-hosted, infinia-cloud])  `publish --dry-run` reads the
+#                             production shelf, so it runs ON the VM's
+#                             runner, inside the RUNNING production image
+#                             (its /repo already carries the built CLI and
+#                             the node_modules closure; the checkout only
+#                             supplies store/ + scripts/ as read-only
+#                             mounts — no sudo, no yarn install, no host
+#                             Node). Always runs: PR / push / dispatch all
+#                             get the red/green gate.
+#   publish ([self-hosted, infinia-cloud]; guarded by
+#                             vars.STORE_PUBLISH_ENABLED == 'true')  the
+#                             real publish through the same publisher API
+#                             any third party uses, never a back door.
+#
+# Credentials never reach the logs: the script reads them from the
+# environment, prints neither them nor any echo of them, and every shell
+# below runs with bash's default no-xtrace discipline.
+
+name: Store Official
+
+on:
+  pull_request:
+    paths:
+      - 'store/official/**'
+      - 'scripts/store-official.mjs'
+      - 'scripts/lib/store-official-*.mjs'
+      - '.github/workflows/store-official.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'store/official/**'
+      - 'scripts/store-official.mjs'
+      - 'scripts/lib/store-official-*.mjs'
+      - '.github/workflows/store-official.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-official-${{ github.ref }}
+  # A publish that is already running must not be cancelled mid-upload, so
+  # only PR runs cancel each other; a main push queues behind the previous.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Enable corepack (pinned Yarn 4)
+        shell: bash
+        run: corepack enable
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          cache: yarn
+
+      - name: Install workspace dependencies
+        run: yarn install --immutable
+
+      # The real validator lives in the built CLI (specs/cli R6–R15); verify
+      # shells out to apps/infinia/dist/main.js, so the app must be built.
+      - name: Build the infinia CLI
+        run: corepack yarn workspace @infinia/v2-infinia run build
+
+      - name: Verify the official packages
+        run: node scripts/store-official.mjs verify
+
+  dry-run:
+    needs: verify
+    # The public release repository has no self-hosted runner: without this
+    # variable the job would wait for one forever.
+    if: ${{ vars.STORE_PUBLISH_ENABLED == 'true' }}
+    runs-on: [self-hosted, infinia-cloud]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      # The image of the RUNNING production stack (compose project `infinia`)
+      # carries /repo with the built CLI and its production node_modules —
+      # the checkout's store/ and scripts/ are mounted over it read-only so
+      # the plan reflects the CURRENT tree. `--pull never`: the image exists
+      # only on this VM; never reach for Docker Hub.
+      - name: Plan against the production shelf (in the production image)
+        run: |
+          set -euo pipefail
+          image=$(docker compose -f deploy/docker-compose.yml ps --quiet cloud | xargs -r docker inspect --format '{{.Config.Image}}' | head -1)
+          if [ -z "$image" ]; then
+            echo "::error::the production cloud stack is not running (compose project infinia) — start it before planning"; exit 1
+          fi
+          docker run --rm --pull never \
+            -v "$PWD/store":/repo/store:ro \
+            -v "$PWD/scripts":/repo/scripts:ro \
+            --entrypoint node \
+            "$image" scripts/store-official.mjs publish --dry-run --origin https://www.infinia.fyi
+
+  publish:
+    # Only the production push (or a manual run) touches the live store.
+    # STORE_PUBLISH_ENABLED=true is set only on the repository that owns the
+    # production cloud; a mirror of this repository never publishes.
+    if: ${{ vars.STORE_PUBLISH_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
+    needs: dry-run
+    runs-on: [self-hosted, infinia-cloud]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      # One package failing must not silently pass: the script reports
+      # per-package results and exits non-zero on any failure. The secrets
+      # travel as environment variables into the container only; nothing
+      # here echoes them (no `env` listing, no set -x).
+      - name: Publish changed official packages to production
+        env:
+          OFFICIAL_PUBLISHER_EMAIL: ${{ secrets.OFFICIAL_PUBLISHER_EMAIL }}
+          OFFICIAL_PUBLISHER_PASSWORD: ${{ secrets.OFFICIAL_PUBLISHER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          image=$(docker compose -f deploy/docker-compose.yml ps --quiet cloud | xargs -r docker inspect --format '{{.Config.Image}}' | head -1)
+          if [ -z "$image" ]; then
+            echo "::error::the production cloud stack is not running (compose project infinia) — start it before publishing"; exit 1
+          fi
+          docker run --rm --pull never \
+            -e OFFICIAL_PUBLISHER_EMAIL -e OFFICIAL_PUBLISHER_PASSWORD \
+            -v "$PWD/store":/repo/store:ro \
+            -v "$PWD/scripts":/repo/scripts:ro \
+            --entrypoint node \
+            "$image" scripts/store-official.mjs publish --origin https://www.infinia.fyi

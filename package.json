@@ -1,0 +1,38 @@
+{
+  "name": "infinia-monorepo",
+  "version": "0.1.0-preview.1",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "vendor/*"
+  ],
+  "scripts": {
+    "build": "yarn workspaces foreach --recursive --topological --from '@infinia/v2-*' run build",
+    "typecheck": "yarn workspaces foreach --all --topological-dev --include '@infinia/v2-*' run typecheck",
+    "test": "yarn workspaces foreach --all --topological-dev --include '@infinia/v2-*' run test",
+    "gates": "node scripts/check-provenance.mjs && node scripts/check-boundaries.mjs && node scripts/check-file-size.mjs --root packages --root apps/infinia --root scripts",
+    "e2e": "node scripts/e2e-v2.mjs",
+    "e2e:cloud": "node scripts/e2e-cloud.mjs",
+    "dev:web": "yarn workspace @infinia/v2-web run dev",
+    "start:web": "yarn workspace @infinia/v2-web run preview",
+    "dev:desktop": "yarn workspace @infinia/v2-desktop run dev",
+    "start:desktop": "yarn workspace @infinia/v2-desktop run start",
+    "start": "node apps/infinia/dist/main.js serve --web --workspace .",
+    "cloud:up": "node scripts/cloud-dev.mjs up",
+    "cloud:down": "node scripts/cloud-dev.mjs down",
+    "start:shell": "yarn run build && yarn workspace @infinia/v2-desktop run start"
+  },
+  "packageManager": "yarn@4.18.0+sha512.fcb8716fe7cd0eece141ffc18b92193a9df9204c1ba83189c288835223fc0bbe64af473bab0d5e9927a7daeb5caf2bb07eb2787cc9338ca040ea125f2a1f2f7e",
+  "resolutions": {
+    "@lezer/common": "^1.5.7",
+    "@dnd-kit/abstract": "^0.5.3",
+    "@dnd-kit/collision": "^0.5.3",
+    "@dnd-kit/dom": "^0.5.3",
+    "@dnd-kit/helpers": "^0.5.3",
+    "@dnd-kit/react": "^0.5.3",
+    "@dnd-kit/geometry": "^0.5.3",
+    "@dnd-kit/state": "^0.5.3"
+  }
+}

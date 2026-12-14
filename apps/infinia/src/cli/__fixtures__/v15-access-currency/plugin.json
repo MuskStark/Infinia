@@ -1,0 +1,15 @@
+{
+  "kind": "infinia-plugin",
+  "specVersion": 1,
+  "id": "app.infinia.fixture",
+  "name": "Fixture",
+  "description": "Fixture plugin for the validate rule table.",
+  "version": "1.0.0",
+  "access": {
+    "mode": "paid",
+    "price": {
+      "currency": "usd",
+      "amount": 900
+    }
+  }
+}

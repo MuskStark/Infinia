@@ -1,0 +1,25 @@
+/*
+ * Interface font scale tiers (F4.7). The design tokens in @infinia/v2-ui
+ * carry fixed pixel sizes (--fs-12 … --fs-22); the tiers re-declare them on
+ * the document root so every consumer of the tokens scales together. Tiers:
+ * default = the shipped sizes, large = 1.1×, xlarge = 1.2×.
+ */
+:root[data-font-scale='large'] {
+  --fs-12: 13.2px;
+  --fs-13: 14.3px;
+  --fs-13-5: 14.85px;
+  --fs-14: 15.4px;
+  --fs-15: 16.5px;
+  --fs-18: 19.8px;
+  --fs-22: 24.2px;
+}
+
+:root[data-font-scale='xlarge'] {
+  --fs-12: 14.4px;
+  --fs-13: 15.6px;
+  --fs-13-5: 16.2px;
+  --fs-14: 16.8px;
+  --fs-15: 18px;
+  --fs-18: 21.6px;
+  --fs-22: 26.4px;
+}

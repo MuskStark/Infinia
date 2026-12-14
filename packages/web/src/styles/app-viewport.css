@@ -1,0 +1,26 @@
+/* App viewport contract (card U19, specs/web/SPEC.md R118/R119) — Cherry
+   Studio's structure (assets/styles/index.css, AGPL-3.0 read-only
+   reference): the document never scrolls (body overflow hidden propagates
+   to the viewport), and every page owns an internal scroll container.
+
+   The browser zoom fallback (state/zoom.ts) applies CSS `zoom` on the
+   document root; Chromium resolves viewport units against the UNzoomed
+   viewport, so a plain `100dvh` shell would render factor× the window (the
+   U18 known limitation at 125%). Every viewport-filling container therefore
+   uses `.app-vh`, which divides by `--app-zoom`; the zoom scales it back to
+   exactly one viewport. With the desktop bridge the scaling is the window
+   zoom factor (webContents.setZoomFactor), `--app-zoom` stays 1 and
+   `.app-vh` reduces to plain 100dvh. */
+
+:root {
+  --app-zoom: 1;
+}
+
+/* Zoom-compensated viewport height for the window shells. */
+.app-vh {
+  height: calc(100dvh / var(--app-zoom));
+}
+
+body {
+  overflow: hidden;
+}

@@ -1,0 +1,24 @@
+/*
+ * packages/ui style entry — Tailwind 4 + the upstream theme contract.
+ *
+ * Import order is load-bearing:
+ *   1. Tailwind.
+ *   2. Upstream theme (pulls contract.css → tokens → theme-input → shadcn →
+ *      product, plus its @theme inline adapter for utilities like bg-primary).
+ *   3. Infinia foundations (design/ui-v1 tokens; wins same-name collisions
+ *      such as --accent/--success/--info/--border by cascade order).
+ *   4. Infinia overrides of the canonical shadcn variables.
+ * Dark mode is class-driven (html.dark); tokens.css carries its dark values
+ * under [data-theme="dark"], so hosts set both.
+ */
+
+@import "tailwindcss";
+@import "@cherrystudio/ui/styles/theme.css";
+@import "./tokens.css";
+@import "./theme.css";
+
+/* vendor dist is gitignored, so Tailwind's automatic source detection skips
+   it; register it explicitly or every component class goes unstyled. */
+@source "../../../../vendor/cherry-ui/dist";
+
+@custom-variant dark (&:is(.dark *));

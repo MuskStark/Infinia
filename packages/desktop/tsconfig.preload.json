@@ -1,0 +1,23 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist/preload-cjs",
+    "rootDir": "src",
+    "module": "commonjs",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "incremental": false,
+    "verbatimModuleSyntax": false
+  },
+  "include": [
+    "src/preload"
+  ],
+  "exclude": [
+    "dist",
+    "node_modules"
+  ]
+}

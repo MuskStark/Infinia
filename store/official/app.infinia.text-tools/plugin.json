@@ -1,0 +1,20 @@
+{
+  "kind": "infinia-plugin",
+  "specVersion": 1,
+  "id": "app.infinia.text-tools",
+  "name": "Text Tools",
+  "description": "A local stdio MCP server that counts, recases and compacts text, with a skill for when to use each.",
+  "version": "1.0.0",
+  "mcpServers": [
+    {
+      "name": "text-tools",
+      "transport": "stdio",
+      "command": "mcp/text-tools.js"
+    }
+  ],
+  "skills": [
+    {
+      "path": "skills/text-tools"
+    }
+  ]
+}

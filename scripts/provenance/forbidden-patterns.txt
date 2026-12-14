@@ -1,0 +1,35 @@
+# Forbidden identifiers for the Infinia rebuild — cut-over criterion B
+# (the rebuild plan §0.2; the plan is archived outside the repository).
+#
+# Single source of truth: plan §6, card R0.1's table. Do not add or remove patterns
+# here; if a row must change, the plan changes first. One JS RegExp source per line;
+# blank lines and lines starting with `#` are comments.
+#
+# JS RegExp has no inline `(?i)`, so the checker compiles every pattern with the `i`
+# flag (see scripts/check-provenance.mjs header). The plan's product-name row
+# `(?i)fengyu` is therefore written bare below and still matches any casing.
+
+# 旧产品名（任意大小写）— plan row: `(?i)fengyu`
+fengyu
+
+# 旧包路径
+fan[./]summer
+
+# 旧仓名与路径
+Java/FengYu
+FengYu4\.0
+df9144e4
+
+# 旧分支/版本提法
+release/4\.1
+\b4\.x\b
+
+# 旧包扩展名
+\.fyp\b
+\.fys\b
+
+# 旧环境变量前缀
+FENGYU_
+
+# 旧 Java 类名（词边界）
+\b(ToolLoopDriver|ToolLoopHandle|ToolLoopOptions|ToolLoopTurn|AiToolRegistry|AiToolDiscoveryConfig|ToolGuardService|ChatToolApprovalGate|BackgroundTaskRegistry|WorkspaceExecTool|ReadonlyCommandAnalyzer|ExecPolicy|ConversationCompactor|ToolResultBudget|ToolMediaBridge|ToolResultContextLimiter|ChatFileGrantService|PluginFileGrantService|AgentRunner|WorkflowExecutionService|FlowLlmTool|PluginProcessManager|McpRuntimeManager|PluginPackageService|StoreService|StoreTrustStore|InstallerDispatcher|WorkspaceFileTools)\b

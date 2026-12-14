@@ -1,0 +1,103 @@
+# electron-builder configuration (card R3.4; spec S-20 R6/R15/R16).
+#
+# Product layout: the Electron app is this package (main: dist/main/index.js,
+# sandboxed preload: dist/preload-cjs); the backend host and the web bundle
+# are staged by scripts/prepare-host.mjs into build/host and carried outside
+# the asar via extraResources → Contents/Resources/infinia-host/. The main
+# process spawns the host from there when `app.isPackaged` (index.ts).
+#
+# Signing (R16): release builds must be code-signed — macOS Developer ID so
+# Squirrel.Mac can verify the downloaded archive, Windows Authenticode so the
+# Squirrel.Windows nupkg matches the RELEASES hash. Local builds are unsigned
+# (`mac.identity: null`); signing is wired by CI/release, not this card.
+appId: app.infinia.desktop
+productName: Infinia
+
+# 〔2026-12-13 补 · 发布卡〕electron-builder must resolve an exact Electron
+# version to pick the platform binaries; the devDependency above is a range
+# and Yarn hoists the install to the root node_modules, so the auto-detection
+# fails ("Cannot compute electron version"). Keep this in sync with the
+# `electron` range in package.json (the lockfile pins the same version).
+electronVersion: 45.6.0
+
+directories:
+  output: release
+  buildResources: packaging
+
+files:
+  - dist/**
+  - package.json
+
+asar: true
+
+# 〔2026-12-14 补 · 发布卡〕The executable's file name on Windows and Linux.
+# Without it electron-builder derives one from the package name
+# (`@infiniav2-desktop`) and refuses the characters on Linux.
+executableName: Infinia
+
+# The host closure is staged, not installed by electron-builder; nothing in
+# this package needs a native rebuild (better-sqlite3 ships N-API prebuilds).
+npmRebuild: false
+
+extraResources:
+  # The packaged backend host (apps/infinia/dist + web bundle + manifest).
+  # electron-builder's copy filter hard-excludes a `node_modules` directory
+  # at the copy source root, so the dependency closure travels as its own
+  # entry below.
+  - from: build/host
+    to: infinia-host
+    filter:
+      - "**/*"
+      - "!node_modules"
+      - "!node_modules/**"
+  # Production dependency closure of the host (better-sqlite3's N-API
+  # prebuilds included; no rebuild needed).
+  - from: build/host/node_modules
+    to: infinia-host/node_modules
+  # Update feed (R15) — created by release CI from the real releases host;
+  # absent → the updater stays disabled (update-feed.ts fails closed).
+  - from: packaging
+    to: .
+    filter:
+      - update-feed.json
+
+# App icon (2026-12-03): the previous release's artwork, carried over unchanged from the
+# previous product's resources with the owner's approval — `icon.png` (512px)
+# for mac/Linux, `icon.ico` (16–256) for Windows, `infinia-logo.svg` is the
+# vector source. Without these electron-builder ships the Electron default.
+mac:
+  icon: packaging/icon.png
+  target:
+    - dmg
+    - zip
+  category: public.app-category.productivity
+  # Unsigned locally; CI sets a Developer ID identity for releases (R16).
+  identity: null
+  # 〔2026-12-13 补 · 发布卡〕 the vendored UI's closure carries platform-native
+  # helper binaries (esbuild, rolldown/oxc/lightningcss/oxide/yuku .node
+  # bindings) that yarn installs identically into both arch trees of a
+  # universal build; the merger refuses them without this whitelist (unused
+  # at app runtime — bundler helpers).
+  x64ArchFiles: "{**/*.node,**/node_modules/@esbuild/**}"
+
+# 〔2026-12-13 改 · 发布卡〕the Windows target is NSIS: the repo has no
+# Authenticode certificate, and an unsigned NSIS installer still installs
+# (SmartScreen warns first) while Squirrel.Windows needs the
+# `electron-builder-squirrel-windows` module this repository does not carry.
+# Honest consequence (specs/desktop 〔2026-12-13 补〕): the built-in
+# autoUpdater has no NSIS backend, so a packaged Windows build runs with the
+# updater disabled (update-feed.ts fails closed — no Windows feed is
+# produced); Windows users download new versions from the site. Adding
+# Windows auto-update later = electron-updater (a future dependency decision)
+# plus a latest.yml feed — packaging here does not change.
+win:
+  icon: packaging/icon.ico
+  target:
+    - nsis
+
+linux:
+  icon: packaging/icon.png
+  target:
+    - AppImage
+  maintainer: Infinia Contributors
+  category: Utility

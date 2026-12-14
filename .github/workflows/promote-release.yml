@@ -1,0 +1,129 @@
+# Promote a release from the private development repository to the public
+# release repository (two-repository model, pre-release card 2026-12-14).
+#
+# The public repository (repository variable RELEASE_REPO, e.g.
+# MuskStark/Infinia) is where users get the source, the GitHub Release and
+# the installers: pushing `main` and the tag there triggers THAT
+# repository's release-desktop.yml, which builds and publishes. This
+# workflow only ever fast-forwards — it never carries a force flag; the very
+# first synchronisation (public main missing or diverged) is done by hand
+# (deploy/README.md, the release procedure).
+#
+#   workflow_dispatch inputs:
+#     tag      required — the release tag to promote (vX.Y.Z or
+#              vX.Y.Z-preview.N; it must exist in THIS repository and its
+#              commit must be on main)
+#     dry_run  default true — verify and print what would be pushed, push
+#              nothing
+#
+# Pushing uses the deploy key in the secret RELEASE_REPO_DEPLOY_KEY (the
+# public half must be the public repository's deploy key with read/write
+# access to that repository only). Least privilege: this workflow's own
+# GITHUB_TOKEN gets contents: read — the pushes authenticate with the key,
+# not with the token.
+
+name: Promote release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to promote (vX.Y.Z or vX.Y.Z-preview.N)'
+        required: true
+      dry_run:
+        description: 'Verify and print only; push nothing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promote-release
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Fast-forward main and push the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RELEASE_REPO: ${{ vars.RELEASE_REPO }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+
+      # The tag must exist here, follow the release grammar, and its commit
+      # must be reachable from origin/main (a promoted release is always a
+      # main commit).
+      - name: Verify the tag
+        run: |
+          set -euo pipefail
+          if ! git rev-parse -q --verify "refs/tags/${TAG}" > /dev/null; then
+            echo "::error::tag ${TAG} does not exist in this repository"; exit 1
+          fi
+          node scripts/check-release-version.mjs --tag "${TAG}"
+          if ! git merge-base --is-ancestor "${TAG}" origin/main; then
+            echo "::error::the commit of ${TAG} is not on main — promote only releases cut from main"; exit 1
+          fi
+
+      - name: Verify the release repository variable
+        run: |
+          set -euo pipefail
+          if [ -z "${RELEASE_REPO}" ]; then
+            echo "::error::repository variable RELEASE_REPO is not set (the public release repository, e.g. owner/name)"; exit 1
+          fi
+
+      # First promotion: the public repository's main is missing, or its
+      # history must be replaced — both are handled BY HAND once (deploy/
+      # README.md). From then on this workflow requires a fast-forward:
+      # public main must be an ancestor of the main being pushed.
+      - name: Install the deploy key and fetch the public repository
+        if: ${{ inputs.dry_run != true }}
+        env:
+          DEPLOY_KEY: ${{ secrets.RELEASE_REPO_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 600 /dev/null "$RUNNER_TEMP/promote_key"
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/promote_key"
+          ssh-keyscan -t ed25519,rsa github.com > "$RUNNER_TEMP/known_hosts" 2> /dev/null
+          echo "GIT_SSH_COMMAND=ssh -i $RUNNER_TEMP/promote_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o BatchMode=yes" >> "$GITHUB_ENV"
+          git fetch --no-tags ssh://git@github.com/${RELEASE_REPO}.git "+refs/heads/main:refs/remotes/public/main"
+
+      - name: Verify the fast-forward state
+        if: ${{ inputs.dry_run != true }}
+        run: |
+          set -euo pipefail
+          if git rev-parse -q --verify refs/remotes/public/main > /dev/null; then
+            if ! git merge-base --is-ancestor refs/remotes/public/main origin/main; then
+              echo "::error::the public repository's main is not an ancestor of this main — the first synchronisation or a divergence must be reconciled by hand (deploy/README.md)"; exit 1
+            fi
+            echo "fast-forward: $(git rev-parse --short refs/remotes/public/main)..$(git rev-parse --short origin/main)"
+          else
+            echo "::error::the public repository has no main branch — do the first synchronisation by hand (deploy/README.md)"; exit 1
+          fi
+
+      - name: Report the promotion (dry run)
+        if: ${{ inputs.dry_run == true }}
+        run: |
+          echo "Dry run — nothing was pushed. A real run would fast-forward"
+          echo "  ${RELEASE_REPO}:main  ->  $(git rev-parse --short origin/main) ($(git log -1 --format=%s origin/main))"
+          echo "and push the tag ${TAG} ($(git rev-parse --short "${TAG}")), which starts the"
+          echo "public repository's release-desktop.yml."
+
+      - name: Push main (fast-forward only) and the tag
+        if: ${{ inputs.dry_run != true }}
+        run: |
+          set -euo pipefail
+          url="ssh://git@github.com/${RELEASE_REPO}.git"
+          # Plain pushes: no force flags anywhere. main only moves forward
+          # (verified above); an already-existing tag rejects the push.
+          git push "$url" "refs/remotes/origin/main:refs/heads/main"
+          git push "$url" "refs/tags/${TAG}"
+          echo "Promoted ${TAG} to ${RELEASE_REPO} — its release-desktop.yml now builds and publishes the release."

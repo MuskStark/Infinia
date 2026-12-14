@@ -1,0 +1,17 @@
+{"seq":1,"ts":"2026-12-05T08:00:00.000Z","sessionId":"s_u16","turnId":"t_1","type":"turn.started","payload":{"turnId":"t_1","input":{"text":"用一句话介绍一下你自己"}}}
+{"seq":2,"ts":"2026-12-05T08:00:00.100Z","sessionId":"s_u16","turnId":"t_1","type":"message.started","payload":{"messageId":"m_1","part":"text"}}
+{"seq":3,"ts":"2026-12-05T08:00:00.200Z","sessionId":"s_u16","turnId":"t_1","type":"message.started","payload":{"messageId":"m_2","part":"reasoning"}}
+{"seq":4,"ts":"2026-12-05T08:00:00.300Z","sessionId":"s_u16","turnId":"t_1","type":"message.delta","payload":{"messageId":"m_2","part":"reasoning","text":"先想想怎么回答。\n"}}
+{"seq":5,"ts":"2026-12-05T08:00:00.400Z","sessionId":"s_u16","turnId":"t_1","type":"message.delta","payload":{"messageId":"m_1","part":"text","text":"我是"}}
+{"seq":6,"ts":"2026-12-05T08:00:00.500Z","sessionId":"s_u16","turnId":"t_1","type":"message.delta","payload":{"messageId":"m_2","part":"reasoning","text":"保持一句话。"}}
+{"seq":7,"ts":"2026-12-05T08:00:00.600Z","sessionId":"s_u16","turnId":"t_1","type":"message.delta","payload":{"messageId":"m_1","part":"text","text":" Infinia。"}}
+{"seq":8,"ts":"2026-12-05T08:00:01.000Z","sessionId":"s_u16","turnId":"t_1","type":"tool.call.created","payload":{"callId":"c_1","tool":"fetch-web","effect":"network","target":"https://example.com"}}
+{"seq":9,"ts":"2026-12-05T08:00:01.100Z","sessionId":"s_u16","turnId":"t_1","type":"approval.requested","payload":{"approvalId":"a_1","callId":"c_1","title":"抓取网页","reason":"发起网络请求在当前沙箱级别下需要你的批准。","options":["allow-once","allow-always","deny"]}}
+{"seq":10,"ts":"2026-12-05T08:00:02.000Z","sessionId":"s_u16","turnId":"t_1","type":"approval.resolved","payload":{"approvalId":"a_1","decision":"allow-once","by":"user"}}
+{"seq":11,"ts":"2026-12-05T08:00:02.100Z","sessionId":"s_u16","turnId":"t_1","type":"tool.call.running","payload":{"callId":"c_1","tool":"fetch-web","effect":"network","target":"https://example.com"}}
+{"seq":12,"ts":"2026-12-05T08:00:02.700Z","sessionId":"s_u16","turnId":"t_1","type":"tool.call.failed","payload":{"callId":"c_1","tool":"fetch-web","effect":"network","target":"https://example.com","durationMs":600,"error":{"code":"TOOL_FAILED","message":"connect ECONNREFUSED 127.0.0.1:9411"}}}
+{"seq":13,"ts":"2026-12-05T08:00:03.000Z","sessionId":"s_u16","turnId":"t_1","type":"message.delta","payload":{"messageId":"m_2","part":"reasoning","text":"工具失败了，直接回答。"}}
+{"seq":14,"ts":"2026-12-05T08:00:03.100Z","sessionId":"s_u16","turnId":"t_1","type":"message.delta","payload":{"messageId":"m_1","part":"text","text":"很高兴认识你。"}}
+{"seq":15,"ts":"2026-12-05T08:00:03.200Z","sessionId":"s_u16","turnId":"t_1","type":"message.completed","payload":{"messageId":"m_1","part":"text","durationMs":3000}}
+{"seq":16,"ts":"2026-12-05T08:00:03.300Z","sessionId":"s_u16","turnId":"t_1","type":"usage.updated","payload":{"inputTokens":120,"outputTokens":48,"contextWindow":65536}}
+{"seq":17,"ts":"2026-12-05T08:00:03.400Z","sessionId":"s_u16","turnId":"t_1","type":"turn.completed","payload":{"turnId":"t_1","usage":{"inputTokens":120,"outputTokens":48},"durationMs":3400}}

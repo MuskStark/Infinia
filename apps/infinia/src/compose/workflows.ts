@@ -1,0 +1,166 @@
+import {
+  createNodeExecPort,
+  createNodeFsPort,
+  createNodeHttpPort,
+  WORKFLOW_TEMPLATE_CATALOG,
+} from '@infinia/v2-adapters'
+import { WorkflowService, createBudgetCheck, createWorkflowTool, loadRules } from '@infinia/v2-agent'
+import type { ToolRegistry, UserRule, WorkflowDiagnostic } from '@infinia/v2-agent'
+import type { Clock, Event, Logger, RunTrigger, SandboxLevel, StorePort } from '@infinia/v2-protocol'
+import type { InMemoryEventBus, RouteDeps } from '@infinia/v2-server'
+import type { WorkflowBudgetSources } from './workflow-budget.js'
+
+/**
+ * Workflow host wiring (card R2.8c): the WorkflowService over the shared
+ * store/registry, the `workflow` tool registered into the same registry the
+ * sessions use, the shipped templates, and the route deps the server's
+ * workflow routes consume. Run frames are appended to the run log (by the
+ * engine) and published on the bus here — `sessionId` is the run id, so the
+ * SSE channel carries them at `GET /api/v1/events?sessionId=<runId>` and the
+ * run log replays behind `Last-Event-ID`.
+ */
+
+/** The server layer's workflow facet (routes/workflows.ts; `edge` is a string there). */
+type WorkflowRouteDeps = NonNullable<RouteDeps['workflows']>
+
+/** The server layer's diagnostic entry: identical except `edge` is a string. */
+interface RouteDiagnostic {
+  code: string
+  node?: string
+  edge?: string
+  tool?: string
+  param?: string
+  message?: string
+}
+
+export interface WorkflowWiring {
+  store: StorePort
+  clock: Clock
+  /** The shared tool registry (the workflow tool registers into it). */
+  registry: ToolRegistry
+  /** Bound workspace root, or null when unbound (runs then lack a rules file). */
+  workspaceRoot: string | null
+  logger: Logger
+  /** Live fan-out for run frames (the engine appends to the run log itself). */
+  bus: InMemoryEventBus
+  /** Sync settings holder of `chat.defaultSandbox` (S-10 R19). */
+  defaultSandboxRef: { current: SandboxLevel | null }
+  /**
+   * Schedule-card seam (S-11 无人值守的通知): every run frame of the families
+   * the unattended monitor watches (`approval.*`, `run.updated`) is forwarded
+   * together with the run's trigger; schedule-triggered approvals and failures
+   * become notifications there. Absent frames never reach it.
+   */
+  onRunFrame?: (frame: Event, trigger: RunTrigger) => void
+  /** Budget policy and window usage (specs/workflow R20); absent = never exhausted. */
+  budget?: WorkflowBudgetSources
+}
+
+export interface WiredWorkflows {
+  service: WorkflowService
+  routeDeps: WorkflowRouteDeps
+  /** Boot recovery: interrupted runs become failed/INTERRUPTED (E17). */
+  recover: () => Promise<string[]>
+  /** The live project rules table the engine consults (allow-always target). */
+  projectRules: UserRule[]
+  /**
+   * R20 宿主接线〔2026-12-13 补〕: the budget check both the run gate and —
+   * through compose.ts's holder — the session message entries consult. One
+   * instance so the message entries and the runs share the same policy read
+   * and the same usage source.
+   */
+  budgetCheck: () => Promise<boolean>
+}
+
+/**
+ * The boundary mapping the card calls out: the compiler's `WorkflowDiagnostic
+ * .edge` is the edge's array index (a number), the server's shape renders a
+ * string. Mapping happens here — neither side changes its internal shape.
+ */
+function toRouteDiagnostics(errors: readonly WorkflowDiagnostic[]): RouteDiagnostic[] {
+  return errors.map((error) => ({
+    code: error.code,
+    ...(error.node !== undefined ? { node: error.node } : {}),
+    ...(error.edge !== undefined ? { edge: String(error.edge) } : {}),
+    ...(error.tool !== undefined ? { tool: error.tool } : {}),
+    ...(error.param !== undefined ? { param: error.param } : {}),
+    message: error.message,
+  }))
+}
+
+/** Rewraps a service compile result with route-shaped diagnostics. */
+function compileResult<T>(
+  result: { ok: true; resource: T } | { ok: false; errors: WorkflowDiagnostic[] },
+): { ok: true; resource: T } | { ok: false; errors: RouteDiagnostic[] } {
+  return result.ok ? result : { ok: false, errors: toRouteDiagnostics(result.errors) }
+}
+
+export function wireWorkflows(wiring: WorkflowWiring): WiredWorkflows {
+  const fs = createNodeFsPort()
+  const ports = { fs, exec: createNodeExecPort(), http: createNodeHttpPort(), store: wiring.store }
+  // The project rules table (plan §3.4 R12): loaded from
+  // `<workspace>/.infinia/permissions.json` at boot and kept live — an
+  // allow-always run decision appends to this same array (after persisting
+  // it with `appendRule`), so the engine's next decision sees the rule.
+  const projectRules: UserRule[] = []
+  if (wiring.workspaceRoot !== null) {
+    void loadRules(fs, wiring.workspaceRoot, wiring.logger)
+      .then((loaded) => {
+        projectRules.push(...loaded)
+      })
+      .catch(() => undefined)
+  }
+  // R20 budget gate: the `budget` settings limits over a rolling window of
+  // the usage fold's per-request events, read on every check. Built once so
+  // the message entries (compose.ts holder) consult the very same check.
+  const budgetCheck =
+    wiring.budget === undefined
+      ? async () => true
+      : createBudgetCheck({
+          policy: wiring.budget.policy,
+          windowUsage: wiring.budget.windowUsage,
+          now: () => wiring.clock.now(),
+        })
+  const service = new WorkflowService({
+    store: wiring.store,
+    clock: wiring.clock,
+    registry: wiring.registry,
+    ports,
+    workspaceRoot: wiring.workspaceRoot ?? '',
+    logger: wiring.logger,
+    rules: () => projectRules,
+    defaultSandbox: () => wiring.defaultSandboxRef.current,
+    templates: WORKFLOW_TEMPLATE_CATALOG,
+    // R20 run gate (E19): the same check the message entries consult.
+    checkBudget: budgetCheck,
+    onFrame: (runId, frame) => {
+      wiring.bus.publish(frame)
+      const forward = wiring.onRunFrame
+      if (forward === undefined) return
+      if (frame.type !== 'run.updated' && !frame.type.startsWith('approval.')) return
+      // The trigger rides the persisted run record; frames only arrive after
+      // the record exists, so an unknown id is a race — drop the frame.
+      void service
+        .getRun(runId)
+        .then((run) => forward(frame, run.trigger ?? 'manual'))
+        .catch(() => undefined)
+    },
+  })
+  wiring.registry.register(createWorkflowTool({ workflows: service, clock: wiring.clock }))
+
+  const routeDeps: WorkflowRouteDeps = {
+    listWorkflows: (query) => service.listWorkflows(query),
+    createWorkflow: async (body) => compileResult(await service.createWorkflow(body)),
+    getWorkflow: (workflowId) => service.getWorkflow(workflowId),
+    updateWorkflow: async (workflowId, body) => compileResult(await service.updateWorkflow(workflowId, body)),
+    deleteWorkflow: (workflowId) => service.deleteWorkflow(workflowId),
+    listWorkflowTemplates: (query) => service.listWorkflowTemplates(query),
+    importWorkflow: async (body) => compileResult(await service.importWorkflow(body)),
+    startRun: async (workflowId, body) => compileResult(await service.startRun(workflowId, body)),
+    listRuns: (workflowId, query) => service.listRuns(workflowId, query),
+    getRun: (runId) => service.getRun(runId),
+    cancelRun: (runId) => service.cancelRun(runId),
+    resumeRun: (runId, body) => service.resumeRun(runId, body),
+  }
+  return { service, routeDeps, recover: () => service.recover(), projectRules, budgetCheck }
+}

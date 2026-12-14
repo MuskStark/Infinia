@@ -1,0 +1,26 @@
+{
+  "name": "@infinia/v2-cloud",
+  "type": "module",
+  "private": true,
+  "description": "Infinia cloud domain services (specs/account, specs/store): accounts, app authorization, the store catalog and publishing. No I/O of any kind — storage, mail, hashing and signing arrive through injected ports.",
+  "scripts": {
+    "typecheck": "tsc -b tsconfig.json",
+    "test": "tsc -b tsconfig.json && vitest run",
+    "build": "tsc -b tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@infinia/v2-agent": "workspace:*",
+    "@infinia/v2-protocol": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

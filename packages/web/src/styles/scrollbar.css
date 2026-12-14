@@ -1,0 +1,73 @@
+/*
+ * Global scrollbar styling (card U20, specs/web/SPEC.md R120 — user defect:
+ * the scrollbars were thick classic bars that never auto-hide).
+ *
+ * Portions Copyright (c) Cherry Studio contributors — AGPL-3.0 (see
+ * third_party/port-manifest.json); MODIFIED: ported from Cherry Studio's
+ * `src/renderer/src/assets/styles/scrollbar.css` — the variable set
+ * (--scrollbar-width/-height/-thumb-radius, the rgba thumb tones), the thin
+ * ::-webkit-scrollbar rules with the transparent track/corner and the rounded
+ * translucent thumb are upstream's; the theme switch is re-mapped from
+ * Cherry's `body.light` to this repo's `[data-theme='dark']` tokens, the
+ * auto-hide tier (thumb transparent until its scroller is hovered, focused
+ * or pressed — the port of Cherry's Radix ScrollArea `type='scroll'`
+ * behaviour to native scrollbars, so every scroll area hides it at rest) and
+ * the standard-properties fallback for engines without ::-webkit-scrollbar
+ * are this repo's additions. Cherry's pre/shiki-specific thumb overrides are
+ * not ported (no shiki highlighter here).
+ */
+:root {
+  --scrollbar-thumb: rgba(0, 0, 0, 0.15);
+  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.2);
+  --scrollbar-width: 6px;
+  --scrollbar-height: 6px;
+  --scrollbar-thumb-radius: 10px;
+}
+
+:root[data-theme='dark'] {
+  --scrollbar-thumb: rgba(255, 255, 255, 0.15);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.2);
+}
+
+/* Thin scrollbar chrome on every scroll area (settings window, main window
+   sidebar, transcript, PageScroll containers, drawers). */
+::-webkit-scrollbar {
+  width: var(--scrollbar-width);
+  height: var(--scrollbar-height);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Auto-hide (R120): at rest the thumb is invisible; it paints only while
+   its scroller is under the pointer, holds focus or is being dragged —
+   wheel/touch scrolling keeps the pointer on the scroller, so the thumb is
+   exactly there while scrolling and fades away afterwards. */
+::-webkit-scrollbar-thumb {
+  border-radius: var(--scrollbar-thumb-radius);
+  background: transparent;
+}
+
+*:hover::-webkit-scrollbar-thumb,
+*:focus-within::-webkit-scrollbar-thumb,
+*:active::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+}
+
+*:hover::-webkit-scrollbar-thumb:hover,
+*:focus-within::-webkit-scrollbar-thumb:hover,
+*:active::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+/* Engines without ::-webkit-scrollbar (Firefox): the standard thin
+   scrollbar with the same translucent tones. Chromium must NOT see these —
+   non-initial standard properties disable the ::-webkit-scrollbar styling. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}

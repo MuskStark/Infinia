@@ -1,0 +1,764 @@
+{
+  "upstreams": {
+    "cherry-studio": {
+      "repository": "https://github.com/CherryHQ/cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0 (app renderer), MIT (packages/ui)"
+    },
+    "zcode": {
+      "repository": "https://github.com/zai-org/ZCode",
+      "commit": "a4b4445141eb7d3b3e99eada9292775383bfc44e",
+      "licence": "Apache-2.0"
+    }
+  },
+  "files": [
+    {
+      "source": "apps/zcode-cli/packages/adapters/src/model/anthropic-stream-compat.ts + apps/zcode-cli/packages/adapters/src/model/provider-builtin-tool-compat/compat.ts",
+      "target": "packages/adapters/src/chat/anthropic-compat.ts",
+      "upstream": "zcode",
+      "commit": "a4b4445141eb7d3b3e99eada9292775383bfc44e",
+      "licence": "Apache-2.0",
+      "modified": "MODIFIED from the upstream files: the SSE frame plumbing (frame-separator pattern, partial-frame buffer + flush, multi-line data: reader) and the thinking-signature synthesis state machine (pending signatures / suppressed indexes, synthetic signature_delta before content_block_stop) are adapted from anthropic-stream-compat.ts; the server-tool rewrite rules (SDK-known server_tool_use name list, mcp_tool_use/mcp_tool_result block shapes, default server_name, unpaired result drop by block index) are adapted from provider-builtin-tool-compat/compat.ts. Not taken: markdown rendered-copy removal, non-streaming JSON rewrite path, request-body rewrites and memory-selector helpers (out of card C32 scope); values narrowed through the Infinia json.ts helpers instead of upstream safeRecord; the default server_name is Infinia's own ('infinia-provider-builtin'). Scope follows specs/providers/SPEC.md R23/R24 (E51-E56), measured against the installed @ai-sdk/anthropic 3.0.81. File header carries the upstream notice."
+    },
+    {
+      "source": "apps/zcode-cli/packages/adapters/src/model/stream-idle-timeout.ts",
+      "target": "packages/adapters/src/chat/stream-idle-timeout.ts",
+      "upstream": "zcode",
+      "commit": "a4b4445141eb7d3b3e99eada9292775383bfc44e",
+      "licence": "Apache-2.0",
+      "modified": "MODIFIED from the upstream file: only the read/abort race of readNextWithIdleTimeout (upstream L99-167) and createLinkedAbortController (L63-97) were adapted. Rewritten on the Infinia Clock port and UpstreamError; defaults (600 000 ms, +30 000 ms per retry) follow specs/providers/SPEC.md R16. File header carries the upstream notice."
+    },
+    {
+      "source": "src/main/ai/runtime/aiSdk/params/features/deepseekDsmlParserPlugin.ts",
+      "target": "packages/adapters/src/chat/text-tool-calls.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Design only (no code copied): the DSML text-form tool-call re-extraction approach — buffering text deltas while an opening tag may still be in flight, parsing invoke/parameter blocks, emitting tool-input-start/delta/end + tool-call stream parts, rewriting finishReason stop → tool-calls, and a 64 KB swallow-buffer cap. Rewritten for the Infinia ChatPort contract: content-driven (applied to every vendor, not gated to DeepSeek), both accepted forms (DSML with U+FF5C bars — ours differ from upstream's tool_calls-only literal, plus the JSON <tool-call> form), optional whitespace and single-bar variants, and the failure paths upstream drops nothing for — unparsable/unclosed blocks are released unchanged as text. Reference copy was the v2.2.6 tag tarball (main branch) of https://github.com/CherryHQ/cherry-studio, read at /tmp/cherry-src; recorded here as modified-from-design."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/utils/__tests__/buildModelListSyncPreview.test.ts (adapted subset)",
+      "target": "packages/agent/src/providers/sync-preview.test.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Remapped to the Infinia service rig (fake factory + store) and protocol shapes: the presetModelId-only-missing distinction has no counterpart (every stored entry can go missing), so the diff/dedupe/override-view cases were rewritten over StoredModel fixtures; the service-level preview-without-persistence, no-catalog-fallback (E60), add/keep selection (E53) and untouched wholesale path (E55) cases are new Infinia tests from the spec examples."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/utils/buildModelListSyncPreview.ts (+ types/modelSyncPreviewTypes.ts)",
+      "target": "packages/agent/src/providers/sync-preview.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "The pure upstream-vs-local diff kept (added = upstream-only ids, missing = local-only, first-occurrence dedupe); the renderer IPC/dataApi fetch layer was dropped — ours takes (catalog, stored, upstream, overrides) as arguments and builds Model views through views.ts. The missing-row wrapper {model, removalReason} became a bare Model array and an `unchanged` id list was added for the three-section UI; new Infinia code: the selective-apply list builder (selectiveSyncListOf, S-15 R49 add/keep), the dropped-missing id set for override cleanup, and the optional sync body parser."
+    },
+    {
+      "source": "src/main/utils/zoom.ts (handleZoomFactor) + zoom re-application workarounds in src/main/services/MainWindowService.ts",
+      "target": "packages/desktop/src/main/zoom.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Preference-service access replaced by an injected ZoomStorePort; Electron pieces behind minimal structural ports so the core is unit-testable without Electron; factor persisted to userData/zoom.json."
+    },
+    {
+      "source": "apps/zcode-cli/docs/design/v2/model/anthropic-reasoning-history-replay.md",
+      "target": "packages/protocol/src/ports/chat.ts + packages/agent/src/session/history.ts + packages/adapters/src/chat/reasoning-replay.ts + packages/adapters/src/chat/ai-sdk-port.ts",
+      "upstream": "zcode",
+      "commit": "a4b4445141eb7d3b3e99eada9292775383bfc44e",
+      "licence": "Apache-2.0",
+      "modified": "Design principle only (no code copied): the reasoning history replay rule — canonical session history keeps the model's reasoning and is never rewritten; each vendor projection decides at the request boundary what to send. Infinia's implementation was written from specs/providers/SPEC.md (R15, E26–E28) against the ChatPort contract: a tool-call step replays as ONE assistant message (reasoning, then text, then the tool calls, then the tool results); the reasoning part is serialized as reasoning_content only for openai-compatible and dropped for anthropic/gemini; and the DeepSeek empty-field rule (reasoning_content: \"\" on every tool-call assistant message once one carries non-empty reasoning, observed 2026-12-04) is encoded in reasoning-replay.ts. The referenced document was read at the pinned commit via the public repository; no upstream source file was vendored."
+    },
+    {
+      "source": "src/renderer/components/ProviderAvatar.tsx",
+      "target": "packages/ui/src/provider-icon.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Only the resolve/useIcon/initials-fallback structure was ported (card C0): preset id -> resolveProviderIconRef -> useIcon -> render, letter-avatar fallback covering the async load and unknown ids. Dropped: the HeroUI Avatar wrapper, color-from-name hashing and contrast pick, logo/logoSrc upload branches, display-context sizing and the iconDisplayConfig lookup. The fallback is a token-styled span (no hex colors, per the ui-package rule); label/size arrive via props; the svg carries data-provider-icon markers for tests and UI wiring."
+    },
+    {
+      "source": "src/renderer/components/chat/shell/ConversationGreeting.tsx",
+      "target": "packages/web/src/chat/empty/EmptyState.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "The invitation greeting shell was ported (full-height centered flex column with the padded heading, kept data-testid=\"conversation-greeting\"). The assistant avatar chain (EmojiIcon / AssistantAvatarImage / isEmoji fallbacks) and the useChatBottomOverlayInset dock-padding hook were dropped — the Infinia empty state has no avatar (empty-light.png) and keeps its composer distance in CSS; the heading uses the Infinia tokens with a time-of-day i18n string. The workspace note and the three suggestion cards (design/ui-v1 .empty/.suggest) are new — upstream has no counterpart; suggestion texts and onPick arrive as injected props, all visible text is i18n."
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/chat/header/ModelPicker.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "field variant of the trigger (brand icon + model + provider + chevron) from DefaultModelSelector."
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/chat/layout/ChatHeader.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Top-bar structure from AgentChatNavbar/AgentConversationControls; controls are the Infinia model/reasoning/plan/sandbox pickers."
+    },
+    {
+      "source": "src/renderer/components/Sidebar/useSidebarResize.ts",
+      "target": "packages/web/src/chat/workspace/width.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card F2.15 adaptation of the drag-resize math already ported to packages/web/src/sidebar/width.ts: the workspace panel docks on the RIGHT edge of the chat page (design/ui-v1 screens.css .split), so the width follows the pointer from the container's right edge; constants, clamp band (min 280 / max 560, default 380) and localStorage key are the panel's own."
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/chat/workspace/WorkspacePanel.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Floating rounded details card layout."
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/appearance/chatCards.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "the 输入设置 / 消息设置 /"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/appearance/primitives.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "restyled from the upstream"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/appearance/ThemeColorPicker.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "normalizeHexColor moved to"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/appearance/ThemePreviewSelector.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "upstream AppearanceSettings'"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/appearance/toolCards.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "the 代码执行 and 自定义 CSS"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/general/contextCard.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "the 上下文管理 card follows"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/general/generalCards.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "the 启动与托盘 / 网络连接 /"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/general/retryAgentDevCards.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "the 模型调用重试 / 智能体行为 /"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/general/rows.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "row helpers rebuilt on the U2"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/GeneralPage.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "the page composes Cherry"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings/GeneralSettings/GeneralSettings.tsx + ContextManagementSettings.tsx, pages/settings/NotificationSettings/NotificationSettings.tsx, components/AgentLanguageField.tsx)",
+      "target": "packages/web/src/settings/GeneralPage.tsx + settings/general/{generalCards,contextCard,retryAgentDevCards,rows}.tsx + settings/NotificationsPage.tsx + settings/notifications/notificationCards.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card U6 (specs/web/SPEC.md R86/R87): the eight general cards and three notification cards rebuilt on the U2 appearance primitives and Infinia tokens; all rows render upstream defaults disabled (no autostart/tray/proxy/power/context/retry/agent-language/developer/notification-preference features) except the interface-language select, wired to PATCH {appearance:{language}} through the existing changeAppLanguage seam; model/fallback pickers and the reply-language combobox stand in as disabled selects with upstream copy; upstream self-references (Cherry Studio) reworded to Infinia in tooltip copy."
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/notifications/notificationCards.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "the 通知中心 / 用量 /"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/NotificationsPage.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "the page composes Cherry"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/pages/data/BasicDataPanel.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "restyled to the Infinia design"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/pages/data/DataSubmenu.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "restyled from the upstream"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/pages/data/primitives.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "restyled from the upstream"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/pages/usage/heatmap.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "simplified from the upstream"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/pages/usage/primitives.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "restyled from the upstream"
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/providers/DefaultModelPage.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Page and selector trigger from ModelSettings.tsx + DefaultModelSelector.tsx; default assistant row bound to chat.defaultModelId, the other three rows rendered disabled."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ConnectionSettings/ApiHostFields.tsx + hooks/providerSetting/useProviderEndpointActions.ts + src/renderer/utils/api.ts (validateApiHost)",
+      "target": "packages/web/src/settings/providers/detail/api-host.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C3 single-host rewrite: the Anthropic second host, CherryIN, Vertex/Azure branches and the request-configuration drawer were dropped; the endpoint-action hook's debounced persistence became blur/Enter commit with the last-persisted guard kept as state; validateApiHost's http(s) check is ported (isHttpBaseUrl) but an invalid value now shows an inline error without a PATCH instead of a toast+revert; reset-to-preset reads presets.ts defaultBaseUrl instead of registry endpointConfigs (no confirm popup — the action is reversible); copy runs through the Platform seam with the useCopyToClipboard/useTemporaryValue in-place check feedback; icons drawn locally, heroui classes remapped to design/ui-v1 tokens. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ConnectionSettings/ApiKey.tsx",
+      "target": "packages/web/src/settings/providers/detail/api-key.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Single-key rewrite for the write-only Infinia key contract: the stored-key summary row (masked text, copy/edit/delete actions, +N badge, key-list drawer, ProviderModelCheck slot) was dropped because the server never echoes the key (R23) — the row keeps a local masked draft instead (our R34 shape). Kept the label-row + ProviderHelpLink structure as the R59 status chip (未配置/已配置) and the 获取密钥 link sourced from presets.ts (registry metadata.website.apiKey); the commit-on-blur hook became Enter/button submit PATCHing exactly {apiKey} with an inline failure error that keeps the draft (upstream surfaced failures in the hook); heroui/lucide classes remapped to design/ui-v1 tokens, eye icons drawn locally."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/components/ProviderAvatar.tsx",
+      "target": "packages/web/src/settings/providers/detail/avatar.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C3: rebuilt over the C0 ProviderIcon bridge (packages/ui/src/provider-icon.tsx) — the resolve/useIcon/ProviderAvatarPrimitive chain collapses to one preset branch keyed by our explicit Provider.presetId; the uploaded-logo (logo/logoSrc) and display-context sizing branches were dropped; custom providers render a local token-styled letter avatar; the size is fixed at the header's 32px. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/components/ProviderHeader.tsx + hooks/providerSetting/useProviderEnable.ts",
+      "target": "packages/web/src/settings/providers/detail/header.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C3 rewrite for the Infinia stack: the Redux/SWR enable+meta hooks became direct callbacks over the injected Api and the shared providers cache (useProviderEnable's toggle/enableProvider pair collapsed into one optimistic PATCH {enabled} with rollback+toast), the linked name heading became an inline input committing {name} on blur/Enter, the API-options button/drawer and the meta gating were dropped, the remove action moved into a 「…」 DropdownMenu item reusing the R19 confirm dialog, the disabled-state note and dimmed-body contract are new (specs/web R50/R51), and the heroui/lucide classes were remapped to design/ui-v1 tokens with locally drawn icons. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ConnectionSettings/ProviderCustomHeaderDrawer.tsx",
+      "target": "packages/web/src/settings/providers/detail/headers.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "List-mode-only port: the JSON editor, endpoint/baseUrl drafts, default-chat/image-endpoint fields and the post-save model resync were dropped. Upstream stores full header values client-side and saves a JSON merge patch with explicit null deletions; our protocol is write-only with wholesale replace (S-15 R48), so stored headers render as name-only read-only rows (values never pre-filled), reserved names (authorization/content-type/host/content-length, case-insensitive) render the managed hint on disabled rows and never enter the saved map, each row gained a send checkbox excluded from the map when unchecked, save PATCHes the COMPLETE desired map ({headers}), and keeping a stored header requires retyping its value with the save blocked by a limitation hint (upstream merge-patch semantics do not exist here). Data access moved from the Redux provider store to the injected Api + onSaved cache callback; UI kit Drawer (vaul, direction right) replaces ProviderSettingsDrawer; tokens per PORT-PLAN §5, icons drawn locally."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/ModelCheckDialog.tsx",
+      "target": "packages/web/src/settings/providers/detail/health/dialog.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Trimmed 504 → ~130 lines (specs/web R69): the single/all two-view dialog became one all-models list — the model Combobox, key-scope SegmentedControl, concurrency/timeout inputs, disclaimer Alert, error-detail popup and per-key result panel were dropped (single key, fixed concurrency 3, server-side 30 s cap); the run controls became 检查全部/停止 with a live {{done}} / {{total}} progress; heroui/lucide classes remapped to design/ui-v1 tokens; data flows through the shared health hook so results survive close."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/utils/healthCheck.ts + ModelList/errorMessage.ts",
+      "target": "packages/web/src/settings/providers/detail/health/helpers.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Only the two helpers the single-key UI needs: the latency display and the error summarising — upstream healthCheckErrorToDisplayString/serializeHealthCheckError became the raw server developer message truncated to 300 chars; the credential policy, multi-key aggregation, skip reasons, the i18n summary toast and the IPC probe (checkApi) were dropped."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/__tests__/checkModelsHealth.test.ts",
+      "target": "packages/web/src/settings/providers/detail/health/runner.test.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Adapted subset: concurrency saturation and slot-reuse, per-model result identity under out-of-order completion, error outcome mapping, and abort stopping launches while cancelling in-flight probes; the logger-summary assertions and per-key fixtures were dropped (no logger, single key)."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/checkModelsHealth.ts",
+      "target": "packages/web/src/settings/providers/detail/health/runner.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Pure runner kept (bounded pool, per-model results, cooperative cancel) with the per-key credential array logic dropped (single key, R59): the isConcurrent switch became a fixed concurrency-3 worker pool (specs/web R69), each probe rides its own AbortSignal so cancel stops launching and abandons in-flight probes, upstream logger calls became quiet resolution, and results report per model id the moment they land."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/ModelCheckStatus.tsx",
+      "target": "packages/web/src/settings/providers/detail/health/status.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Only the status indicator survives, as a plain dot (ok=--success, error=--danger, checking=--text-3, unchecked renders nothing); the popover with the per-key ApiKeyCheckResults panel was a multi-key feature and is not ported; lucide icons replaced by token-colored spans; aria-labels localized through i18n."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/types/healthCheck.ts",
+      "target": "packages/web/src/settings/providers/detail/health/types.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Single-key slice only: the four-state per-model status (unchecked/checking/ok/error — upstream HealthStatus enum flattened) and one plain result view with latency + truncated error text. The per-key credential union (ApiKeyWithStatus/ModelCheckCredential), key-selection types, skip-reason types and the persisted-cache types were dropped; results live in page memory only (specs/web R69)."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/__tests__/useHealthCheck.test.tsx (subset)",
+      "target": "packages/web/src/settings/providers/detail/health/use-health-check.test.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Adapted single-key subset: status transitions (unchecked → checking → ok/error), the probe route body contract, out-of-order batch updates with live progress, stop keeping finished results while unresolved rows revert, abort-restart on a new run, and state-only (non-persisted) results; the credential-mock plumbing, skip fixtures and toast/cache assertions were dropped."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/useHealthCheck.ts",
+      "target": "packages/web/src/settings/providers/detail/health/use-health-check.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Single-key path (R59): credential preparation/versioning, skip reasons, the persisted modelHealthStatusCache and the summary toast were dropped; data access became the injected Api testProvider(id,{modelId}) route (S-15 R50) instead of Redux/SWR+IPC. Kept the upstream abort-restart contract (a new run aborts the in-flight one), results in component state only, and stop keeping finished rows while unresolved rows revert to their pre-run view."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/__tests__/ModelListSyncDrawer.test.tsx (shape subset)",
+      "target": "packages/web/src/settings/providers/detail/sync/drawer.test.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Rewritten against the real detail pane (recording fake Api, zh copy, vaul settle helper as in headers.test): the search/filter/bulk-action/stale cases have no counterpart in the three-section drawer, so the kept shape covers open-via-button, sections/counts/defaults, apply body {add,keep} + cache refresh, nothing-changed disabled apply, and the inline error states with hint + retry (E132–E135)."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/ModelListSyncDrawer.tsx (+ useModelListSyncView.ts)",
+      "target": "packages/web/src/settings/providers/detail/sync/drawer.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "The drawer shell (title, loading spinner, error state with retry, footer) was kept; the bulk add/remove toolbar, stale-cleanup action, retry chip and searchable content were replaced by the R66 preview flow: the pull preview comes from POST …/models/sync/preview via TanStack Query (retry disabled — the drawer has its own 重试 button), apply is our sync route with the {add,keep} selection instead of upstream POST/DELETE /models calls, and failures render inline with the raw message plus the manual-add hint."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/ModelSyncPreviewPanel.tsx (+ useModelListSyncSelections.ts)",
+      "target": "packages/web/src/settings/providers/detail/sync/panel.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Only the checkbox-row anatomy and per-section count badges were kept. The searchable manage drawer (search box, capability tabs, derived groups, DynamicVirtualList scroller, per-row add/remove buttons, stale filter, model-logo avatar) was collapsed into the three fixed preview sections (新增/保留/未变化) the sync-preview route answers; selection state moved to the drawer (the upstream hook useModelListSyncSelections was folded there); heroui/lucide classes remapped to design/ui-v1 tokens."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/ProviderEditorDrawer.tsx",
+      "target": "packages/web/src/settings/providers/editor/drawer.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C6 trimmed split (the 1178-line upstream file exceeds the 500-line rule): this file keeps the drawer shell (one right-side vaul Drawer for all modes instead of the upstream Dialog-vs-Drawer split) plus the four R61 fields. Dropped upstream branches: logo upload/pick (AvatarSection), billing, the multi-endpoint/secondary-URL fields, the authType/duplicate matrix and the ApiKeyField. Validation errors render inline beneath each field; the save button gates on valid (edit mode also on dirty) instead of mode-only. Tokens per PORT-PLAN §5, icons drawn locally. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/ProviderEditorDrawer.tsx (PresetInstancePicker + preset-select handler)",
+      "target": "packages/web/src/settings/providers/editor/preset-picker-field.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C6: the drawer's preset branch rebuilt as one controlled field — a trigger + inline searchable panel over the bundled catalogue (presets.ts) instead of the upstream Combobox; the create-prefill vs edit-link-only decision moved to use-editor.ts. Added the 不使用预设 unlink row and the R61 link-hint; dropped the instance-topology branches and the duplicate source picker. Search mirrors the R57 keyword discipline; tokens per PORT-PLAN §5. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/useProviderEditor.ts",
+      "target": "packages/web/src/settings/providers/editor/use-editor.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C6: the discriminated mode state (create / duplicate-source / edit), closed-to-open reseed and failure-only toast kept. Dropped: the logo set_logo command/upload branch, billing, endpointConfigs/authConfig/apiKeys payload assembly (Infinia creates are keyless; the key lives on the detail page). The Redux createProvider/updateProviderById stores and the cache invalidator became the injected Api plus onCreated/onSaved callbacks; the form state is ours ({name, providerType, baseUrl, presetId}); the edit path PATCHes ONLY the fields changed against the open-time snapshot (card dirty-diff rule), preset linking in edit mode writes presetId only (the protocol PATCH has no providerType), and validation (name 1..60, type enum, optional http(s) baseUrl) is new Infinia code. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/ProviderListContent.tsx",
+      "target": "packages/web/src/settings/providers/list/content.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C1: the flat/grouped split over groupProvidersByPreset, the force-expand-while-searching rule and the upstream no-results empty state kept; the ReorderableList/Sortable integration, block-reorder machinery (reorderProviderBlocks) and drag-state plumbing were dropped (no list reorder in this card), so both paths render plain stacks through the caller's row renderer; the scroll viewport is a plain div with the Infinia tokens. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/customProviderCreation.ts",
+      "target": "packages/web/src/settings/providers/list/custom.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C2: the trim-before-submit discipline and the payload-shape contract kept; Cherry's multi-endpoint config map (endpointConfigs + defaultChatEndpoint, image endpoints, host validation/preview helpers) collapsed to our single baseUrl per provider; the copy (keyless + disabled, name + ' (副本)' suffix) and preset-instance (catalogue defaults, enabled) builders take over what the upstream editor drawer assembled. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/useProviderDelete.ts",
+      "target": "packages/web/src/settings/providers/list/delete.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C2: upstream's thin deleteProviderById store wrapper became the full Infinia flow — the R19 confirm dialog through the dialog host, the DELETE over the injected Api, an onDeleted callback for the page's cache/selection updates, and a failure-only toast; the custom-logo cleanup comment is moot (icons resolve from the preset catalogue). File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/ProviderListHeaderFilterMenu.tsx",
+      "target": "packages/web/src/settings/providers/list/filter-menu.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C1: the funnel trigger + radio menu kept via the @infinia/v2-ui re-exported DropdownMenu primitives; the upstream agent mode was dropped (Cherry entry-point hint with no Infinia counterpart, keeping 全部/已启用/已禁用); the lucide Filter icon became a local stroke glyph, heroui classes became Infinia tokens, and the active-filter signal is an explicit data-active attribute. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/ProviderListGroup.tsx",
+      "target": "packages/web/src/settings/providers/list/group.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C1: the collapsible group header (preset icon + catalogue label + member count + enabled dot + rotating chevron) and expanded body kept; the ReorderableList body, drag handles, add-another row and dnd test attributes were dropped (no reorder in this card; add-another arrives in card C2); the preset label resolves from the bundled catalogue instead of the i18n label-key registry; heroui classes became Infinia tokens. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/providerGrouping.ts",
+      "target": "packages/web/src/settings/providers/list/grouping.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C1: getGroupedPresetIds + groupProvidersByPreset ported nearly verbatim (>=2 same-preset threshold, first-member anchoring, caller-order preservation); presetProviderId became presetId and the reorder helper restoreProviderStatusSlots was dropped (no list drag-reorder in this card). File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/ProviderListItemWithContextMenu.tsx",
+      "target": "packages/web/src/settings/providers/list/item.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C2: the per-row action menu (edit / duplicate / delete / add-another for preset rows) kept as one controlled DropdownMenu over the row's kebab trigger — each row owns its menu state instead of the parent's single-open-row tracking. Dropped: the right-click CommandContextMenu layer, the two-popup mutex machinery and the drag state (web has no command layer; no reorder); the lucide icons became text-only items matching the detail header's menu; menu clicks stopPropagation so picking an item never selects the row. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/ProviderList.tsx",
+      "target": "packages/web/src/settings/providers/list/partition.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C1: the filteredProviders memo (L151-170) extracted into pure functions — filter-mode predicate + stable enabled-first partition. Upstream visibility/ovms-specific branches dropped (every Infinia provider is listable); isEnabled became the optional S-06 R48 enabled flag (absent = enabled); the persisted filter cache became column state in provider-list.tsx. File header carries the upstream notice."
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/providers/list/placeholders.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "new Infinia module for the U3"
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/useProviderEditor.ts (preset branch) + customProviderCreation.ts",
+      "target": "packages/web/src/settings/providers/list/preset-picker.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C2: adapted from the preset branch of the editor drawer — searchable catalogue rows (brand icon + name + description + an Added marker when an instance exists) whose click selects the existing instance or POSTs one from the preset defaults. Dropped: endpoint-type/logo/name editing steps, duplicate-from-provider prefill and drawer chrome (one click creates or selects); search mirrors the R45 keyword discipline over id/name/description; heroui classes became Infinia tokens. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/ProviderList.tsx",
+      "target": "packages/web/src/settings/providers/list/provider-list.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C1: the column controller ported — search state, filter mode, expanded-group state, per-provider models search index, group auto-expand-on-selection effect and the selected-row scroll-into-view skip rules. Redux/persisted-cache stores became local state plus the shared TanStack GET /models cache (read only while a query is active); the editor drawer, context menu, delete, reorder and add-button integrations were dropped (the add button stays owned by ProvidersPage; cards C2/C6 port the rest). File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/ProviderListItemWithContextMenu.tsx + components/ProviderListItem.tsx",
+      "target": "packages/web/src/settings/providers/list/row.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C1: the plain row anatomy (brand icon or letter fallback, name, subtitle, enabled status dot, aria-current selected state, ref registration for scroll-into-view) kept; classes rewritten to the Infinia tokens ProvidersPage already used; the subtitle adds the no-key marker per the previous Infinia row. Card C2 restored upstream ProviderListItem's trailing slot: the enabled dot fades out on row hover/focus while the kebab trigger fades in (group/row contract), the root became a role=\"button\" div so the trigger can nest inside (with upstream's Enter/Space currentTarget guard), and the drag handle/dragging/reorder props stay dropped. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ProviderList/ProviderListSearchField.tsx",
+      "target": "packages/web/src/settings/providers/list/search-field.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C1: the wrap (icon + input + clear + trailing slot) and Escape-clears behaviour kept; lucide Search/X icons became local stroke glyphs and the upstream providerListClasses heroui compositions were rewritten to the Infinia design tokens; the disabled/dragging prop was dropped. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/utils/providerDisplay.ts",
+      "target": "packages/web/src/settings/providers/list/search.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Card C1: the keyword-split + haystack shape of matchKeywordsInProvider/getProviderSearchString kept, plus the per-provider models index from ProviderList.tsx L140-149. Rewritten for the Infinia Provider/Model resources: the pinyin matcher became a plain lowercase includes, the i18n label-key lookup became a preset-catalogue name lookup (presets.ts), the canonical-preset branches and login/endpoint helpers were dropped; keywords are lowercased in the matcher for direct callers. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/modelListDerivedState.ts + src/shared/utils/model.ts (deriveModelGroupName)",
+      "target": "packages/web/src/settings/providers/models/derived.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Capability filters collapsed to our five ModelKinds (chat reads as the text tab; video/speech/transcription dropped); the fuzzy search scorer, failed-tab plumbing and stored-group/preferModelGroup options were removed (no search box, health checks are card C10); group entries gain a stable id sort inside each group and an ungrouped-last section order; added the complete-map PATCH helpers re-homed from the retired ModelOverrides editor (withModelEnabled/withGroupEnabled/withoutModelOverride)."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/ModelDrawer/__tests__/EditModelDrawer.test.tsx (shape subset)",
+      "target": "packages/web/src/settings/providers/models/drawer.test.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Rewritten for the wholesale-replace models PATCH against the real detail pane (recording fake Api, zh copy): drawer open/prefill, exactly-one-entry replacement, inherit/empty fields absent, effective helper texts, invalid drafts disabling the save, the reset entry deletion and the R68 add-mode candidate/validation cases; the upstream pricing autosave machinery has no counterpart here."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/ModelDrawer/EditModelDrawer.tsx + ModelDrawer/AddModelFormPanel.tsx",
+      "target": "packages/web/src/settings/providers/models/drawer.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Kept the right-side drawer shell, the form-state/submit flow and the cancel/save footer; the autosave queue, pricing/classification/endpoint controls, group field and the comma-separated batch add were dropped in favour of one 保存 that PATCHes the COMPLETE models map with exactly the target entry replaced (specs/web R67); the add mode is restricted to synced ids without an override (the backend only derives model views and routing from the synced list, R68) via a datalist of candidates; 恢复默认 re-homes the retired collapsible reset; data flows through the injected Api + onSaved callback and heroui/lucide classes were remapped to design/ui-v1 tokens."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/ModelDrawer/ModelBasicFields.tsx + ModelDrawer/ModelContextWindowFields.tsx",
+      "target": "packages/web/src/settings/providers/models/fields.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Kept the label/control/helper/error field anatomy; the group field, endpoint-type chips/select, quick preset chips and the upstream InputNumber became our five-kind segmented radio, tri-state reasoning select, effort select, three protocol compat checkboxes and plain numeric inputs (empty = inherit, placeholder = the current value with the （默认） hint); the id field gained the R68 synced-candidates datalist; heroui/lucide classes were remapped to design/ui-v1 tokens (no lucide in web)."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/ModelListGroup.tsx",
+      "target": "packages/web/src/settings/providers/models/group.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Kept the collapsible header (chevron + label + count, Enter/Space activation, controlled open state); the whole-group DELETE button became a whole-group enable Switch (models cannot be deleted here) whose click/keys do not bubble to the header; the header is a div[role=button] to host the nested Radix switch; logger/toast/Tooltip dropped; heroui classes remapped to tokens, chevron drawn locally."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/ModelListItem.tsx + src/renderer/components/ModelListRow.tsx",
+      "target": "packages/web/src/settings/providers/models/item.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Kept the row anatomy (name + inline detail + right action cluster); the model-logo avatar, FreeTrial tag, health-check status column and DELETE action became the monospace model-id detail, our tag strip (type label / 推理 / 上下文 Nk with the （默认） suffix) and the enable Switch bound to ModelOverride.enabled; the settings-gear edit button became a pencil 编辑 button over the C8 drawer seam; icons drawn locally (no lucide in web). Card C10 (specs/web R69, 2026-12-05): the upstream health-check status column is re-added as the shared dot (ModelHealthDot) plus a per-row 检查 button (PulseIcon) driven by the page-session hook — no per-key popover (single key)."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/ModelListSections.tsx + ModelList/ModelListHeader.tsx",
+      "target": "packages/web/src/settings/providers/models/list.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Kept the section anatomy (header row with count + filter tabs, group cards with rows, empty/no-results states); the DynamicVirtualList scroller became stacked plain sections; the search field, health-check context, loading spinner, expansion command and pending/default-model plumbing were dropped (out of card C7); empty-state copy points at 同步模型 (the add-model entry is card C8). Card C10 (specs/web R69, 2026-12-05): the upstream health wiring is re-added in its single-key shape — rows take healthStatusOf/onCheckModel pass-throughs; the 检查模型 header button lives in the pane, not the list."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/ModelDrawer/__tests__/modelPurpose.test.ts",
+      "target": "packages/web/src/settings/providers/models/purpose.test.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Adapted to the collapsed ModelKind purpose mapping (the endpointTypes/modalities cases have no counterpart) plus new cases for the id normalisation charset, the form builder (empty/inherit fields absent, compat protocol order), validation and the complete-map assembly."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/ModelDrawer/modelPurpose.ts + ModelDrawer/helpers.ts (id normalisation only)",
+      "target": "packages/web/src/settings/providers/models/purpose.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Collapsed the purpose machinery onto our single ModelKind: inferModelPurpose reads the R48 chain (override kind ?? view kind ?? chat) instead of endpointTypes/capabilities/modalities, and applyModelPurpose collapsed to purposeToOverride ({kind}); the helpers.ts port keeps only the id normalisation (trim, no whitespace, [A-Za-z0-9._:/-]). Added the form draft/build/validate layer (empty/inherit fields stay absent from the stored override, compat reordered to protocol order) and withModelOverride for the wholesale-replace PATCH."
+    },
+    {
+      "source": "src/renderer/pages/settings/ProviderSettings/ModelList/ModelTypeFilterTabs.tsx",
+      "target": "packages/web/src/settings/providers/models/tabs.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Kept the optimistic value mirror and the label+count tab anatomy; dropped the useTransition wrapper (no virtualized list to smooth), the extra/failed tabs, the HorizontalScrollContainer and InfoTooltip, and the lucide icons; counts join the accessible name and classes were remapped to design/ui-v1 tokens."
+    },
+    {
+      "source": "packages/provider-registry/data/providers.json",
+      "target": "packages/web/src/settings/providers/presets.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "MIT",
+      "modified": "Unmodified data, re-exported (card C0): the module imports the MIT registry's bundled data/providers (same import style as packages/adapters/src/chat/catalog.ts for data/models) and projects it into the Infinia preset shape {id, name, description, providerType, defaultBaseUrl, website, authOptional}. The endpoint->providerType mapping (openai-chat-completions->openai-compatible, anthropic-messages->anthropic, google-generate-content->google) and the skip rules (unmapped default endpoint; mapped endpoint without a published base URL) are new Infinia code; no upstream logic was copied. 〔2026-12-05 补，card C9〕now also projects the registry `modelListSource` flag (api | registry) and exports presetHasModelListing() — the upstream-list capability check for the sync-preview drawer (E135); still unmodified data, re-exported."
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/shell/SettingsNav.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Nav column structure and metrics from settingsMenu/settingsStyles; entries are Infinia pages plus disabled placeholders."
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/shell/SettingsSearch.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Compact port of settingsSearch: index of nav entries, match ranking, keyboard navigation, jump to section. Per-control anchors, results route and pinyin search not ported."
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/shell/SettingsTitleBar.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Sub-window chrome row with the grey back button; window controls only on frameless desktop."
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/settings/shortcuts/CollapsibleSearch.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "simplified from the upstream"
+    },
+    {
+      "source": "src/renderer/components/Sidebar/SidebarList.tsx",
+      "target": "packages/web/src/sidebar/SessionRow.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Only the row anatomy was ported (icon slot + label, aria-current=\"page\" on the active row, context menu wrapping the row). The sortable drag list, entry-registry types, tooltips, middle-click new-tab handling and @cherrystudio/ui imports were replaced (menu via @infinia/v2-ui re-export); the inline rename editor and the delete-by-callback contract are new."
+    },
+    {
+      "source": "src/renderer/components/Sidebar/Sidebar.tsx",
+      "target": "packages/web/src/sidebar/SessionSidebar.tsx",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Only the panel shell was ported (header row, scroll region, empty-state slot, right-edge resize handle with hover reveal). The shortcut-registry entries, footer, icon band, floating/hidden layouts, window-chrome drag regions and lucide imports were removed; data now arrives as injected props (sessions, statusOf, per-action callbacks). Session grouping, filters, search, status dots, collapse and localStorage width persistence are new; icons are drawn locally; all visible text is i18n."
+    },
+    {
+      "source": "src/renderer/components/Sidebar/useSidebarResize.ts",
+      "target": "packages/web/src/sidebar/width.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Drag-resize math kept (width follows pointer minus container left edge, body cursor and selection lock, commit on release); mouse events became native pointer events with window listeners, and the committed width persists to localStorage instead of a parent store."
+    },
+    {
+      "source": "src/renderer/components/Sidebar/constants.ts",
+      "target": "packages/web/src/sidebar/width.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Width constants and clamp helper kept, simplified to a single expanded band (min 220 / max 360, default 284 = --list-w) because the icon-band layout was not ported; collapse state persists alongside the width."
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/state/accentColor.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "normalizeHexColor and root accent-variable application, adapted from ThemeColorPicker/useUserTheme; persisted in localStorage because the protocol has no colour field."
+    },
+    {
+      "source": "Cherry Studio 2.2.6 renderer (pages/settings, pages/home)",
+      "target": "packages/web/src/state/zoom.ts",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "app.adjust_zoom contract (0.1 steps, clamp 0.5–2.0) applied via CSS zoom on the document root; persisted in localStorage."
+    },
+    {
+      "source": "src/renderer/src/assets/styles/scrollbar.css + auto-hide behaviour of packages/ui/src/components/primitives/scroll-area.tsx",
+      "target": "packages/web/src/styles/scrollbar.css",
+      "upstream": "cherry-studio",
+      "commit": "d8130a121a27e6cab56139b4d9b5ea42b7b25cca",
+      "licence": "AGPL-3.0",
+      "modified": "Theme colours remapped to our dark selector; hover/focus/active auto-hide tiers; standard-property fallback for engines without ::-webkit-scrollbar; pre/shiki rules not taken."
+    },
+    {
+      "source": "src/renderer/components/layout/AppShellTabBar.tsx + src/renderer/hooks/useNativeFullscreen.ts",
+      "target": "packages/web/src/desktop/macWindowControls.ts",
+      "upstream": "cherry-studio",
+      "commit": "e76eae5161eeea64fb54c5387798d34631b74a25",
+      "licence": "AGPL-3.0",
+      "modified": "MODIFIED from the upstream files: the window-controls-overlay measurement (visible + positive title-bar height + area reaching the right edge; leading reserve derived from the area width; geometrychange and resize subscriptions) and the fullscreen rule are adapted. Added: the pure macControlsGeometryOf mapping with a \"no reading\" result for resize transients, the unsupported kind with the CSS env() fallback, and the 80 px floor of specs/desktop R22. Not taken: tab layout and the isFocusedTab padding variant. File header carries the upstream notice."
+    },
+    {
+      "source": "src/main/core/window/windowRegistry.ts",
+      "target": "packages/desktop/src/main/window-options.ts",
+      "upstream": "cherry-studio",
+      "commit": "e76eae5161eeea64fb54c5387798d34631b74a25",
+      "licence": "AGPL-3.0",
+      "modified": "MODIFIED from the upstream main-window platform overrides (macOS: titleBarStyle hidden, an explicit trafficLightPosition, a titleBarOverlay height) — structure only; the position {x:13,y:16} and the overlay height 44 follow this repo's title band height (specs/desktop R26)."
+    },
+    {
+      "source": "src/renderer/components/SettingsPrimitives.tsx (SettingsContentColumn / SettingsContentBody)",
+      "target": "packages/web/src/app/ContentColumn.tsx",
+      "upstream": "cherry-studio",
+      "commit": "b3795947c9551d79ac52ed7bcfa92a06f6cee3c3",
+      "licence": "AGPL-3.0",
+      "modified": "MODIFIED: only the column metrics are taken — the padding layer with its container-query step and the centred inner column; rebuilt as a plain div with the Infinia class strings. Not taken: the upstream ScrollArea, the theme-mode attribute and the data attribute plumbing. File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/components/layout/AppShell.tsx",
+      "target": "packages/web/src/app/shell.tsx",
+      "upstream": "cherry-studio",
+      "commit": "b3795947c9551d79ac52ed7bcfa92a06f6cee3c3",
+      "licence": "AGPL-3.0",
+      "modified": "MODIFIED (specs/web R126 ①, card R9.2): only the two-column frame structure and its numbers — left column (rail top row + icon rail) and right column (title band + inset area + rounded 12px content panel with the 0.5px hairline) on the --sidebar background. Not taken: the upstream tab bar, tab logic, workspace plumbing and route wiring (this app has no tabs). File header carries the upstream notice."
+    },
+    {
+      "source": "src/renderer/components/layout/AppShell.tsx + src/renderer/components/Sidebar/Sidebar.tsx",
+      "target": "packages/web/src/nav/RailTop.tsx",
+      "upstream": "cherry-studio",
+      "commit": "b3795947c9551d79ac52ed7bcfa92a06f6cee3c3",
+      "licence": "AGPL-3.0",
+      "modified": "MODIFIED (specs/web R126 ②, card R9.2): the 44px left-column top row only — the AppShell traffic-light spacer shape (empty drag placeholder behind a leading reserve) and the Sidebar header-row slot (centred avatar button otherwise). Not taken: the upstream sidebar header contents (search, new-chat, collapse) and drag-to-resize logic. File header carries the upstream notice."
+    }
+  ],
+  "trees": [
+    {
+      "source": "packages/ui",
+      "target": "vendor/cherry-ui",
+      "licence": "MIT",
+      "upstream": "cherry-studio",
+      "modified": [
+        "package.json: scripts rewritten from pnpm to Yarn/tsdown invocations; private: true added",
+        "package.json: dependency react-error-boundary 6.1.6 (MIT) declared (2026-12-13) — the built components import it at runtime while the upstream manifest does not list it"
+      ]
+    }
+  ]
+}

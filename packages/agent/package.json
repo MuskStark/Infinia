@@ -1,0 +1,26 @@
+{
+  "name": "@infinia/v2-agent",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc -b tsconfig.json",
+    "test": "tsc -b tsconfig.json && vitest run",
+    "build": "tsc -b tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@infinia/v2-protocol": "workspace:*",
+    "fflate": "0.8.4",
+    "zod": "^4.6.7"
+  }
+}

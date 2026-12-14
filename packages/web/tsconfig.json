@@ -1,0 +1,38 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist-types",
+    "jsx": "react-jsx",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "rootDir": "src"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../protocol"
+    },
+    {
+      "path": "../client"
+    },
+    {
+      "path": "../ui"
+    }
+  ],
+  "exclude": [
+    "dist",
+    "dist-types",
+    "node_modules",
+    "vite.config.ts",
+    "src/viteConfig.test.ts",
+    "src/platform/desktopBridge.test.ts",
+    "src/styles/scrollbar.test.ts",
+    "src/styles/tokens.test.ts",
+    "src/chat/typeSizes.test.ts"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "currentRelease": "1.3.0",
+  "releases": [
+    {
+      "version": "1.3.0",
+      "updateTo": {
+        "version": "1.3.0",
+        "pub_date": "2026-12-01T12:00:00.000Z",
+        "url": "https://www.infinia.fyi/downloads/1.3.0/Infinia-1.3.0-universal-mac.zip",
+        "notes": "Example release entry — the release pipeline writes this file (scripts/build-update-feed.mjs).",
+        "signed": false
+      }
+    },
+    {
+      "version": "1.2.0",
+      "updateTo": {
+        "version": "1.2.0",
+        "pub_date": "2026-11-01T12:00:00.000Z",
+        "url": "https://www.infinia.fyi/downloads/1.2.0/Infinia-1.2.0-universal-mac.zip",
+        "notes": "Previous example release.",
+        "signed": false
+      }
+    }
+  ]
+}

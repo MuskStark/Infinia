@@ -1,0 +1,46 @@
+{
+  "name": "@infinia/v2-web",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -b tsconfig.json",
+    "test": "tsc -b tsconfig.json && vitest run",
+    "build": "tsc -b tsconfig.json && vite build"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.0.1",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist-types/index.d.ts",
+      "default": "./dist-types/index.js"
+    }
+  },
+  "dependencies": {
+    "@cherrystudio/provider-registry": "0.9.0",
+    "@infinia/v2-client": "workspace:*",
+    "@infinia/v2-protocol": "workspace:*",
+    "@infinia/v2-ui": "workspace:*",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/core": "2.4.0",
+    "@modelcontextprotocol/ext-apps": "2.1.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-router": "^1.170.46",
+    "@vitejs/plugin-react": "^6.3.1",
+    "i18next": "^27.2.10",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-i18next": "^18.0.3",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.1",
+    "zustand": "^5.1.0"
+  }
+}

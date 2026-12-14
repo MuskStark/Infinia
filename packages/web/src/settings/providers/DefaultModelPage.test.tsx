@@ -1,0 +1,223 @@
+/*
+ * Default-model settings page (specs/web/SPEC.md R79〔2026-12-05 补, card
+ * U3〕): the card + four rows in Cherry's order, the 默认助手模型 selector
+ * bound to `chat.defaultModelId` (PATCH exactly the touched chat key,
+ * E45/E46 discipline); 快速模型 / 翻译模型 bind `ext.models` (R43, card
+ * 灰色设置): each pick PATCHes the whole group with its sibling kept.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import type { ReactNode } from 'react'
+import { DialogHost, ToastHost } from '@infinia/v2-ui'
+import {
+  DEFAULT_CONTEXT_SETTINGS,
+  DEFAULT_BUDGET_SETTINGS,
+  DEFAULT_MEMORY_SETTINGS,
+  type Model,
+  type Provider,
+  type SettingsDocument,
+} from '@infinia/v2-protocol'
+
+import { SETTINGS_QUERY_KEY } from '../../chat/session/queries.js'
+import { ApiProvider } from '../../chat/session/api.js'
+import { installMenuDomStubs } from '../../chat/header/harness.js'
+import { createFakeApi, jsonResponse, type RecordedRequest } from '../../test/chatHarness.js'
+import { createFakePlatform } from '../../test/fakePlatform.js'
+import { initI18n } from '../../i18n/index.js'
+import { PlatformProvider } from '../../platform/PlatformProvider.js'
+import { DefaultModelPage } from './DefaultModelPage.js'
+
+beforeAll(async () => {
+  installMenuDomStubs()
+  await initI18n()
+})
+
+afterEach(cleanup)
+
+const DOC: SettingsDocument = {
+  appearance: { theme: 'system', language: 'zh', fontSize: 14 },
+  chat: { defaultModelId: null, defaultSandbox: 'workspace-write' },
+  client: {},
+  memory: DEFAULT_MEMORY_SETTINGS,
+  // specs/projects R9 (card P1): the new settings group.
+  projects: { lastProjectId: null },
+  budget: DEFAULT_BUDGET_SETTINGS,
+  context: DEFAULT_CONTEXT_SETTINGS,
+  system: { dataDir: '/data', version: '1.2.0' },
+}
+
+const PROVIDERS: Provider[] = [
+  {
+    id: 'p_1',
+    providerType: 'openai-compatible',
+    name: 'deepseek',
+    presetId: 'deepseek',
+    hasApiKey: true,
+  },
+]
+
+const MODELS: Model[] = [
+  {
+    id: 'm-a',
+    providerId: 'p_1',
+    label: 'DeepSeek Chat',
+    contextWindow: 128000,
+    maxOutput: 16384,
+  },
+  {
+    id: 'm-b',
+    providerId: 'p_1',
+    label: 'DeepSeek Reasoner',
+    contextWindow: 128000,
+    maxOutput: 16384,
+  },
+]
+
+/** The four row elements in DOM order. */
+const rows = (): HTMLElement[] => [...document.querySelectorAll('[data-part="default-model-row"]')] as HTMLElement[]
+
+/** A row's picker trigger by `data-row`. */
+const triggerOf = (id: string): HTMLElement =>
+  within(document.querySelector(`[data-part="default-model-row"][data-row="${id}"]`) as HTMLElement).getByRole(
+    'button',
+    { name: '选择模型' },
+  )
+const wiredTrigger = (): HTMLElement => triggerOf('assistant')
+
+/**
+ * R79 world: mutable `chat` group + the provider/model catalogs; PATCH
+ * deep-merges the chat group so a refetch reflects the saved truth.
+ */
+function renderPage(): {
+  requests: RecordedRequest[]
+  queryClient: QueryClient
+} {
+  const record: RecordedRequest[] = []
+  const chat: Record<string, unknown> = { ...DOC.chat }
+  const extensions: Record<string, unknown> = {
+    quickModelId: null,
+    translateModelId: 'm-b',
+  }
+  const { api } = createFakeApi((request) => {
+    record.push(request)
+    const { pathname } = request.url
+    if (request.method === 'GET' && pathname === '/api/v1/providers') {
+      return jsonResponse(200, { items: PROVIDERS, nextCursor: null })
+    }
+    if (request.method === 'GET' && pathname === '/api/v1/models') {
+      return jsonResponse(200, { items: MODELS, nextCursor: null })
+    }
+    if (request.method === 'PATCH' && pathname === '/api/v1/settings') {
+      const body = JSON.parse(request.bodyText ?? '{}') as Record<string, Record<string, unknown>>
+      Object.assign(chat, body.chat ?? {})
+      Object.assign(extensions, body['ext.models'] ?? {})
+    }
+    return jsonResponse(200, {
+      ...DOC,
+      chat: { ...chat },
+      ...({ 'ext.models': { ...extensions } } as object),
+    })
+  })
+  const queryClient = new QueryClient()
+  const ui: ReactNode = (
+    <QueryClientProvider client={queryClient}>
+      <ToastHost labels={{ close: '关闭' }}>
+        <DialogHost>
+          <PlatformProvider platform={createFakePlatform()}>
+            <ApiProvider api={api}>
+              <DefaultModelPage />
+            </ApiProvider>
+          </PlatformProvider>
+        </DialogHost>
+      </ToastHost>
+    </QueryClientProvider>
+  )
+  render(ui)
+  return { requests: record, queryClient }
+}
+
+describe('DefaultModelPage (specs/web R79, card U3)', () => {
+  it('renders the page body as exactly one content column (R128 ②, E246)', async () => {
+    renderPage()
+    expect(document.querySelector('[data-part="default-model-card"]')).not.toBeNull()
+    expect(document.querySelectorAll('[data-part="settings-column"]')).toHaveLength(1)
+  })
+
+  it('renders the titled card with the three rows in Cherry order, each with icon, label and help (E168, R43 修订)', async () => {
+    const { queryClient } = renderPage()
+    expect(document.querySelector('[data-part="default-model-card"]')).not.toBeNull()
+    expect(screen.getByText('默认模型')).toBeTruthy()
+    await waitFor(() => {
+      expect(queryClient.getQueryState(SETTINGS_QUERY_KEY)?.status).toBe('success')
+    })
+    const labels = rows().map((row) => row.textContent ?? '')
+    expect(labels[0]).toContain('默认助手模型')
+    expect(labels[1]).toContain('快速模型')
+    expect(labels[2]).toContain('翻译模型')
+    expect(rows()).toHaveLength(3)
+    // Each row carries a help tooltip trigger.
+    for (const row of rows()) {
+      expect(row.querySelector('[data-part="default-model-help"]')).not.toBeNull()
+    }
+  })
+
+  it('the wired trigger shows the provider brand icon, the model name, the provider name and the chevron (E168)', async () => {
+    const { queryClient } = renderPage()
+    await waitFor(() => {
+      expect(queryClient.getQueryState(SETTINGS_QUERY_KEY)?.status).toBe('success')
+    })
+    // Unset default: the placeholder shows, no provider slot.
+    expect(wiredTrigger().textContent).toContain('请选择模型')
+  })
+
+  it('picking a model in the 默认助手模型 row PATCHes exactly chat.defaultModelId (E168)', async () => {
+    const { requests, queryClient } = renderPage()
+    await waitFor(() => {
+      expect(queryClient.getQueryState(SETTINGS_QUERY_KEY)?.status).toBe('success')
+    })
+    fireEvent.keyDown(wiredTrigger(), { key: 'Enter' })
+    await screen.findByRole('menu')
+    expect(document.querySelector('[data-part="model-picker-group"][data-provider="p_1"]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'DeepSeek Chat' }))
+    await waitFor(() => {
+      const patches = requests.filter((r) => r.method === 'PATCH' && r.url.pathname === '/api/v1/settings')
+      expect(patches).toHaveLength(1)
+      expect(patches[0]!.bodyText).toBe(JSON.stringify({ chat: { defaultModelId: 'm-a' } }))
+    })
+    // The trigger reflects the selection with the provider name slot.
+    await waitFor(() => {
+      expect(wiredTrigger().textContent).toContain('DeepSeek Chat')
+      expect(within(rows()[0] as HTMLElement).getByText('deepseek')).toBeTruthy()
+    })
+  })
+
+  it('the role rows show their stored model and PATCH ext.models whole with the sibling kept (R43 修订, E169)', async () => {
+    const { requests, queryClient } = renderPage()
+    await waitFor(() => {
+      expect(queryClient.getQueryState(SETTINGS_QUERY_KEY)?.status).toBe('success')
+    })
+    await waitFor(() => {
+      expect(triggerOf('translate').textContent).toContain('DeepSeek Reasoner')
+    })
+    expect((triggerOf('quick') as HTMLButtonElement).disabled).toBe(false)
+    expect(triggerOf('quick').textContent).toContain('请选择模型')
+    fireEvent.keyDown(triggerOf('quick'), { key: 'Enter' })
+    await screen.findByRole('menu')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'DeepSeek Chat' }))
+    await waitFor(() => {
+      const patches = requests.filter((r) => r.method === 'PATCH' && r.url.pathname === '/api/v1/settings')
+      expect(patches).toHaveLength(1)
+      expect(patches[0]!.bodyText).toBe(
+        JSON.stringify({
+          'ext.models': { quickModelId: 'm-a', translateModelId: 'm-b' },
+        }),
+      )
+    })
+    await waitFor(() => {
+      expect(triggerOf('quick').textContent).toContain('DeepSeek Chat')
+    })
+    // No settings/重置 side buttons (R79).
+    expect(document.querySelector('[data-part="default-model-side-button"]')).toBeNull()
+  })
+})

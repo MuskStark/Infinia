@@ -1,0 +1,16 @@
+// Barrel for the settings page modules (card U1): the placeholder pages of
+// R72 plus the two halves of the split F4.9 page.
+export { PlaceholderCard } from './PlaceholderCard.js'
+export { ProfilePage } from './ProfilePage.js'
+export { AgentServicePage } from './AgentServicePage.js'
+export { LocalModelsPage } from './LocalModelsPage.js'
+export { ApiGatewayPage } from './ApiGatewayPage.js'
+export { BuiltinToolsPage } from './BuiltinToolsPage.js'
+export { VoicePage } from './VoicePage.js'
+export { ArchivePage } from './ArchivePage.js'
+export { ChannelsPage } from './ChannelsPage.js'
+export { DeviceConnectionsPage } from './DeviceConnectionsPage.js'
+export { QuickAssistantPage } from './QuickAssistantPage.js'
+export { AnticipateHelperPage } from './AnticipateHelperPage.js'
+export { DataPage } from './DataPage.js'
+export { UsagePage } from './UsagePage.js'

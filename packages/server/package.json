@@ -1,0 +1,30 @@
+{
+  "name": "@infinia/v2-server",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc -b tsconfig.json",
+    "test": "tsc -b tsconfig.json && vitest run",
+    "build": "tsc -b tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/static": "^11.0.0",
+    "@infinia/v2-adapters": "workspace:*",
+    "@infinia/v2-agent": "workspace:*",
+    "@infinia/v2-cloud": "workspace:*",
+    "@infinia/v2-protocol": "workspace:*",
+    "fastify": "^5.12.8"
+  }
+}

@@ -1,0 +1,185 @@
+{
+  "modules": [
+    {
+      "id": "protocol",
+      "roots": [
+        "packages/protocol"
+      ],
+      "mayImport": [],
+      "forbiddenSpecifiers": []
+    },
+    {
+      "id": "agent",
+      "roots": [
+        "packages/agent"
+      ],
+      "mayImport": [
+        "protocol"
+      ],
+      "forbiddenSpecifiers": [
+        "^node:(fs|child_process|net|http|https|worker_threads|sqlite)$",
+        "^better-sqlite3$",
+        "^fastify$",
+        "\\bfetch\\s*\\("
+      ]
+    },
+    {
+      "id": "adapters",
+      "roots": [
+        "packages/adapters"
+      ],
+      "mayImport": [
+        "protocol",
+        "agent"
+      ],
+      "forbiddenSpecifiers": []
+    },
+    {
+      "id": "server",
+      "roots": [
+        "packages/server"
+      ],
+      "mayImport": [
+        "protocol",
+        "agent",
+        "adapters",
+        "cloud"
+      ],
+      "forbiddenSpecifiers": []
+    },
+    {
+      "id": "client",
+      "roots": [
+        "packages/client"
+      ],
+      "mayImport": [
+        "protocol"
+      ],
+      "forbiddenSpecifiers": []
+    },
+    {
+      "id": "ui",
+      "roots": [
+        "packages/ui"
+      ],
+      "mayImport": [
+        "protocol",
+        "cherry-ui"
+      ],
+      "forbiddenSpecifiers": []
+    },
+    {
+      "id": "excel-app",
+      "roots": [
+        "packages/excel-app"
+      ],
+      "mayImport": [],
+      "forbiddenSpecifiers": []
+    },
+    {
+      "id": "web",
+      "roots": [
+        "packages/web"
+      ],
+      "mayImport": [
+        "protocol",
+        "client",
+        "ui"
+      ],
+      "forbiddenSpecifiers": [
+        "^@cherrystudio/ui(/|$)"
+      ]
+    },
+    {
+      "id": "desktop",
+      "roots": [
+        "packages/desktop"
+      ],
+      "mayImport": [
+        "protocol",
+        "client",
+        "ui",
+        "cherry-ui"
+      ],
+      "forbiddenSpecifiers": []
+    },
+    {
+      "id": "desktop-preload",
+      "roots": [
+        "packages/desktop/src/preload"
+      ],
+      "mayImport": [
+        "desktop"
+      ],
+      "forbiddenSpecifiers": [
+        "^node:"
+      ],
+      "note": "sandboxed Electron preload (spec S-20 R7/R13): runs in the renderer sandbox, so no Node built-ins at all — only the electron bridge APIs and the desktop package's channel/type contracts"
+    },
+    {
+      "id": "infinia",
+      "roots": [
+        "apps/infinia"
+      ],
+      "mayImport": [
+        "protocol",
+        "agent",
+        "adapters",
+        "server",
+        "cloud"
+      ],
+      "forbiddenSpecifiers": []
+    },
+    {
+      "id": "docs",
+      "roots": [
+        "packages/docs"
+      ],
+      "mayImport": [],
+      "forbiddenSpecifiers": [],
+      "note": "documentation site generator (build-time only): pure static output from Markdown sources, Node built-ins only, imports no workspace package"
+    },
+    {
+      "id": "cherry-ui",
+      "roots": [
+        "vendor/cherry-ui"
+      ],
+      "managed": false,
+      "mayImport": [],
+      "forbiddenSpecifiers": [],
+      "note": "vendored upstream (MIT), not subject to v2 rules"
+    },
+    {
+      "id": "cloud",
+      "roots": [
+        "packages/cloud"
+      ],
+      "mayImport": [
+        "protocol",
+        "agent"
+      ],
+      "forbiddenSpecifiers": [
+        "^node:(fs|child_process|net|http|https|worker_threads|sqlite)$",
+        "^better-sqlite3$",
+        "^fastify$",
+        "^nodemailer$",
+        "\\bfetch\\s*\\("
+      ],
+      "note": "cloud domain services (specs/account, specs/store): no I/O of any kind — storage, mail, hashing and signing arrive through injected ports"
+    },
+    {
+      "id": "website",
+      "roots": [
+        "packages/website"
+      ],
+      "mayImport": [
+        "protocol",
+        "ui"
+      ],
+      "forbiddenSpecifiers": [
+        "^@cherrystudio/ui(/|$)"
+      ],
+      "note": "the public website (specs/website): a static Vite build on the same design system as the app; reaches the cloud API same-origin over HTTP only"
+    }
+  ]
+}

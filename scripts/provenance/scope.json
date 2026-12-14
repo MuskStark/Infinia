@@ -1,0 +1,7 @@
+{
+  "exemptRoots": [
+    "scripts/provenance",
+    "scripts/check-provenance.mjs",
+    "scripts/check-provenance.test.mjs"
+  ]
+}

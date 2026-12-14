@@ -1,0 +1,36 @@
+/* Excel splitter wizard — narrow cards and reduced motion. Imported last so its
+   overrides win over the base rules of equal specificity. */
+
+@media (max-width: 520px) {
+  .xl {
+    padding: 14px;
+  }
+
+  .xl-steps {
+    gap: 2px 14px;
+  }
+
+  .xl-two .xl-input {
+    width: 100%;
+  }
+
+  .xl-select {
+    min-width: 0;
+  }
+
+  /* R35/R36: with the native-pick button the picker's top bar can exceed the card,
+     so it wraps and the button takes its own line instead of overflowing the root. */
+  .xl-pick-top {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xl-spin {
+    animation: none;
+  }
+
+  .xl-chev .xl-ico {
+    transition: none;
+  }
+}

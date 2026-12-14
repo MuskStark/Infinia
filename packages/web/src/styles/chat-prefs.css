@@ -1,0 +1,46 @@
+/*
+ * Chat-surface preference overrides (specs/web/SPEC.md R151, card U21): the
+ * CSS half of the appearance preferences — every rule keys off a data
+ * attribute / wrapper class the store-driven components set, so a toggle
+ * applies immediately without reload. The design tokens stay the base; these
+ * rules only express the user's choice on top of them.
+ */
+
+/* 代码字体 (chat.codeFont): JS sets --code-font-family + data-code-font on
+   the root when a non-default stack is chosen; unset = upstream defaults. */
+:root[data-code-font] [data-part='message-list'] [data-streamdown='code-block-body'] pre,
+:root[data-code-font] [data-part='message-list'] [data-streamdown='inline-code'] {
+  font-family: var(--code-font-family);
+}
+
+/* 使用衬线字体 (chat.serifFont): the message bodies switch to the serif
+   stack; code stays monospaced (unless 代码字体 overrides it above). */
+[data-part='message-list'][data-serif='true'] {
+  font-family: Georgia, 'Times New Roman', 'Songti SC', 'SimSun', serif;
+}
+[data-part='message-list'][data-serif='true'] [data-streamdown='code-block-body'] pre,
+[data-part='message-list'][data-serif='true'] [data-streamdown='inline-code'] {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
+    'Courier New', monospace;
+}
+
+/* 代码显示行号 (chat.showLineNumbers): Streamdown renders the counter gutters
+   by default; the off choice (the upstream default the row always claimed)
+   removes the ::before number, which drops the gutter box with it. */
+.infinia-code-lines-off [data-streamdown='code-block-body'] pre code > span::before {
+  content: none;
+}
+
+/* 花式代码块 (chat.fancyBlock): off flattens the elevated card frame back to
+   the page background; on (the default) keeps the upstream card. */
+.infinia-fancy-off [data-streamdown='code-block'] {
+  background: var(--bg);
+  border-color: var(--border);
+}
+
+/* 代码块可折叠 (chat.codeCollapsible): a collapsed block caps its body (the
+   body carries an inline max-height, so the cap must win over it). */
+.infinia-code-collapsed [data-streamdown='code-block-body'] {
+  max-height: 12rem !important;
+  overflow: hidden !important;
+}

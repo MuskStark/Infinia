@@ -1,0 +1,152 @@
+/*
+ * Attachment chips (card F2.11; visual source the ui-v1 mockup (archived outside the repository) `.chip`):
+ *
+ * - `ComposerChips` — the live chips inside the composer card. An upload chip
+ *   walks three states: `uploading` (name + percent from `upload.onprogress`),
+ *   `done` (removable; removal asks the shell to DELETE /uploads/:id), and
+ *   `failed` (removable + retryable). Reference chips (`@` files, `/` skills)
+ *   are done-the-moment-they-are-added and only removable.
+ * - `SentChips` — the read-only chips the F2.3 bubble renders above a sent
+ *   message from `SessionView`'s user-message `attachments` (attachment ids —
+ *   the event stream carries ids only; see the TODO on mentions display in
+ *   MessageList).
+ *
+ * Pure display: every mutation is a callback; nothing here calls HTTP.
+ */
+import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+
+/** The three upload states of one composer attachment chip. */
+export type UploadState = 'uploading' | 'done' | 'failed'
+
+export interface UploadChip {
+  kind: 'upload'
+  /** Stable local key (not the server attachment id — that arrives on 201). */
+  key: string
+  name: string
+  state: UploadState
+  /** 0–100 while uploading; 100 once done. */
+  percent: number
+}
+
+/** A `@` workspace file or `/` skill reference kept in the composer. */
+export interface ReferenceChip {
+  kind: 'reference'
+  key: string
+  name: string
+  /** What the chip stands for; sent in the message's `mentions` field. */
+  value: string
+}
+
+export type ComposerChip = UploadChip | ReferenceChip
+
+export interface ComposerChipsProps {
+  chips: readonly ComposerChip[]
+  onRemove(key: string): void
+  onRetry(key: string): void
+}
+
+const CHIP_CLASS =
+  'inline-flex h-7 max-w-[24ch] items-center gap-1.5 rounded-[var(--r-pill)] border ' +
+  'border-[color:var(--border-strong)] bg-[color:var(--bg-subtle)] px-2.5 ' +
+  'text-[length:var(--fs-13)] text-[color:var(--text)]'
+
+const X_CLASS =
+  'grid h-4 w-4 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent ' +
+  'p-0 text-[length:var(--fs-12)] leading-none text-[color:var(--text-2)] hover:bg-[color:var(--bg-hover)]'
+
+const ACTION_CLASS =
+  'cursor-pointer rounded-[var(--r-sm)] border-0 bg-transparent p-0 ' +
+  'text-[length:var(--fs-12)] text-[color:var(--accent)] hover:underline'
+
+function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void }): ReactNode {
+  return (
+    <button type="button" data-part="chip-remove" aria-label={label} className={X_CLASS} onClick={onRemove}>
+      ×
+    </button>
+  )
+}
+
+export function ComposerChips({ chips, onRemove, onRetry }: ComposerChipsProps): ReactNode {
+  const { t } = useTranslation()
+  if (chips.length === 0) return null
+  return (
+    <div
+      data-part="composer-chips"
+      role="list"
+      aria-label={t('app.chat.attach.chips.aria')}
+      className="mb-1.5 flex flex-wrap items-center gap-1.5"
+    >
+      {chips.map((chip) => (
+        <span
+          key={chip.key}
+          role="listitem"
+          data-part="attachment-chip"
+          data-kind={chip.kind}
+          data-state={chip.kind === 'upload' ? chip.state : 'done'}
+          data-upload-percent={chip.kind === 'upload' ? chip.percent : undefined}
+          className={CHIP_CLASS}
+        >
+          <span className="truncate" title={chip.name}>
+            {chip.name}
+          </span>
+          {chip.kind === 'upload' && chip.state === 'uploading' ? (
+            <span data-part="chip-progress" className="tabular-nums text-[color:var(--text-3)]">
+              {chip.percent}%
+            </span>
+          ) : null}
+          {chip.kind === 'upload' && chip.state === 'failed' ? (
+            <>
+              <span data-part="chip-failed" className="text-[color:var(--danger)]">
+                {t('app.chat.attach.failed')}
+              </span>
+              <button
+                type="button"
+                data-part="chip-retry"
+                className={ACTION_CLASS}
+                onClick={() => {
+                  onRetry(chip.key)
+                }}
+              >
+                {t('app.chat.attach.retry')}
+              </button>
+            </>
+          ) : null}
+          <RemoveButton
+            label={t('app.chat.attach.remove', { name: chip.name })}
+            onRemove={() => {
+              onRemove(chip.key)
+            }}
+          />
+        </span>
+      ))}
+    </div>
+  )
+}
+
+export interface SentChipsProps {
+  /** Attachment ids from the user-message timeline entry. */
+  attachments: readonly string[]
+}
+
+/** Read-only chips above a sent user bubble; ids until a name lookup exists. */
+export function SentChips({ attachments }: SentChipsProps): ReactNode {
+  const { t } = useTranslation()
+  if (attachments.length === 0) return null
+  return (
+    <div data-part="sent-chips" role="list" aria-label={t('app.chat.attach.sent.aria')} className="flex flex-wrap items-center justify-end gap-1.5">
+      {attachments.map((attachment) => (
+        <span
+          key={attachment}
+          role="listitem"
+          data-part="sent-chip"
+          className={`${CHIP_CLASS} max-w-[32ch]`}
+        >
+          <span className="truncate font-mono text-[length:var(--fs-12)]" title={attachment}>
+            {attachment}
+          </span>
+        </span>
+      ))}
+    </div>
+  )
+}

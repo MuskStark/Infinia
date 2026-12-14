@@ -1,0 +1,16 @@
+{
+  "kind": "infinia-plugin",
+  "specVersion": 1,
+  "id": "app.infinia.writing-kit",
+  "name": "Writing Kit",
+  "description": "Two writing skills: clear plain prose and structured release notes for product changes.",
+  "version": "1.0.0",
+  "skills": [
+    {
+      "path": "skills/clear-writing"
+    },
+    {
+      "path": "skills/release-notes"
+    }
+  ]
+}

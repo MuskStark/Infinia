@@ -1,0 +1,29 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../protocol"
+    },
+    {
+      "path": "../client"
+    },
+    {
+      "path": "../ui"
+    }
+  ],
+  "exclude": [
+    "dist",
+    "dist-demo",
+    "node_modules",
+    "src/preload"
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "name": "@infinia/v2-website",
+  "type": "module",
+  "private": true,
+  "version": "0.0.0-private",
+  "description": "Infinia's public website (specs/website): home, download, store, account portal and account center. Static Vite build, hosted by `infinia cloud serve --web <dir>` or any static host.",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -b tsconfig.json",
+    "test": "tsc -b tsconfig.json && vitest run",
+    "build": "tsc -b tsconfig.json && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@infinia/v2-protocol": "workspace:*",
+    "@infinia/v2-ui": "workspace:*",
+    "lucide-react": "^0.545.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.0.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.1",
+    "vitest": "^4.1.12"
+  }
+}

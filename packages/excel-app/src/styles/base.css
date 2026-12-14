@@ -1,0 +1,387 @@
+/* Excel splitter wizard (specs/excel/SPEC.md R28–R35, card R8.3) — base: root, text,
+   fields, buttons, alert. Colours, shadows and font sizes are tokens from ./tokens.css;
+   radii are --r-sm / --r-md, with 4–6 px on small inner pieces. The layout follows
+   the excel mockup (archived outside the repository) Every class is prefixed `xl-`. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+}
+
+body {
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-13);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-muted);
+  font-family: var(--mono);
+  font-size: var(--fs-12);
+}
+
+.xl-ico {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ── Root ─────────────────────────────────────────────────────────────────── */
+
+/* Popovers are positioned against .xl-inner (the content box) and never add height. */
+.xl {
+  position: relative;
+  padding: 18px 20px;
+  color: var(--text);
+}
+
+.xl-inner {
+  position: relative;
+}
+
+.xl-layer {
+  position: static;
+}
+
+.xl-status {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.xl-gap {
+  margin-bottom: 14px;
+}
+
+/* ── Text ─────────────────────────────────────────────────────────────────── */
+
+.xl-label {
+  margin: 14px 0 6px;
+  color: var(--text-2);
+  font-size: var(--fs-12);
+}
+
+/* A muted note right after a label ("可选", "4 个"). Not `.xl-opt`: that is the
+   menu option in popover.css, and a class may be defined in one sheet only
+   (classes.test.ts). */
+.xl-lnote {
+  margin-left: 4px;
+  color: var(--text-3);
+}
+
+.xl-hint {
+  margin: 6px 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+}
+
+.xl-mut {
+  color: var(--text-3);
+}
+
+.xl-grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Source file field ────────────────────────────────────────────────────── */
+
+.xl-anchor {
+  position: relative;
+}
+
+/* The source field and the buttons beside it — the same row shape as 输出目录 (R30 再修订). */
+.xl-pickrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.xl-pickrow .xl-anchor {
+  flex: 1;
+  min-width: 0;
+}
+
+.xl-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.xl-field:hover:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.xl-field:disabled {
+  color: var(--text-2);
+  cursor: default;
+}
+
+.xl-ph {
+  color: var(--text-3);
+}
+
+.xl-field > .xl-ico {
+  color: var(--text-2);
+}
+
+.xl-chev {
+  color: var(--text-3);
+}
+
+.xl-chev .xl-ico {
+  transition: transform 0.15s;
+}
+
+.xl-field[aria-expanded='true'] .xl-chev .xl-ico {
+  transform: rotate(180deg);
+}
+
+.xl-manual {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.xl-manual .xl-input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── Inputs ───────────────────────────────────────────────────────────────── */
+
+.xl-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.xl-input::placeholder {
+  color: var(--text-3);
+}
+
+.xl-input:focus-visible,
+.xl-field:focus-visible,
+.xl-select:focus-visible {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  outline: none;
+}
+
+.xl-input-num {
+  width: 64px;
+  padding: 0 6px;
+  text-align: center;
+}
+
+/* Chrome's spin buttons would break the 64 px box. */
+.xl-input-num::-webkit-outer-spin-button,
+.xl-input-num::-webkit-inner-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.xl-input-num {
+  appearance: textfield;
+}
+
+.xl-input-icon {
+  padding-left: 8px;
+}
+
+.xl-input-icon > .xl-ico {
+  color: var(--text-2);
+}
+
+/* A borderless native input inside a .xl-input-icon box. */
+.xl-input-native {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+.xl-outdir {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.xl-outdir .xl-anchor {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── Buttons ──────────────────────────────────────────────────────────────── */
+
+.xl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.xl-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.xl-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.xl-btn:focus-visible,
+.xl-quiet:focus-visible,
+.xl-link:focus-visible {
+  border-radius: var(--r-sm);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.xl-btn-primary {
+  padding: 0 16px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.xl-btn-primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(0.96);
+}
+
+.xl-btn-sm {
+  height: 30px;
+}
+
+.xl-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.xl-quiet:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.xl-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.xl-link:hover {
+  color: var(--text);
+}
+
+.xl-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.xl-foot .xl-hint {
+  flex: 1;
+  margin: 0;
+}
+
+/* ── Alert ────────────────────────────────────────────────────────────────── */
+
+.xl-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-12);
+}
+
+.xl-alert .xl-ico {
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+}
+
+.xl-alert .xl-link {
+  color: inherit;
+  text-decoration-color: currentColor;
+}
+
+/* Not an error — the listing is unavailable, but the host's own picker covers it
+   (specs/excel R30 再修订). */
+.xl-alert.xl-alert-info {
+  background: var(--bg-subtle);
+  color: var(--text-2);
+}

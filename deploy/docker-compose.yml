@@ -1,0 +1,81 @@
+# The official cloud stack (deploy/README.md): the cloud service — website,
+# accounts, plugin store API and release downloads — and, behind the `tunnel`
+# profile, the Cloudflare Tunnel that exposes it. Two ways in (README
+# "Exposing the service"):
+#
+#   tunnel     the cloud port binds to the HOST'S LOOPBACK only and cloudflared
+#              reaches it through the compose network (http://cloud:24180) —
+#              invisible from the LAN and the internet alike. Default.
+#   reverse    a reverse proxy / WAF on the LAN forwards to the host port:
+#              set CLOUD_BIND_ADDRESS to the host's LAN address (never
+#              0.0.0.0) and leave the tunnel profile off.
+#
+# Every value comes from the .env file beside this one (see .env.example);
+# `node scripts/deploy-cloud.mjs deploy` writes that file on the VM. Validate
+# locally with: docker compose -f deploy/docker-compose.yml --env-file
+# deploy/.env.example config
+#
+# QUIC and UDP 443: cloudflared's default transport. Networks that block UDP
+# 443 (common in China) see the tunnel flap; the fix is to pin HTTP/2 by
+# changing the command below to `tunnel --no-autoupdate --protocol http2 run`
+# (see README "Troubleshooting").
+
+name: infinia
+
+services:
+  cloud:
+    image: ${CLOUD_IMAGE:-infinia/cloud}:${CLOUD_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      # Loopback of the VM by default (the tunnel reaches the service through
+      # the compose network, not through this port). Behind a LAN reverse
+      # proxy / WAF, CLOUD_BIND_ADDRESS is the VM's LAN address instead.
+      - '${CLOUD_BIND_ADDRESS:-127.0.0.1}:${CLOUD_HOST_PORT:-24180}:24180'
+    volumes:
+      - data:/data
+    environment:
+      # The flags' env defaults (see the Dockerfile header): the public origin
+      # cookies and mail links are built from, the mail service, the release
+      # list the download page reads, and the trust-proxy switch for the
+      # addresses behind the tunnel (rate limiting is per source address).
+      INFINIA_CLOUD_ORIGIN: ${CLOUD_ORIGIN:-}
+      INFINIA_CLOUD_MAIL: ${CLOUD_MAIL:-}
+      # The deploy pipeline mirrors releases onto the volume and rewrites this
+      # file; an absent file is fine (the download page then shows "not yet
+      # released").
+      INFINIA_CLOUD_RELEASES: ${CLOUD_RELEASES_FILE:-/data/releases.json}
+      INFINIA_CLOUD_DOCS_URL: ${CLOUD_DOCS_URL:-}
+      INFINIA_CLOUD_REPOSITORY_URL: ${CLOUD_REPOSITORY_URL:-}
+      INFINIA_CLOUD_SUPPORT_EMAIL: ${CLOUD_SUPPORT_EMAIL:-}
+      INFINIA_CLOUD_BUSINESS_EMAIL: ${CLOUD_BUSINESS_EMAIL:-}
+      INFINIA_CLOUD_TRUST_PROXY: ${CLOUD_TRUST_PROXY:-1}
+    healthcheck:
+      # Debian slim ships no curl/wget; node (the image's runtime) has fetch.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:24180/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  cloudflared:
+    # Only started with the `tunnel` profile (`docker compose --profile tunnel
+    # up -d`): a deployment behind a reverse proxy has no tunnel token.
+    profiles: ['tunnel']
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:latest}
+    restart: unless-stopped
+    # TUNNEL_TOKEN comes from the environment (the same .env); `run` reads it
+    # from there. --no-autoupdate: the container image is the update channel.
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      cloud:
+        condition: service_healthy
+
+volumes:
+  data:
+    name: ${CLOUD_DATA_VOLUME:-infinia-data}

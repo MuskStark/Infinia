@@ -1,0 +1,101 @@
+/*
+ * Website-only layout primitives (specs/website R27). Everything else is a
+ * Tailwind utility over the semantic tokens of @infinia/v2-ui/styles.css;
+ * no colour literal lives in this file.
+ */
+
+/*
+ * The page container: 1336px of content centred in the viewport, with the
+ * measured Cherry Studio side inset (44px at full width, 24px below 1280px,
+ * 16px below 640px).
+ */
+.site-container {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 1424px;
+  padding-inline: 44px;
+}
+
+@media (max-width: 1279.98px) {
+  .site-container {
+    padding-inline: 24px;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .site-container {
+    padding-inline: 16px;
+  }
+}
+
+/* Native disclosure markers are replaced by the page's own chevron. */
+summary::-webkit-details-marker {
+  display: none;
+}
+
+/* ---------- Base (specs/website R1, R2) ---------- */
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- Fixed header (R4) ---------- */
+.site-header {
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+}
+
+/* ---------- Motion (R7, R28) ---------- */
+@keyframes hero-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The first screen enters once, 400ms, on every visit (R28). */
+.hero-enter {
+  animation: hero-enter 400ms ease-out both;
+}
+
+/* A window shot switch cross-fades in 200ms (R7): the new one fades in
+   under the old, the old fades out above it. */
+@keyframes shot-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes shot-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.shot-in {
+  animation: shot-in 200ms ease both;
+}
+
+.shot-out {
+  animation: shot-out 200ms ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

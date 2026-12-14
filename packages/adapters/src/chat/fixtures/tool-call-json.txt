@@ -1,0 +1,3 @@
+<tool-call>
+{"name": "ask-user", "arguments": {"question": "I received \"123456\" — I'm not sure what you'd like me to do with it. How can I help?", "options": ["It was a test message — nothing needed", "Look at something in the workspace (tell me what)", "Start a new task (describe it)"]}}
+</tool-call>

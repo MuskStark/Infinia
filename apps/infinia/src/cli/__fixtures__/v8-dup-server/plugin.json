@@ -1,0 +1,20 @@
+{
+  "kind": "infinia-plugin",
+  "specVersion": 1,
+  "id": "app.infinia.fixture",
+  "name": "Fixture",
+  "description": "Fixture plugin for the validate rule table.",
+  "version": "1.0.0",
+  "mcpServers": [
+    {
+      "name": "echo",
+      "transport": "stdio",
+      "command": "mcp/echo-server.mjs"
+    },
+    {
+      "name": "echo",
+      "transport": "stdio",
+      "command": "mcp/echo-server.mjs"
+    }
+  ]
+}

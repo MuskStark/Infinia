@@ -1,0 +1,32 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../protocol"
+    },
+    {
+      "path": "../agent"
+    },
+    {
+      "path": "../adapters"
+    },
+    {
+      "path": "../cloud"
+    }
+  ],
+  "exclude": [
+    "dist",
+    "dist-demo",
+    "node_modules"
+  ]
+}

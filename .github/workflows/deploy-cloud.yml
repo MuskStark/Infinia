@@ -1,0 +1,263 @@
+# Deploy the official cloud service and mirror release assets
+# (deploy/README.md; two-repository model + self-hosted runner, pre-release
+# card 2026-12-14).
+#
+# Where things run:
+#   build  (ubuntu-latest, guarded by vars.DEPLOY_ENABLED): build the cloud
+#          image for the VM's architecture (linux/amd64 via buildx --load),
+#          pack it into a checksummed tarball, upload it as an artifact.
+#   deploy ([self-hosted, infinia-cloud] — the runner ON the production VM;
+#          guarded by vars.DEPLOY_ENABLED): load the artifact's image into
+#          the VM's Docker, deploy it in the deploy script's LOCAL mode
+#          (no SSH: the runner is already on the VM; GitHub-hosted runners
+#          cannot reach this private network), then smoke the public site
+#          and the bound address. A failed deploy/health wait rolls back to
+#          the previous image tag. No sudo/apt/node_modules: the deploy kit
+#          is plain Node with built-in modules only, Node comes from
+#          actions/setup-node (see deploy/README.md).
+#   mirror ([self-hosted, infinia-cloud]; guarded by vars.DEPLOY_ENABLED):
+#          run `deploy-cloud.mjs mirror-releases` against the PUBLIC release
+#          repository (vars.RELEASE_REPO, default MuskStark/Infinia — a
+#          public repository, so `gh release download` works unauthenticated
+#          in practice; the workflow token can read public data) and smoke
+#          the mirrored downloads at https://www.infinia.fyi/downloads/...
+#          Runs after every deploy, and alone with the `mirror_only` input
+#          (a release promotion only needs re-mirroring).
+#
+# workflow_dispatch inputs:
+#   image_tag    image tag to build and deploy (default run-<run number>)
+#   dry_run      build and pack only; do not touch the VM
+#   mirror_only  skip build/deploy; only mirror-releases + download smoke
+#
+# Variables (Settings → Secrets and variables → Actions → Variables, all in
+# deploy/README.md): DEPLOY_ENABLED (true only where deploys run),
+# RELEASE_REPO (the public release repository), DEPLOY_BIND_ADDRESS (the VM
+# LAN address the cloud binds — the reverse proxy's target).
+#
+# Every step that talks to https://www.infinia.fyi runs on the self-hosted
+# runner: Cloudflare answers GitHub datacenter IPs with a managed challenge,
+# so the public smoke must NOT run on ubuntu-latest.
+
+name: deploy-cloud
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/infinia/**'
+      - 'packages/protocol/**'
+      - 'packages/agent/**'
+      - 'packages/adapters/**'
+      - 'packages/server/**'
+      - 'packages/cloud/**'
+      - 'packages/website/**'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'deploy/**'
+      - 'scripts/deploy-cloud.mjs'
+      - 'scripts/lib/deploy-lib.mjs'
+      - 'scripts/lib/deploy-commands.mjs'
+      - 'scripts/lib/deploy-help.mjs'
+      - '.github/workflows/deploy-cloud.yml'
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Image tag to build and deploy (default: run-<run number>)'
+        required: false
+        default: ''
+      dry_run:
+        description: 'Build and pack only; do not touch the VM'
+        type: boolean
+        default: false
+      mirror_only:
+        description: 'Skip build/deploy; only mirror release assets + download smoke'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Two deploys must never interleave: queue instead of cancelling (a cancelled
+# half-shipped image would be exactly the state rollback exists for).
+concurrency:
+  group: deploy-cloud
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.image_tag != '' && inputs.image_tag || format('run-{0}', github.run_number) }}
+  # The public release repository (users' download source); overridable so a
+  # mirror of this repository can point at its own release home.
+  RELEASE_REPO: ${{ vars.RELEASE_REPO != '' && vars.RELEASE_REPO || 'MuskStark/Infinia' }}
+  # The VM LAN address the cloud port binds (the reverse proxy's target).
+  BIND_ADDRESS: ${{ vars.DEPLOY_BIND_ADDRESS }}
+  IMAGE_CACHE_KEY: cloud-image-${{ github.run_number }}-${{ github.sha }}
+
+jobs:
+  build:
+    # DEPLOY_ENABLED=true is set only on the repository that deploys to the
+    # production VM; a mirror of this repository never builds for it.
+    if: ${{ vars.DEPLOY_ENABLED == 'true' && inputs.mirror_only != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      # The root package.json pins yarn@4 through packageManager; corepack
+      # must be enabled before setup-node for the yarn cache to resolve.
+      - name: Enable corepack (pinned Yarn 4)
+        run: corepack enable
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          # The VM has no Yarn and its jobs never install the workspace.
+          package-manager-cache: false
+          cache: yarn
+
+      - name: Install workspace dependencies (single root lockfile)
+        run: yarn install --immutable
+
+      # Pre-flight: the image build repeats these inside its build stage, but
+      # failing here costs minutes, not a half-built docker layer. The
+      # vendored Cherry UI has no dist/ in git and the website needs it.
+      - name: Build the workspaces the image needs
+        run: |
+          corepack yarn workspace @cherrystudio/ui run build
+          corepack yarn workspace @infinia/v2-website run build
+          corepack yarn workspace @infinia/v2-infinia run build
+
+      # The VM is x86_64 and never builds: the image must come out as
+      # linux/amd64 even though ubuntu-latest is arm64-capable multi-arch.
+      - name: Build the linux/amd64 image
+        run: docker buildx build --platform linux/amd64 --load -t "infinia/cloud:${TAG}" .
+
+      - name: Pack (checksummed tarball)
+        run: node scripts/deploy-cloud.mjs pack --tag "${TAG}" --out deploy/dist
+
+      # The image travels between jobs through the Actions CACHE, not an
+      # artifact: a private repository's artifact storage quota is small and a
+      # 240 MB image per deploy exhausts it (run 49136386556); the cache has
+      # its own, much larger allowance and expires on its own.
+      - name: Store the packed image in the cache
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            deploy/dist/*.tar.gz
+            deploy/dist/*.tar.gz.sha256
+          key: ${{ env.IMAGE_CACHE_KEY }}
+
+  deploy:
+    # The runner ON the VM ([self-hosted, infinia-cloud]): it reaches the
+    # private network and the public site alike, so the smoke runs here too.
+    if: ${{ vars.DEPLOY_ENABLED == 'true' && inputs.mirror_only != true }}
+    needs: build
+    runs-on: [self-hosted, infinia-cloud]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      # Node for the deploy kit (plain built-in modules, no workspace
+      # install). setup-node fills the runner's tool cache; the first run
+      # downloads the runtime from nodejs.org (deploy/README.md).
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          # The VM has no Yarn and its jobs never install the workspace.
+          package-manager-cache: false
+
+      - name: Take the packed image from the cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            deploy/dist/*.tar.gz
+            deploy/dist/*.tar.gz.sha256
+          key: ${{ env.IMAGE_CACHE_KEY }}
+          fail-on-cache-miss: true
+
+      - name: Verify the checksum and load the image
+        run: |
+          set -euo pipefail
+          tarball=$(find deploy/dist -name '*.tar.gz' | head -1)
+          (cd deploy/dist && sha256sum -c "$(basename "$tarball").sha256")
+          docker load -i "$tarball"
+
+      # LOCAL mode (no --host): the runner IS on the VM. The operator's
+      # configured-once settings live in /opt/infinia/.env (the script reads
+      # it); this only supplies the image tag, the public origin and the
+      # bind address. The data volume stays the production one.
+      - name: Deploy (auto-rollback on a failed health wait)
+        run: |
+          set -euo pipefail
+          args=(--project infinia --volume infinia-data --origin https://www.infinia.fyi --tag "${TAG}")
+          if [ -n "${BIND_ADDRESS}" ]; then args+=(--bind-address "${BIND_ADDRESS}"); fi
+          node scripts/deploy-cloud.mjs deploy "${args[@]}"
+
+      # If deploy or any later step failed, put the previous tag back.
+      - name: Roll back to the previous tag
+        if: ${{ failure() }}
+        run: node scripts/deploy-cloud.mjs rollback --project infinia
+
+      - name: Smoke (public site and the bound address)
+        run: |
+          set -euo pipefail
+          args=(--project infinia --public-url https://www.infinia.fyi --local-port 24180)
+          if [ -n "${BIND_ADDRESS}" ]; then args+=(--bind-address "${BIND_ADDRESS}"); fi
+          node scripts/deploy-cloud.mjs smoke "${args[@]}"
+
+  mirror:
+    # Mirroring is the public release source of truth for downloads: after
+    # every deploy, and alone on a mirror_only run (a promotion only needs
+    # re-mirroring). Still guarded by DEPLOY_ENABLED — a public mirror of
+    # this repository must never touch the production VM.
+    if: ${{ always() && vars.DEPLOY_ENABLED == 'true' && (inputs.mirror_only == true || needs.deploy.result == 'success') }}
+    needs: [build, deploy]
+    runs-on: [self-hosted, infinia-cloud]
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          # The VM has no Yarn and its jobs never install the workspace.
+          package-manager-cache: false
+
+      # LOCAL mode on the VM: assets land in the data volume and the cloud
+      # re-reads the releases file. mirror-releases picks the newest PUBLISHED
+      # release (prereleases included) of the PUBLIC repository.
+      - name: Mirror the release assets onto the data volume
+        run: |
+          set -euo pipefail
+          args=(--project infinia --repo "${RELEASE_REPO}")
+          if [ -n "${BIND_ADDRESS}" ]; then args+=(--bind-address "${BIND_ADDRESS}"); fi
+          node scripts/deploy-cloud.mjs mirror-releases "${args[@]}"
+
+      # The download smoke: every release asset must answer 200 from the
+      # public /downloads/<version>/<file> route (users in China download
+      # from here, never from GitHub).
+      - name: Download smoke (mirrored assets answer 200)
+        run: |
+          set -euo pipefail
+          payload=$(gh api "repos/${RELEASE_REPO}/releases?per_page=1")
+          # Before the first release of the public repository there is nothing
+          # to mirror and nothing to smoke: a documented no-op.
+          if [ "$(printf '%s' "$payload" | node -e "process.stdout.write(String(JSON.parse(require('fs').readFileSync(0,'utf8')).length))")" = "0" ]; then
+            echo "the public repository has no release yet — nothing to smoke"
+            exit 0
+          fi
+          tag=$(printf '%s' "$payload" | node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(0,'utf8'))[0].tag_name)")
+          version="${tag#v}"
+          names=$(printf '%s' "$payload" | node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(0,'utf8'))[0].assets.map((a) => a.name).join('\n'))")
+          status=0
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            code=$(curl -s -m 60 --retry 3 --retry-delay 5 -o /dev/null -w '%{http_code}' "https://www.infinia.fyi/downloads/${version}/${name}")
+            echo "GET /downloads/${version}/${name} -> ${code}"
+            if [ "$code" != "200" ]; then
+              echo "::error::download smoke failed: /downloads/${version}/${name} answered ${code}"
+              status=1
+            fi
+          done <<< "$names"
+          exit "$status"

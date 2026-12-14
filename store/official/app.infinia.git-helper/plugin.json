@@ -1,0 +1,13 @@
+{
+  "kind": "infinia-plugin",
+  "specVersion": 1,
+  "id": "app.infinia.git-helper",
+  "name": "Git Helper",
+  "description": "A practical Git skill: commit messages, commit splitting and recovery from common mistakes.",
+  "version": "1.0.0",
+  "skills": [
+    {
+      "path": "skills/git-helper"
+    }
+  ]
+}
