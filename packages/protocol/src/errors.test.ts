@@ -54,6 +54,16 @@ const ACCOUNT_STORE_TABLE: ReadonlyArray<[string, number]> = [
   ['UPSTREAM_MAIL_FAILED', 502],
 ]
 
+/**
+ * specs/runs (S-11 R17〔2026-12-14 补〕), card W1: the webhook inbound codes —
+ * the signature refusal must be 401 (it would otherwise fall through to 500),
+ * the unknown/disabled trigger rides the `_NOT_FOUND` suffix rule.
+ */
+const WEBHOOK_TABLE: ReadonlyArray<[string, number]> = [
+  ['WEBHOOK_SIGNATURE_INVALID', 401],
+  ['WEBHOOK_NOT_FOUND', 404],
+]
+
 describe('httpStatusOf', () => {
   it.each(TABLE)('maps %s to %i', (code, status) => {
     expect(httpStatusOf(code)).toBe(status)
@@ -64,6 +74,10 @@ describe('httpStatusOf', () => {
   })
 
   it.each(ACCOUNT_STORE_TABLE)('maps the account/store code %s to %i (specs/account, specs/store)', (code, status) => {
+    expect(httpStatusOf(code)).toBe(status)
+  })
+
+  it.each(WEBHOOK_TABLE)('maps the webhook code %s to %i (specs/runs R17)', (code, status) => {
     expect(httpStatusOf(code)).toBe(status)
   })
 

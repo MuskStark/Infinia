@@ -362,7 +362,7 @@ export async function commandMirrorReleases(options) {
     if (document.source !== undefined) {
       const raw = JSON.parse(readFileSync(join(temp, document.source.split('/').at(-1)), 'utf8'))
       const rawAssets = typeof raw.assets === 'object' && raw.assets !== null ? raw.assets : {}
-      const assets = {}
+      let assets = {}
       for (const [platform, value] of Object.entries(rawAssets)) {
         if (typeof value !== 'string' || value === '') continue
         assets[platform] = /^https?:\/\//.test(value) ? value : `${origin}/downloads/${version}/${value.split('/').at(-1)}`
@@ -373,6 +373,7 @@ export async function commandMirrorReleases(options) {
         // the mirrored installer filenames instead, or the download page
         // would list nothing.
         const installers = names.filter((name) => platformOf(name) !== null)
+        // `assets` is reassigned here (it stays empty above): declare it with let.
         assets = releasesDocument({ version, assets: installers }, origin).assets ?? {}
       }
       releasesJson = { version: typeof raw.version === 'string' ? raw.version : version, publishedAt: release.publishedAt, assets }

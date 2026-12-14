@@ -233,3 +233,24 @@ describe('composer card (specs/web R127 ②, card R9.3)', () => {
     expect(textarea().className).not.toContain('var(--fs-15)')
   })
 })
+
+// Card U-D (Cherry composerSizing.getComposerEditorMinHeight): the empty
+// field stands at two text lines — ceil(lineHeight × 2 + 6) from the same
+// measured line height the auto-grow clamp uses. jsdom resolves the inline
+// `1.4` line height against its 16px default font to 22.4px per line, so the
+// value here is ceil(22.4 × 2 + 6) = 51px (a real run at the 14px composer
+// font lands on Cherry's 46px).
+describe('composer textarea minimum height (card U-D)', () => {
+  it('carries the two-line minimum height inline instead of the old 26px class', () => {
+    const { container } = render(<Composer {...base()} />)
+    const field = textarea()
+    expect(field.className).not.toContain('min-h-[26px]')
+    expect(field.style.minHeight).toBe('51px')
+    expect(container.querySelector('[data-slot="composer-input"]')).not.toBeNull()
+  })
+
+  it('keeps the two-line minimum when the draft grows past it', () => {
+    render(<Composer {...base({ value: lines(3) })} />)
+    expect(textarea().style.minHeight).toBe('51px')
+  })
+})

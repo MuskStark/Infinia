@@ -4,6 +4,7 @@
  * Concrete built-in tools arrive with R1.9/R1.10 and live in their own files.
  */
 export * from './assemble.js'
+export * from './computer/index.js'
 export * from './registry.js'
 export * from './result.js'
 export * from './runner.js'

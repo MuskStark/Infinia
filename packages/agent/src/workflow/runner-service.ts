@@ -14,7 +14,6 @@ import type {
   StorePort,
   UpdateWorkflowBody,
   Workflow,
-  WorkflowGraph,
   WorkflowList,
   WorkflowTemplate,
   WorkflowTemplateList,
@@ -28,12 +27,13 @@ import type { ToolContext } from '../tools/types.js'
 import { compileWorkflow } from './compile.js'
 import { WorkflowEngine } from './engine.js'
 import { WORKFLOW_TEMPLATES } from './engine-templates.js'
-import { isPlainObject, startFieldDefs, validateRunInput } from './model.js'
+import { startFieldDefs, validateRunInput } from './model.js'
 import type { CompiledPlan, ToolSchemaInfo } from './model.js'
 import { WorkflowError, WorkflowRunStore } from './run-store.js'
 import type { WorkflowRunRecord } from './run-store.js'
 import type { WorkflowDiagnostic } from './diagnostics.js'
 import type { PendingRunApproval } from './engine-execution.js'
+import { EMPTY_GRAPH, decodeWorkflow, storedDescription, type StoredWorkflow } from './workflow-record.js'
 
 /**
  * WorkflowService (S-10/S-11, card R2.8b): the service seam behind the
@@ -98,18 +98,6 @@ export interface WorkflowServiceDeps {
   generateRunId?: () => string
 }
 
-/** One stored workflow resource (the S-15 Workflow shape verbatim). */
-type StoredWorkflow = {
-  id: string
-  name: string
-  graph: WorkflowGraph
-  createdAt: string
-  updatedAt: string
-}
-
-/** The empty-canvas graph stored when `createWorkflow` receives no graph. */
-const EMPTY_GRAPH: WorkflowGraph = { nodes: [], edges: [] }
-
 let idCounter = 0
 
 function defaultId(prefix: string): string {
@@ -162,7 +150,7 @@ export class WorkflowService {
     const keys = await this.deps.store.list(WORKFLOWS_ITEM_PREFIX)
     const workflows: Workflow[] = []
     for (const key of keys) {
-      const stored = this.decodeWorkflow(await this.deps.store.get(key))
+      const stored = decodeWorkflow(await this.deps.store.get(key))
       if (stored !== null) workflows.push(stored)
     }
     workflows.sort((a, b) =>
@@ -183,6 +171,8 @@ export class WorkflowService {
     const stored: StoredWorkflow = {
       id: this.deps.generateWorkflowId?.() ?? defaultId('w'),
       name: body.name,
+      // ui-workflow R1/R18〔卡 W6〕: empty string stores as absent (「—」placeholder).
+      ...storedDescription(body.description),
       graph,
       createdAt: now,
       updatedAt: now,
@@ -193,14 +183,23 @@ export class WorkflowService {
 
   async getWorkflow(workflowId: string): Promise<Workflow> {
     const stored = await this.requireStored(workflowId)
-    return { id: stored.id, name: stored.name, graph: stored.graph, createdAt: stored.createdAt, updatedAt: stored.updatedAt }
+    return { ...stored }
   }
 
   async updateWorkflow(workflowId: string, body: UpdateWorkflowBody): Promise<WorkflowCompileResult<Workflow>> {
     const existing = await this.requireStored(workflowId)
     const errors = this.compileErrors(body.graph)
     if (errors.length > 0) return { ok: false, errors }
-    const stored: StoredWorkflow = { ...existing, name: body.name, graph: body.graph, updatedAt: this.nowIso() }
+    // Whole replace (PUT): an absent or empty description clears the saved one,
+    // so the record is rebuilt instead of spread from `existing`.
+    const stored: StoredWorkflow = {
+      id: existing.id,
+      name: body.name,
+      ...storedDescription(body.description),
+      graph: body.graph,
+      createdAt: existing.createdAt,
+      updatedAt: this.nowIso(),
+    }
     await this.deps.store.set(WORKFLOWS_ITEM_PREFIX + workflowId, stored as unknown as JsonValue)
     return { ok: true, resource: { ...stored } }
   }
@@ -409,17 +408,8 @@ export class WorkflowService {
 
   // --- internals --------------------------------------------------------------
 
-  private decodeWorkflow(raw: JsonValue | null): Workflow | null {
-    if (!isPlainObject(raw)) return null
-    const { id, name, graph, createdAt, updatedAt } = raw
-    if (typeof id !== 'string' || typeof name !== 'string') return null
-    if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null
-    // Graphs were schema-validated when stored; the cast restores the shape.
-    return { id, name, graph: (graph ?? EMPTY_GRAPH) as WorkflowGraph, createdAt, updatedAt }
-  }
-
   private async requireStored(workflowId: string): Promise<StoredWorkflow> {
-    const stored = this.decodeWorkflow(await this.deps.store.get(WORKFLOWS_ITEM_PREFIX + workflowId))
+    const stored = decodeWorkflow(await this.deps.store.get(WORKFLOWS_ITEM_PREFIX + workflowId))
     if (stored === null) throw new WorkflowError('WORKFLOW_NOT_FOUND', `no workflow named "${workflowId}" is recorded`)
     return stored
   }

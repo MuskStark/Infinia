@@ -5,7 +5,7 @@
 // can drive them without React.
 
 import type { TFunction } from 'i18next'
-import type { Run, RunStatus, RunStepStatus } from '@infinia/v2-protocol'
+import type { Run, RunStatus, RunStep, RunStepStatus } from '@infinia/v2-protocol'
 import { RunStatuses } from '@infinia/v2-protocol'
 
 /**
@@ -158,6 +158,20 @@ export function runTotalMs(run: Pick<Run, 'startedAt' | 'finishedAt'>): number |
   if (run.finishedAt === undefined) return null
   const started = Date.parse(run.startedAt)
   const finished = Date.parse(run.finishedAt)
+  if (Number.isNaN(started) || Number.isNaN(finished)) return null
+  return Math.max(0, finished - started)
+}
+
+/**
+ * One terminal step's wall time from its snapshot (ui-workflow R27, S-10
+ * R24): `finishedAt − startedAt` when the step carries both timestamps; any
+ * missing field (old records, `skipped`, never-started) yields null so the
+ * UI hides the duration instead of guessing.
+ */
+export function stepWallMs(step: Pick<RunStep, 'startedAt' | 'finishedAt'>): number | null {
+  if (step.startedAt === undefined || step.finishedAt === undefined) return null
+  const started = Date.parse(step.startedAt)
+  const finished = Date.parse(step.finishedAt)
   if (Number.isNaN(started) || Number.isNaN(finished)) return null
   return Math.max(0, finished - started)
 }

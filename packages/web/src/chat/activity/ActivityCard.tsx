@@ -4,8 +4,8 @@
  * components/chat/messages/tools/, AGPL-3.0 read-only reference, structure
  * only): one compact bordered card per call — a 14px tool icon in the accent
  * colour, the verb, the muted truncated target, optional ± line counts and
- * duration, and a right-aligned status pill in the ToolStatusIndicator
- * tones. Clicking a card expands its tool detail (F2.7): the card calls
+ * duration, and a right-aligned plain-text status indicator in the
+ * GenericTools tones (card U-D: coloured 12px text, no pill). Clicking a card expands its tool detail (F2.7): the card calls
  * `onLoadDetail(callId)` once per call, shows a loading state until the
  * promise settles, and caches the result. R11 (a failed call's server error
  * message renders verbatim when expanded) and R23 (the background-task
@@ -66,21 +66,24 @@ const STATE_LABEL: Record<StepState, StateKey> = {
 }
 
 /**
- * Status pill tones (Cherry ToolStatusIndicator): live invocations read as
- * the primary colour, approval waits as the warning colour, success green,
- * failures red with the triangle, and the neutral outcomes grey.
+ * Status text tones (Cherry GenericTools' plain StatusIndicator, card U-D):
+ * no pill background or padding — plain coloured 12px text with the icon.
+ * Live invocations read as the accent colour, approval waits as the warning
+ * colour (our tokens have no --warning, so the card's fallback --accent
+ * applies), success green, failures in the muted tone with the triangle, and
+ * the neutral outcomes grey.
  */
-function pillClass(state: StepState): string {
+function statusClass(state: StepState): string {
   switch (state) {
     case 'awaiting-approval':
     case 'running':
-      return 'text-[color:var(--accent)] bg-[color:var(--accent-soft)]'
+      return 'text-[color:var(--accent)]'
     case 'succeeded':
-      return 'text-[color:var(--success)] bg-[color:var(--success-soft)]'
+      return 'text-[color:var(--success)]'
     case 'failed':
-      return 'text-[color:var(--danger)] bg-[color:var(--danger-soft)]'
+      return 'text-[color:var(--text-3)]'
     default:
-      return 'text-[color:var(--text-2)] bg-[color:var(--bg-muted)]'
+      return 'text-[color:var(--text-2)]'
   }
 }
 
@@ -177,8 +180,8 @@ function ToolCard({
           data-part="tool-status"
           data-state={state}
           className={
-            'ml-auto flex flex-none items-center gap-1 rounded-full px-2 py-0.5 text-[length:var(--fs-12)] leading-4 ' +
-            pillClass(state)
+            'ml-auto flex flex-none items-center gap-1 text-[length:var(--fs-12)] leading-4 ' +
+            statusClass(state)
           }
         >
           {state === 'failed' ? <AlertTriangleIcon className="h-3 w-3 flex-none" /> : null}

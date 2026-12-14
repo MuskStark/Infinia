@@ -1,16 +1,16 @@
 // Card F2.8 acceptance: the three decisions each fire one onResolve with that
 // decision (the entry id rides on the card root for the shell to correlate),
 // options the server did not offer render no button, buttons disable while a
-// decision is in flight, resolved entries switch to the retained
-// 已允许 / 已拒绝 line with per-`by` wording (user / timeout / cancel), the
-// honey left edge references the --accent-line token — which the shipped
-// theme actually defines — and the composer hint renders its notice.
+// decision is in flight, and resolved entries switch to the retained
+// 已允许 / 已拒绝 line with per-`by` wording (user / timeout / cancel).
+// Card U-F moved the pending card into the composer slot, so the old
+// composer-blocked hint (and its i18n key) is gone — the card is the
+// interface; the slot-level keys are PendingRequestSlot's tests.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
   ApprovalCard,
-  ComposerBlockedHint,
   type ApprovalCardData,
   type ApprovalResolution,
 } from './ApprovalCard.js'
@@ -113,18 +113,77 @@ describe('ApprovalCard', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('honey left edge carries the accent-line border classes from the design', () => {
-    // Mirrors the ui-v1 mockup (archived outside the repository) `.approval`: 1px accent-line border with a
-    // 3px left edge. The token itself (--accent-line, honey #f0c35a) is
-    // defined in the @infinia/v2-ui theme (tokens.css); web tests compile
-    // without node types, so the file is not re-read here — the class
-    // references below pin the card to that token.
+  // Card U-D (Cherry PermissionRequestComposer frame): 17px radius, 0.5px
+  // border, 10px padding, the md shadow — the honey left edge is gone.
+  it('carries the Cherry composer frame classes (card U-D)', () => {
     const { container } = render(<ApprovalCard approval={approval()} />)
     const className = (container.querySelector('[data-part="approval-card"]') as HTMLElement)
       .className
-    expect(className).toContain('border-[color:var(--accent-line)]')
-    expect(className).toContain('border-l-[3px]')
+    expect(className).toContain('rounded-[17px]')
+    expect(className).toContain('border-[0.5px]')
+    expect(className).toContain('border-[color:var(--border)]')
+    expect(className).toContain('p-2.5')
+    expect(className).toContain('shadow-[var(--shadow-md)]')
     expect(className).toContain('bg-[color:var(--bg)]')
+    expect(className).not.toContain('border-l-[3px]')
+    expect(className).not.toContain('--accent-line')
+  })
+
+  // Card U-D (Cherry PermissionRequestComposer): the tool name reads as a
+  // muted pill (full radius, --bg-muted, 11px, 2px×8px padding) — no shield
+  // header.
+  it('renders the tool name in the muted pill header (card U-D)', () => {
+    const { container } = render(
+      <ApprovalCard approval={approval({ tool: 'run-command', effect: 'execute' })} />,
+    )
+    const pill = container.querySelector('[data-part="approval-title"]')
+    expect(pill?.textContent).toBe('运行命令')
+    const className = pill?.className ?? ''
+    expect(className).toContain('rounded-full')
+    expect(className).toContain('bg-[color:var(--bg-muted)]')
+    expect(className).toContain('text-[11px]')
+    expect(className).toContain('px-2')
+    expect(className).toContain('py-0.5')
+    // No shield icon in the header row any more.
+    expect(pill?.parentElement?.querySelector('svg')).toBeNull()
+  })
+
+  // Card U-D (Cherry PermissionRequestComposer buttons): deny is a neutral
+  // outlined button; allow-once stays outlined; allow-always stays filled.
+  it('styles deny as the neutral outlined button (card U-D)', () => {
+    render(<ApprovalCard approval={approval()} />)
+    const deny = buttonByName('拒绝')
+    expect(deny.className).toContain('border-[color:var(--border)]')
+    expect(deny.className).toContain('text-[color:var(--text)]')
+    expect(deny.className).toContain('bg-transparent')
+    expect(deny.className).not.toContain('--danger')
+    const allowOnce = buttonByName('仅此一次')
+    expect(allowOnce.className).toContain('border-[color:var(--border-strong)]')
+    expect(allowOnce.className).not.toContain('--accent]')
+    const allowAlways = buttonByName('本项目始终允许')
+    expect(allowAlways.className).toContain('bg-[color:var(--accent)]')
+  })
+
+  // Card U-D (Cherry PermissionRequestComposer key hints): Enter on the
+  // primary allow, Esc on deny — as Kbd chips, hidden from the acc name.
+  it('renders the Enter/Esc key hints on the primary allow and deny buttons (card U-D)', () => {
+    render(<ApprovalCard approval={approval()} />)
+    const allowOnce = buttonByName('仅此一次')
+    expect(allowOnce.querySelector('kbd')?.textContent).toBe('Enter')
+    const deny = buttonByName('拒绝')
+    expect(deny.querySelector('kbd')?.textContent).toBe('Esc')
+    // The filled primary and the option-less card carry no hint.
+    expect(buttonByName('本项目始终允许').querySelector('kbd')).toBeNull()
+    // The hints stay out of the accessible names the shell tests click by.
+    expect(screen.getByRole('button', { name: '拒绝' })).toBe(deny)
+    expect(screen.getByRole('button', { name: '仅此一次' })).toBe(allowOnce)
+  })
+
+  it('omits the key hints for decisions the entry does not offer', () => {
+    render(<ApprovalCard approval={approval({ options: ['deny', 'allow-always'] })} />)
+    expect(screen.queryByRole('button', { name: '仅此一次' })).toBeNull()
+    expect(buttonByName('拒绝').querySelector('kbd')?.textContent).toBe('Esc')
+    expect(buttonByName('本项目始终允许').querySelector('kbd')).toBeNull()
   })
 
   // §9.4 browser walkthrough fix 3: the server's title and reason are English
@@ -236,15 +295,5 @@ describe('ApprovalCard', () => {
     const { container } = render(<ApprovalCard approval={approval({ tool: 'run-command', effect: 'execute' })} />)
     expect(container.querySelector('[data-part="approval-plan"]')).toBeNull()
     expect(container.querySelector('[data-part="approval-title"]')?.textContent).toBe('运行命令')
-  })
-})
-
-describe('ComposerBlockedHint', () => {
-  it('renders the blocked notice (pure display, no actions)', () => {
-    render(<ComposerBlockedHint />)
-    const status = screen.getByRole('status')
-    expect(status.getAttribute('data-part')).toBe('composer-blocked-hint')
-    expect(status.textContent).toContain('等待你批准')
-    expect(screen.queryByRole('button')).toBeNull()
   })
 })

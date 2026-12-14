@@ -25,6 +25,8 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BatchAnswerItem, Question, QuestionAnswer } from '@infinia/v2-protocol'
 
+import { QuestionOptionRow } from './QuestionOptionRow.js'
+
 export interface QuestionGroupCardProps {
   /** Every Question of one ask-user group, ordered by `index` (ask order). */
   questions: readonly Question[]
@@ -47,10 +49,6 @@ const BUTTON_OUTLINE =
 const SKIP_CLASS =
   'cursor-pointer rounded-[var(--r-sm)] px-2 py-1 text-[length:var(--fs-13)] text-[color:var(--text-2)] ' +
   'transition-colors hover:text-[color:var(--text)] aria-pressed:text-[color:var(--accent)] ' +
-  'disabled:cursor-not-allowed disabled:opacity-50'
-
-const INPUT_CLASS =
-  'h-4 w-4 flex-none cursor-pointer accent-[color:var(--accent)] ' +
   'disabled:cursor-not-allowed disabled:opacity-50'
 
 // Same tokens as the single card's textarea, but no horizontal margin: the
@@ -296,29 +294,24 @@ export function QuestionGroupCard({ questions, onAnswerQuestions }: QuestionGrou
             aria-label={t('app.chat.question.choices.aria')}
             className="grid gap-1.5 pt-2"
           >
-            {current.choices.map((choice) => {
+            {current.choices.map((choice, index) => {
               const checked = alreadyAnswered
                 ? (current.answer?.choiceIds.includes(choice.id) ?? false)
                 : draft.choiceIds.includes(choice.id)
               return (
-                <label
+                <QuestionOptionRow
                   key={choice.id}
-                  data-choice-id={choice.id}
-                  className="flex cursor-pointer items-center gap-2 text-[length:var(--fs-14)] text-[color:var(--text)]"
-                >
-                  <input
-                    type={current.cardinality === 'multiple' ? 'checkbox' : 'radio'}
-                    name={`question-${current.id}`}
-                    value={choice.id}
-                    checked={checked}
-                    disabled={locked}
-                    onChange={() => {
-                      toggleChoice(choice.id)
-                    }}
-                    className={INPUT_CLASS}
-                  />
-                  <span>{choice.label}</span>
-                </label>
+                  name={`question-${current.id}`}
+                  multiple={current.cardinality === 'multiple'}
+                  choiceId={choice.id}
+                  index={index}
+                  label={choice.label}
+                  checked={checked}
+                  disabled={locked}
+                  onToggle={() => {
+                    toggleChoice(choice.id)
+                  }}
+                />
               )
             })}
           </div>

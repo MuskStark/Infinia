@@ -51,4 +51,20 @@ describe('bearer auth — an API path is recognised after percent-decoding', () 
     expect(await statusOf(app, '/api/v1/health')).toBe(200)
     expect(await statusOf(app, '/%61pi/v1/health')).toBe(200)
   })
+
+  it('keeps the inbound webhook hook public for POST and nothing else (S-11 R17)', async () => {
+    const app = Fastify()
+    addBearerAuth(app, TOKEN)
+    app.post('/api/v1/hooks/wh_1', async () => ({ ok: true }))
+    app.get('/api/v1/hooks/wh_1', async () => ({ ok: true }))
+    await app.ready()
+    // The hook authenticates with its HMAC signature, not the session token.
+    const anonymousPost = await app.inject({ method: 'POST', url: '/api/v1/hooks/wh_1' })
+    expect(anonymousPost.statusCode).toBe(200)
+    // The exemption is the POST /api/v1/hooks/ prefix only.
+    expect((await app.inject({ method: 'GET', url: '/api/v1/hooks/wh_1' })).statusCode).toBe(401)
+    expect((await app.inject({ method: 'PUT', url: '/api/v1/hooks/wh_1' })).statusCode).toBe(401)
+    expect((await app.inject({ method: 'POST', url: '/api/v1/ping' })).statusCode).toBe(401)
+    expect((await app.inject({ method: 'POST', url: '/api/v1/webhooks' })).statusCode).toBe(401)
+  })
 })

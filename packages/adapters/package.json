@@ -28,6 +28,7 @@
     "@ai-sdk/google": "3.0.x",
     "@ai-sdk/openai": "3.0.58",
     "@ai-sdk/openai-compatible": "2.0.58",
+    "@cherrystudio/computer-use": "0.1.11",
     "@cherrystudio/provider-registry": "0.9.0",
     "@infinia/v2-agent": "workspace:*",
     "@infinia/v2-protocol": "workspace:*",
@@ -36,6 +37,7 @@
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.4",
     "nodemailer": "^10.6.6",
+    "sharp": "0.35.6",
     "zod": "^4.6.7"
   }
 }

@@ -41,6 +41,48 @@ describe('QueueStrip', () => {
     expect(screen.getByText('排队第二条')).toBeTruthy()
   })
 
+  // Card U-D (Cherry QueuedFollowupsDock rows): muted rounded rows without a
+  // border, icon actions revealed on row hover (pinned by class — jsdom has
+  // no hover), always visible on the row that runs next.
+  it('renders Cherry queue rows with hover-revealed icon actions (card U-D)', () => {
+    render(<QueueStrip {...base()} />)
+    const first = chipOf('t_9') as HTMLElement
+    const second = chipOf('t_10') as HTMLElement
+    for (const row of [first, second]) {
+      expect(row.className).toContain('rounded-[12px]')
+      expect(row.className).toContain('bg-[color:var(--bg-muted)]')
+      expect(row.className).toContain('px-2')
+      expect(row.className).toContain('py-1.5')
+      expect(row.className).not.toContain('border')
+      expect(row.className).not.toContain('shadow')
+    }
+    expect(first.getAttribute('data-next')).toBe('true')
+    expect(second.getAttribute('data-next')).toBe('false')
+    for (const row of [first, second]) {
+      const actions = row.querySelector('[data-part="queue-actions"]')
+      expect(actions?.className).toContain('opacity-0')
+      expect(actions?.className).toContain('group-hover:opacity-100')
+      expect(actions?.className).toContain('group-focus-within:opacity-100')
+      // The three actions are icon buttons with the familiar accessible names.
+      for (const [part, label] of [
+        ['queue-steer', '现在插入'],
+        ['queue-edit', '编辑'],
+        ['queue-drop', '丢弃'],
+      ] as const) {
+        const button = row.querySelector(`[data-part="${part}"]`)
+        expect(button?.getAttribute('aria-label')).toBe(label)
+        expect(button?.querySelector('svg')).not.toBeNull()
+      }
+    }
+    // The next-to-run row keeps its actions visible without a hover (exact
+    // class token — the reveal utilities contain 'opacity-100' as a suffix).
+    const classList = (row: Element): readonly string[] => [
+      ...(row.querySelector('[data-part="queue-actions"]')?.classList ?? []),
+    ]
+    expect(classList(first)).toContain('opacity-100')
+    expect(classList(second)).not.toContain('opacity-100')
+  })
+
   it('insert-now hands the turn id to the shell', () => {
     const props = base()
     render(<QueueStrip {...props} />)

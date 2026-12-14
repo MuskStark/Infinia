@@ -16,6 +16,9 @@
 @import "@cherrystudio/ui/styles/theme.css";
 @import "./tokens.css";
 @import "./theme.css";
+/* Streamdown's per-word streaming animation rules ([data-sd-animate]), needed
+   by the chat typewriter (specs/web R152). */
+@import "streamdown/styles.css";
 
 /* vendor dist is gitignored, so Tailwind's automatic source detection skips
    it; register it explicitly or every component class goes unstyled. */

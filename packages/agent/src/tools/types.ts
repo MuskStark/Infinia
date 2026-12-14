@@ -150,6 +150,13 @@ export interface Tool<I = unknown> {
   decisionKey?: 'command'
   /** Runs the tool; must honor `ctx.signal` and only touch `ctx.ports`. */
   execute(input: I, ctx: ToolContext): Promise<ToolResult>
+  /**
+   * One-line English description of this call for the approval card (S-26
+   * R4); absent → the runner uses the target. It only changes the text shown
+   * on the approval card and the `approval.requested` event — never the
+   * decision key.
+   */
+  approvalLine?(input: I): string
   /** One-line target string for `tool.call.*` payloads (builtin.md mapping). */
   target?(input: I): string
   /**

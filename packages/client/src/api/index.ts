@@ -8,10 +8,12 @@ import { createProjectsApi, type ProjectsApi } from './projects.js'
 import { createProvidersApi, type ProvidersApi } from './providers.js'
 import { createWorkflowsApi, type WorkflowsApi } from './workflows.js'
 import { createSchedulesApi, type SchedulesApi } from './schedules.js'
+import { createWebhooksApi, type WebhooksApi } from './webhooks.js'
 import { createSessionsApi, type SessionsApi } from './sessions.js'
 import { createTasksApi, type TasksApi } from './tasks.js'
 import { createSettingsApi, type SettingsApi } from './settings.js'
 import { createSkillsApi, type SkillsApi } from './skills.js'
+import { createToolsApi, type ToolsApi } from './tools.js'
 import { createStoreApi, type StoreApi } from './store.js'
 import { createSystemApi, type SystemApi } from './system.js'
 import { createUploadsApi, type UploadsApi } from './uploads.js'
@@ -44,10 +46,14 @@ export type Api = {
   uploads: UploadsApi
   workflows: WorkflowsApi
   schedules: SchedulesApi
+  /** Webhook triggers (S-11 R17/R18〔2026-12-14 补〕, card W2). */
+  webhooks: WebhooksApi
   providers: ProvidersApi
   projects: ProjectsApi
   mcp: McpApi
   skills: SkillsApi
+  /** Tool catalog (specs/http 工具〔2026-12-15 补 · 卡 W6〕). */
+  tools: ToolsApi
   settings: SettingsApi
   system: SystemApi
   tasks: TasksApi
@@ -71,10 +77,12 @@ export function createApi(options: CreateApiOptions): Api {
     uploads: createUploadsApi(ctx),
     workflows: createWorkflowsApi(ctx),
     schedules: createSchedulesApi(ctx),
+    webhooks: createWebhooksApi(ctx),
     providers: createProvidersApi(ctx),
     projects: createProjectsApi(ctx),
     mcp: createMcpApi(ctx),
     skills: createSkillsApi(ctx),
+    tools: createToolsApi(ctx),
     settings: createSettingsApi(ctx),
     tasks: createTasksApi(ctx),
     system: createSystemApi(ctx),

@@ -32,17 +32,36 @@ export function runUpdatedFrame(
   }
 }
 
+/** Optional `run.step.updated` payload additions (S-10 R14 output + R24 timestamps). */
+export interface StepFrameExtras {
+  output?: unknown
+  startedAt?: string
+  finishedAt?: string
+}
+
+/**
+ * One step transition. R24〔2026-12-14 补〕: `startedAt` rides the `running`
+ * frame, `finishedAt` the `completed`/`failed` frame; `skipped` frames carry
+ * neither, so callers only pass what the transition carries.
+ */
 export function stepUpdatedFrame(
   base: FrameBase,
   runId: string,
   stepId: string,
   status: RunStepStatus,
-  output?: unknown,
+  extras: StepFrameExtras = {},
 ): SessionEventInput {
   return {
     ...base,
     type: 'run.step.updated',
-    payload: { runId, stepId, status, ...(output !== undefined ? { output } : {}) },
+    payload: {
+      runId,
+      stepId,
+      status,
+      ...(extras.output !== undefined ? { output: extras.output } : {}),
+      ...(extras.startedAt !== undefined ? { startedAt: extras.startedAt } : {}),
+      ...(extras.finishedAt !== undefined ? { finishedAt: extras.finishedAt } : {}),
+    },
   }
 }
 
@@ -105,7 +124,8 @@ export function approvalResolvedFrame(
   base: FrameBase,
   approvalId: string,
   decision: 'allow-once' | 'allow-always' | 'deny',
-  by: 'user' | 'cancel',
+  /** `timeout` is the R23 fail-closed self-resolution (S-10 R23〔2026-12-14 补〕). */
+  by: 'user' | 'timeout' | 'cancel',
 ): SessionEventInput {
   return {
     ...base,

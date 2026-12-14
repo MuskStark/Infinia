@@ -1,13 +1,18 @@
 /*
- * Approval card (card F2.8; visual source the ui-v1 mockup (archived outside the repository)
- * plus `.approval`/`.btn` in the ui-v1 mockup (archived outside the repository)): a honey left-edge card for
- * one pending tool action — title, command in monospace, the reason, and one
- * button per decision the server offered. Once resolved (the client folds
- * `approval.resolved` into `approvals[].resolution`, so timeout and cancel
- * land here exactly like a user decision) the actions are replaced by a
- * retained "已允许 / 已拒绝" line whose wording follows `by`. The composer
- * hint is a separate pure-display export for the shell to park above the
- * input while a decision is outstanding.
+ * Approval card (card F2.8; card U-D realigns the frame to Cherry Studio's
+ * PermissionRequestComposer — composer/variants/PermissionRequestComposer.tsx,
+ * AGPL-3.0 read-only reference, measurements only): a 17px-rounded card with
+ * a 0.5px border and 10px padding for one pending tool action — the tool
+ * name in a muted pill, the command in monospace, the reason, and one
+ * button per decision the server offered (deny neutral outlined, allow-once
+ * outlined, allow-always filled primary) with `Enter`/`Esc` key hints.
+ * Once resolved (the client folds `approval.resolved` into
+ * `approvals[].resolution`, so timeout and cancel land here exactly like a
+ * user decision) the actions are replaced by a retained "已允许 / 已拒绝"
+ * line whose wording follows `by`. Card U-F (Cherry composer overrides):
+ * while the approval is PENDING the card mounts in the composer slot
+ * (PendingRequestSlot) instead of the transcript — no separate composer
+ * hint any more; the card is the interface.
  *
  * Props-driven by design: the card never calls HTTP itself — `onResolve`
  * hands the decision to the shell, which owns `POST /api/v1/approvals/:id`.
@@ -15,6 +20,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ApprovalOption, Effect, ResolvedBy } from '@infinia/v2-client'
+import { Kbd } from '@infinia/v2-ui'
 
 import { toolNameKey } from '../activity/toolNames.js'
 
@@ -59,7 +65,7 @@ export interface ApprovalCardProps {
   onResolve?: ((decision: ApprovalOption) => void) | undefined
 }
 
-/** Button order mirrors the mockup: deny left, the primary action right. */
+/** Button order (Cherry inline row): deny left, the primary allow right. */
 const DECISION_ORDER: readonly ApprovalOption[] = ['deny', 'allow-once', 'allow-always']
 
 const BUTTON_CLASS =
@@ -68,9 +74,11 @@ const BUTTON_CLASS =
   'disabled:cursor-not-allowed disabled:opacity-50'
 
 const BUTTON_STYLE: Record<ApprovalOption, string> = {
+  // Card U-D (Cherry PermissionRequestComposer): deny is a neutral outlined
+  // button, not a danger-text ghost.
   deny:
     BUTTON_CLASS +
-    ' border-transparent bg-transparent text-[color:var(--danger)] ' +
+    ' border-[color:var(--border)] bg-transparent text-[color:var(--text)] ' +
     'hover:bg-[color:var(--bg-hover)]',
   'allow-once':
     BUTTON_CLASS +
@@ -81,6 +89,11 @@ const BUTTON_STYLE: Record<ApprovalOption, string> = {
     ' border-[color:var(--accent)] bg-[color:var(--accent)] font-semibold ' +
     'text-[color:var(--text-on-accent)] hover:brightness-95',
 }
+
+/** The Enter / Esc key hints (Cherry PermissionRequestComposer's Kbd chips). */
+const KEY_HINT_CLASS =
+  'rounded-md border border-[color:var(--border)] bg-[color:var(--bg-subtle)] px-1.5 py-0.5 ' +
+  'text-[length:var(--fs-12)] font-normal text-[color:var(--text-2)] shadow-none'
 
 /** Localized reason wording per effect (the sandbox level is the server's). */
 const REASON_KEYS: Record<Effect, 'app.chat.approval.reason.read' | 'app.chat.approval.reason.write' | 'app.chat.approval.reason.execute' | 'app.chat.approval.reason.network'> = {
@@ -95,20 +108,6 @@ function planTextOf(input: unknown): string | undefined {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return undefined
   const plan = (input as Record<string, unknown>).plan
   return typeof plan === 'string' && plan !== '' ? plan : undefined
-}
-
-function ShieldIcon(): ReactNode {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="h-4 w-4 flex-none text-[color:var(--accent)]">
-      <path
-        d="M8 1.5 3 3.3v4.2c0 3.2 2.1 5.7 5 7 2.9-1.3 5-3.8 5-7V3.3Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
 }
 
 function InfoIcon(): ReactNode {
@@ -198,26 +197,39 @@ export function ApprovalCard({ approval, resolved, onResolve }: ApprovalCardProp
       data-resolved={isResolved ? 'true' : 'false'}
       aria-live="polite"
       aria-busy={pendingDecision !== null}
+      // Card U-D (Cherry PermissionRequestComposer): 17px radius, 0.5px
+      // border, 10px padding, the md shadow — the accent left edge is gone.
       className={
-        'mb-[14px] ml-[38px] rounded-[var(--r-md)] border border-l-[3px] bg-[color:var(--bg)] ' +
-        'border-[color:var(--accent-line)] shadow-[var(--shadow-sm)]'
+        'mb-[14px] ml-[38px] rounded-[17px] border-[0.5px] border-[color:var(--border)] ' +
+        'bg-[color:var(--bg)] p-2.5 shadow-[var(--shadow-md)]'
       }
     >
-      <div className="flex items-center gap-2 px-3.5 pt-2.5 font-semibold text-[color:var(--text)]">
-        <ShieldIcon />
-        <span data-part="approval-title" title={approval.title}>{displayTitle}</span>
+      <div className="flex min-w-0 items-center gap-2">
+        {/* The tool name reads as a muted pill (Cherry's processing pill
+            tone: full radius, muted ground, 11px, 2px×8px padding). */}
+        <span
+          data-part="approval-title"
+          title={approval.title}
+          className={
+            'inline-flex max-w-full items-center truncate rounded-full ' +
+            'bg-[color:var(--bg-muted)] px-2 py-0.5 text-[11px] leading-4 ' +
+            'text-[color:var(--text-2)]'
+          }
+        >
+          {displayTitle}
+        </span>
       </div>
       {approval.command !== undefined && approval.command !== '' ? (
         <pre
           data-part="approval-command"
-          className="mx-3.5 mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-subtle)] px-2.5 py-2 font-[family-name:var(--mono)] text-[length:var(--fs-13)] text-[color:var(--text)]"
+          className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-subtle)] px-2.5 py-2 font-[family-name:var(--mono)] text-[length:var(--fs-13)] text-[color:var(--text)]"
         >
           {approval.command}
         </pre>
       ) : null}
       <div
         data-part="approval-reason"
-        className="mt-2 ml-3.5 mr-3.5 flex items-center gap-1.5 text-[length:var(--fs-13)] text-[color:var(--text-2)]"
+        className="mt-2 flex items-center gap-1.5 text-[length:var(--fs-13)] text-[color:var(--text-2)]"
       >
         <InfoIcon />
         <span title={approval.reason}>{displayReason}</span>
@@ -228,7 +240,7 @@ export function ApprovalCard({ approval, resolved, onResolve }: ApprovalCardProp
       {planText !== undefined ? (
         <pre
           data-part="approval-plan"
-          className="mx-3.5 mt-2 max-h-[280px] overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-subtle)] px-2.5 py-2 font-[family-name:var(--font)] text-[length:var(--fs-13)] leading-[1.6] text-[color:var(--text)]"
+          className="mt-2 max-h-[280px] overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-[color:var(--border)] bg-[color:var(--bg-subtle)] px-2.5 py-2 font-[family-name:var(--font)] text-[length:var(--fs-13)] leading-[1.6] text-[color:var(--text)]"
         >
           {planText}
         </pre>
@@ -238,7 +250,7 @@ export function ApprovalCard({ approval, resolved, onResolve }: ApprovalCardProp
           data-part="approval-resolved"
           data-decision={resolution.decision}
           data-by={resolution.by}
-          className="flex items-center gap-1.5 px-3.5 pb-3 pt-2.5 text-[length:var(--fs-13)]"
+          className="flex items-center gap-1.5 pt-2.5 text-[length:var(--fs-13)]"
         >
           <ResolvedMark allowed={resolution.decision !== 'deny'} />
           <span
@@ -261,7 +273,7 @@ export function ApprovalCard({ approval, resolved, onResolve }: ApprovalCardProp
       ) : (
         <div
           data-part="approval-actions"
-          className="flex justify-end gap-2 px-3.5 pb-3 pt-2.5"
+          className="flex justify-end gap-2 pt-2.5"
         >
           {pendingDecision !== null ? (
             <span role="status" className="sr-only">
@@ -285,34 +297,24 @@ export function ApprovalCard({ approval, resolved, onResolve }: ApprovalCardProp
                   : decision === 'allow-once'
                     ? t('app.chat.approval.allowOnce')
                     : t('app.chat.approval.allowAlways')}
+                {/* Card U-D (Cherry PermissionRequestComposer): key hints —
+                    Enter on the primary allow (accept first, like Cherry),
+                    Esc on deny. */}
+                {decision === 'allow-once' ? (
+                  <Kbd aria-hidden="true" className={KEY_HINT_CLASS}>
+                    Enter
+                  </Kbd>
+                ) : null}
+                {decision === 'deny' ? (
+                  <Kbd aria-hidden="true" className={KEY_HINT_CLASS}>
+                    Esc
+                  </Kbd>
+                ) : null}
               </button>
             ),
           )}
         </div>
       )}
     </section>
-  )
-}
-
-/**
- * Pure-display hint shown above the composer while approvals are outstanding
- * (F2.8: "有待审批时输入框置灰并显示提示" — the graying itself is the
- * composer's job, this is only the notice).
- */
-export function ComposerBlockedHint(): ReactNode {
-  const { t } = useTranslation()
-  return (
-    <div
-      data-part="composer-blocked-hint"
-      role="status"
-      className={
-        'mb-1.5 flex items-center gap-1.5 rounded-[var(--r-sm)] border ' +
-        'border-[color:var(--accent-line)] bg-[color:var(--accent-soft)] px-3 py-1.5 ' +
-        'text-[length:var(--fs-13)] text-[color:var(--text-2)]'
-      }
-    >
-      <ShieldIcon />
-      <span>{t('app.chat.approval.composerBlocked')}</span>
-    </div>
   )
 }

@@ -2,6 +2,7 @@ import {
   CreateScheduleBodySchema,
   UpdateScheduleBodySchema,
   type CreateScheduleBody,
+  type DeliveryList,
   type Run,
   type Schedule,
   type ScheduleList,
@@ -10,17 +11,19 @@ import {
 import type { FastifyInstance } from 'fastify'
 
 import { ApiError } from '../errors.js'
-import { invalidBody, parsePageQuery } from './helpers.js'
-import type { PageQuery } from './helpers.js'
+import { invalidBody, parseDeliveryQuery, parsePageQuery } from './helpers.js'
+import type { DeliveryPageQuery, PageQuery } from './helpers.js'
 
 /**
  * Schedule routes (S-15 路由表「定时任务」域 + the S-11 additions
- * `PATCH /schedules/:id {enabled}` and `POST /schedules/:id/fire`). Routes
- * only parse (protocol schemas), call the injected service and render; the
- * trigger validation, next-fire computation and delivery pipeline live behind
- * the seam for the implementation card (S-11 服务层). Coded domain errors keep
- * their string `code`: `INVALID_WORKFLOW_ID` 400, `SCHEDULE_NOT_FOUND` 404,
- * `UNPROCESSABLE_SCHEDULE_EXPIRED` 422, `BUDGET_EXHAUSTED` 429.
+ * `PATCH /schedules/:id`, `POST /schedules/:id/fire` and — card W2, S-11
+ * R19/R20〔2026-12-14 补〕 — the partial-update PATCH and the delivery read).
+ * Routes only parse (protocol schemas), call the injected service and render;
+ * the trigger validation, next-fire computation and delivery pipeline live
+ * behind the seam for the implementation card (S-11 服务层). Coded domain
+ * errors keep their string `code`: `INVALID_WORKFLOW_ID` 400,
+ * `SCHEDULE_NOT_FOUND` 404, `UNPROCESSABLE_SCHEDULE_EXPIRED` /
+ * `UNPROCESSABLE_SCHEDULE_INVALID` 422, `BUDGET_EXHAUSTED` 429.
  */
 
 /** Body-reference failure of create (R7): the referenced workflow is unknown. */
@@ -54,10 +57,14 @@ export interface ScheduleRoutesDeps {
    */
   createSchedule(body: CreateScheduleBody): Promise<ScheduleCreateResult>
   /**
-   * `PATCH /schedules/:id {enabled}` — enable/disable only (S-11 不做什么:
-   * config changes are delete-and-recreate). Disabling drops `nextFireAt`
-   * (R9); re-enabling recomputes it from now (R3); an expired `once` schedule
-   * cannot be re-enabled and throws `UNPROCESSABLE_SCHEDULE_EXPIRED` (R8/E4).
+   * `PATCH /schedules/:id` — the R19 partial update (S-11 R19〔2026-12-14
+   * 修订〕; replaces the old `{enabled}`-only body): any of
+   * name/trigger/workflowId/input/sandbox/enabled, at least one key.
+   * Disabling drops `nextFireAt` (R9); re-enabling recomputes it from now
+   * (R3); any change recomputes it (R19); an expired `once` schedule cannot
+   * be re-enabled (`UNPROCESSABLE_SCHEDULE_EXPIRED`, R8/E4); a patched `once`
+   * in the past answers `UNPROCESSABLE_SCHEDULE_INVALID`; an unknown
+   * `workflowId` answers `INVALID_WORKFLOW_ID`.
    */
   updateSchedule(scheduleId: string, body: UpdateScheduleBody): Promise<Schedule>
   /**
@@ -70,6 +77,12 @@ export interface ScheduleRoutesDeps {
   fireSchedule(scheduleId: string): Promise<Run>
   /** `DELETE /schedules/:id` — 204; started runs are not cancelled (S-11 R9). */
   deleteSchedule(scheduleId: string): Promise<void>
+  /**
+   * `GET /schedules/:id/deliveries` (S-11 R20〔2026-12-14 补〕) — the R10
+   * delivery ledger of one schedule, newest first, read-only; unknown
+   * schedules throw `SCHEDULE_NOT_FOUND`.
+   */
+  listDeliveries(scheduleId: string, query: DeliveryPageQuery): Promise<DeliveryList>
 }
 
 export function registerScheduleRoutes(app: FastifyInstance, deps: ScheduleRoutesDeps): void {
@@ -95,12 +108,18 @@ export function registerScheduleRoutes(app: FastifyInstance, deps: ScheduleRoute
     return reply.code(201).send(result.resource)
   })
 
-  // PATCH /api/v1/schedules/:id — strictly `{enabled}` (S-11 增补路由).
+  // PATCH /api/v1/schedules/:id — the R19 partial update (at least one key).
   app.patch('/api/v1/schedules/:id', async (request) => {
     const { id } = request.params as { id: string }
     const parsed = UpdateScheduleBodySchema.safeParse(request.body)
     if (!parsed.success) throw invalidBody(parsed.error)
     return deps.updateSchedule(id, parsed.data)
+  })
+
+  // GET /api/v1/schedules/:id/deliveries — the R10 ledger, newest first (R20).
+  app.get('/api/v1/schedules/:id/deliveries', async (request) => {
+    const { id } = request.params as { id: string }
+    return deps.listDeliveries(id, parseDeliveryQuery(request.query as Record<string, unknown>))
   })
 
   // POST /api/v1/schedules/:id/fire — immediate delivery, 202 (S-11 E16).

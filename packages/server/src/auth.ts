@@ -16,6 +16,8 @@ import { ApiError, sendError } from './errors.js'
  */
 
 const HEALTH_PATH = '/api/v1/health'
+/** The inbound webhook hook authenticates with its HMAC signature instead (S-11 R17). */
+const HOOK_PATH_PREFIX = '/api/v1/hooks/'
 const BEARER_PATTERN = /^Bearer\s+(.+)$/
 
 /** Constant-time comparison; the length leaks, the content does not. */
@@ -37,16 +39,20 @@ function extractBearerToken(header: string | undefined): string | null {
 
 /**
  * Only `/api/v1` routes are protected (S-15 R1): static assets and SPA
- * fallback paths are the public bundle. Health is the only exempt API route
- * (GET/HEAD only). OPTIONS is exempt so that CORS preflights — which never
- * carry Authorization — are answered by the CORS plugin regardless of hook
- * registration order.
+ * fallback paths are the public bundle. Health is the only other exempt API
+ * route (GET/HEAD only). OPTIONS is exempt so that CORS preflights — which
+ * never carry Authorization — are answered by the CORS plugin regardless of
+ * hook registration order. The inbound webhook hook (`POST /api/v1/hooks/…`,
+ * S-11 R17〔2026-12-14 补〕) is exempt too: it authenticates with its
+ * `x-infinia-signature` HMAC instead of the session token.
  */
 function isExempt(method: string, url: string): boolean {
   if (!isApiRequestPath(url)) return true
   if (method === 'OPTIONS') return true
+  const pathname = decodePathname(url)
+  if (method === 'POST' && pathname.startsWith(HOOK_PATH_PREFIX)) return true
   if (method !== 'GET' && method !== 'HEAD') return false
-  return decodePathname(url) === HEALTH_PATH
+  return pathname === HEALTH_PATH
 }
 
 function decodePathname(url: string): string {

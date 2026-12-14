@@ -66,6 +66,15 @@ describe('WorkflowRunStore — record keys and the per-workflow index', () => {
     expect(await runStore.get('r_b')).toMatchObject({ id: 'r_b', workflowId: 'w_1' })
     expect(await runStore.get('r_missing')).toBeNull()
   })
+
+  it('keeps every protocol trigger on a stored record round trip (S-11 R17: webhook)', async () => {
+    const store = new FakeStorePort()
+    const runStore = new WorkflowRunStore({ store, clock: new FakeClock() })
+    await recordOf(runStore, { id: 'r_hook', trigger: 'webhook' })
+    await recordOf(runStore, { id: 'r_sched', trigger: 'schedule' })
+    expect((await runStore.get('r_hook'))?.trigger).toBe('webhook')
+    expect((await runStore.get('r_sched'))?.trigger).toBe('schedule')
+  })
 })
 
 describe('WorkflowRunStore — frames and the fold', () => {

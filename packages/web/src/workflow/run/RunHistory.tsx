@@ -1,9 +1,10 @@
-// Run history (card F3.2; ui-workflow R7): startedAt-descending entries —
-// status dot, trigger word, local start time, total wall time — with a
-// search box that filters on the visible entry fields (first tier has no
-// full-text history search, 不做什么). Clicking an entry switches the run
-// panel to that run's snapshot; failed entries carry the 续跑 button, which
-// resumes via `POST /runs/:id/resume` (S-11 R13).
+// Run history (card F3.2; ui-workflow R7 as revised by R26): startedAt-
+// descending entries — status dot, trigger word, local start time, total wall
+// time — with a search box that filters only the already-loaded entries (the
+// placeholder says so). 加载更多 continues from the last answer's
+// `nextCursor` and disappears once the history is exhausted. Clicking an
+// entry switches the run panel to that run's snapshot; only `failed` entries
+// carry the 续跑 button (R29), resuming via `POST /runs/:id/resume`.
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Run } from '@infinia/v2-protocol'
@@ -20,12 +21,19 @@ export interface RunHistoryProps {
   /** The 续跑 action; busy while the resume request is in flight. */
   onResume(runId: string): void
   resumeBusyRunId: string | null
+  /** The last page's `nextCursor`; null = history exhausted, no button (R26). */
+  nextCursor: string | null
+  /** The 加载更多 action (appends the next page). */
+  onLoadMore(): void
+  /** True while the next page request is in flight. */
+  loadingMore: boolean
 }
 
-const TRIGGER_KEYS: Record<NonNullable<Run['trigger']>, 'app.workflow.trigger.manual' | 'app.workflow.trigger.schedule' | 'app.workflow.trigger.tool'> = {
+const TRIGGER_KEYS: Record<NonNullable<Run['trigger']>, 'app.workflow.trigger.manual' | 'app.workflow.trigger.schedule' | 'app.workflow.trigger.tool' | 'app.workflow.trigger.webhook'> = {
   manual: 'app.workflow.trigger.manual',
   schedule: 'app.workflow.trigger.schedule',
   tool: 'app.workflow.trigger.tool',
+  webhook: 'app.workflow.trigger.webhook',
 }
 
 const SEARCH_CLASS =
@@ -42,7 +50,16 @@ const MAIN_CLASS = 'text-[length:var(--fs-13)] text-[color:var(--text)]'
 
 const SUB_CLASS = 'text-[length:var(--fs-12)] text-[color:var(--text-3)]'
 
-export function RunHistory({ runs, viewedRunId, onSelect, onResume, resumeBusyRunId }: RunHistoryProps): ReactNode {
+export function RunHistory({
+  runs,
+  viewedRunId,
+  onSelect,
+  onResume,
+  resumeBusyRunId,
+  nextCursor,
+  onLoadMore,
+  loadingMore,
+}: RunHistoryProps): ReactNode {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
   const needle = query.trim().toLowerCase()
@@ -139,6 +156,17 @@ export function RunHistory({ runs, viewedRunId, onSelect, onResume, resumeBusyRu
           })}
         </ul>
       )}
+      {nextCursor !== null ? (
+        <button
+          type="button"
+          data-part="run-history-more"
+          disabled={loadingMore}
+          onClick={onLoadMore}
+          className="mt-2 h-7 cursor-pointer rounded-[var(--r-sm)] border border-[color:var(--border-strong)] bg-[color:var(--bg)] px-2.5 text-[length:var(--fs-12)] text-[color:var(--text-2)] hover:bg-[color:var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {t('app.workflow.history.loadMore')}
+        </button>
+      ) : null}
     </section>
   )
 }

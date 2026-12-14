@@ -179,18 +179,16 @@ describe('compose — per-turn system prompt injection', () => {
     const upstream = await startRecordingUpstream()
     const composed = composeFresh(`http://127.0.0.1:${upstream.port}/v1`)
     try {
-      await composed.app.inject({
-        method: 'PATCH',
-        url: '/api/v1/skills/infinia-features',
-        headers: { authorization: `Bearer ${composed.token}` },
-        payload: { enabled: false },
-      })
-      await composed.app.inject({
-        method: 'PATCH',
-        url: '/api/v1/skills/authoring-mcp-plugins',
-        headers: { authorization: `Bearer ${composed.token}` },
-        payload: { enabled: false },
-      })
+      // Every builtin skill (the two S-08 ones and the S-26 computer-use guide).
+      for (const id of ['authoring-mcp-plugins', 'computer-use', 'infinia-features']) {
+        const patched = await composed.app.inject({
+          method: 'PATCH',
+          url: `/api/v1/skills/${id}`,
+          headers: { authorization: `Bearer ${composed.token}` },
+          payload: { enabled: false },
+        })
+        expect(patched.statusCode).toBe(200)
+      }
 
       await seedWorkspaceProject(composed)
       const session = await composed.app.inject({

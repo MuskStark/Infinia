@@ -21,8 +21,9 @@ const appearanceExtZh = {
   // 聊天消费方：对话锚点导航列与拖拽把手（R151 ②）。
   'app.chat.messages.anchor.aria': '对话锚点',
   'app.chat.layout.resize.aria': '拖拽调整对话宽度',
-  // 聊天消费方：上下文用量的精确格式（R151 ②）。
-  'app.chat.context.usageExact': '已用 {{used}} / {{window}} Token',
+  // 聊天消费方：上下文用量圆环的悬停卡（R151 ② · 2026-12-14 重做为 Cherry 的圆环）。
+  'app.chat.context.usageTitle': '上下文用量',
+  'app.chat.context.usageLine': '已用 {{used}} / {{window}} Token（{{percent}}%）',
 }
 
 export default appearanceExtZh

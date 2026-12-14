@@ -171,6 +171,7 @@ const workflowEn = {
   'app.workflow.trigger.manual': 'Manual',
   'app.workflow.trigger.schedule': 'Schedule',
   'app.workflow.trigger.tool': 'Tool',
+  'app.workflow.trigger.webhook': 'Webhook',
 
   // F3.2 · Run panel
   'app.workflow.panel.aria': 'Run panel',
@@ -193,8 +194,88 @@ const workflowEn = {
   'app.workflow.run.editorTitle': 'Edit JSON source',
   'app.workflow.run.editorParseError': 'Not valid JSON: {{message}}',
   'app.workflow.history.title': 'Run history',
-  'app.workflow.history.search': 'Filter runs',
+  // R26: the search filters only the already-loaded entries, and the
+  // placeholder says so.
+  'app.workflow.history.search': 'Search loaded records',
+  'app.workflow.history.loadMore': 'Load more',
   'app.workflow.history.empty': 'No matching runs',
+
+  // Card W5 · Webhook triggers card (ui-workflow R23; specs/runs R17/R18)
+  'app.workflow.webhook.cardTitle': 'Webhook triggers',
+  'app.workflow.webhook.new': 'New webhook',
+  'app.workflow.webhook.loading': 'Loading…',
+  'app.workflow.webhook.loadFailed': 'Load failed',
+  'app.workflow.webhook.retry': 'Retry',
+  'app.workflow.webhook.empty': 'No webhook triggers yet',
+  'app.workflow.webhook.emptyHint': 'Create a webhook so external services can start a run with a signed request.',
+  'app.workflow.webhook.enabledLabel': 'Enabled',
+  'app.workflow.webhook.disabledLabel': 'Disabled',
+  'app.workflow.webhook.copy': 'Copy',
+  'app.workflow.webhook.copied': 'Copied',
+  'app.workflow.webhook.copyFailed': 'Copy failed',
+  'app.workflow.webhook.copySecret': 'Copy secret',
+  'app.workflow.webhook.deliveries': 'Deliveries',
+  'app.workflow.webhook.delete': 'Delete',
+  'app.workflow.webhook.deleteTitle': 'Delete webhook',
+  'app.workflow.webhook.deleteMessage': '{{name}} will be deleted and external calls will no longer trigger runs. Are you sure?',
+  'app.workflow.webhook.deleteConfirm': 'Delete',
+  'app.workflow.webhook.deleted': 'Deleted {{name}}',
+  'app.workflow.webhook.deleteFailed': 'Delete failed',
+  'app.workflow.webhook.rowMenu': 'More actions',
+  'app.workflow.webhook.rotate': 'Rotate secret',
+  'app.workflow.webhook.rotateTitle': 'Rotate secret',
+  'app.workflow.webhook.rotateMessage': 'The old secret of {{name}} stops working immediately; the new one is shown only once. Rotate?',
+  'app.workflow.webhook.rotateConfirm': 'Rotate',
+  'app.workflow.webhook.rotateFailed': 'Rotation failed — please try again.',
+  'app.workflow.webhook.toggleFailed': 'Toggling failed — the previous state was restored.',
+  'app.workflow.webhook.toggle.aria': 'Enable or disable {{name}}',
+  'app.workflow.webhook.create.title': 'New webhook',
+  'app.workflow.webhook.create.subtitle': 'External services POST to the trigger URL with a signature; each request starts one run.',
+  'app.workflow.webhook.create.name': 'Name',
+  'app.workflow.webhook.create.namePlaceholder': 'e.g. build finished',
+  'app.workflow.webhook.create.input': 'Input (JSON, optional)',
+  'app.workflow.webhook.create.enabled': 'Enable on creation',
+  'app.workflow.webhook.create.nameRequired': 'Please enter a name.',
+  'app.workflow.webhook.create.save': 'Create',
+  'app.workflow.webhook.create.saving': 'Creating…',
+  'app.workflow.webhook.create.cancel': 'Cancel',
+  'app.workflow.webhook.create.failed': 'Creation failed — please try again.',
+  'app.workflow.webhook.secret.title': 'Save the secret now',
+  'app.workflow.webhook.secret.hint': 'The secret is shown only once and cannot be viewed again after closing; rotate it from the row menu.',
+  'app.workflow.webhook.secret.url': 'Trigger URL',
+  'app.workflow.webhook.secret.secretLabel': 'Secret',
+  'app.workflow.webhook.secret.curlLabel': 'curl example',
+  'app.workflow.webhook.secret.signature': '<signature>',
+  'app.workflow.webhook.secret.saved': 'Saved',
+
+  // Card W5 · Delivery records (R25; shared by the webhook rows and the schedules page)
+  'app.workflow.delivery.at': 'Time',
+  'app.workflow.delivery.status': 'Result',
+  'app.workflow.delivery.reason': 'Reason',
+  'app.workflow.delivery.run': 'Run',
+  'app.workflow.delivery.accepted': 'Accepted',
+  'app.workflow.delivery.rejected': 'Rejected',
+  'app.workflow.delivery.loadMore': 'Load more',
+  'app.workflow.delivery.empty': 'No deliveries yet',
+  'app.workflow.delivery.loadFailed': 'Failed to load deliveries',
+  'app.workflow.delivery.retry': 'Retry',
+
+  // Card W5 · Schedule edit (R24)
+  'app.workflow.schedule.edit': 'Edit',
+  'app.workflow.schedule.editTitle': 'Edit schedule',
+  'app.workflow.schedule.editSave': 'Save',
+  'app.workflow.schedule.editSaving': 'Saving…',
+  'app.workflow.schedule.editFailed': 'Save failed — please try again.',
+  'app.workflow.schedule.editSaved': 'Schedule updated',
+  'app.workflow.schedule.oncePast': 'The trigger time cannot be in the past.',
+
+  // Card W5 · item 8: copy for the settings page's client.webhookBaseUrl field
+  // (the field serves the webhook trigger URLs; the keys live in this segment
+  // to stay inside the card's file list).
+  'app.settings.general.webhookBaseUrl': 'Webhook public base URL',
+  'app.settings.general.webhookBaseUrlHint': 'Webhook trigger URLs start with this; when empty, the address the app was reached by is used.',
+  'app.settings.general.webhookBaseUrlPlaceholder': 'Defaults to the address the app was reached by',
+  'app.settings.general.webhookBaseUrlSaved': 'Webhook base URL saved',
 }
 
 export default workflowEn

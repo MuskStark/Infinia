@@ -195,7 +195,14 @@ describe('history hydration on session open (specs/web R24)', () => {
     pump.releaseReplay()
 
     expect(await screen.findByText('第二条消息')).toBeTruthy()
-    expect(screen.getByText('正在处理。')).toBeTruthy()
+    // R152: live assistant text renders as per-word spans, so match the
+    // paragraph's full text instead of a single direct text node.
+    expect(
+      screen.getByText(
+        (_content, element) =>
+          element !== null && element.tagName === 'P' && element.textContent === '正在处理。',
+      ),
+    ).toBeTruthy()
     expect(screen.getByText('帮我看看这段日志')).toBeTruthy()
     // The timeline folds in seq order: the replayed turn renders BEFORE the
     // live turn even though its frames arrived later.

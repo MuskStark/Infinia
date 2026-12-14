@@ -85,6 +85,10 @@ const triggerOf = (id: string): HTMLElement =>
   )
 const wiredTrigger = (): HTMLElement => triggerOf('assistant')
 
+/** The panel option row of one model id (card U-E: dialog panel, not the old radio menu). */
+const optionOf = (modelId: string): HTMLElement =>
+  document.querySelector(`[data-part="model-picker-option"][data-model-id="${modelId}"]`) as HTMLElement
+
 /**
  * R79 world: mutable `chat` group + the provider/model catalogs; PATCH
  * deep-merges the chat group so a refetch reflects the saved truth.
@@ -176,10 +180,10 @@ describe('DefaultModelPage (specs/web R79, card U3)', () => {
     await waitFor(() => {
       expect(queryClient.getQueryState(SETTINGS_QUERY_KEY)?.status).toBe('success')
     })
-    fireEvent.keyDown(wiredTrigger(), { key: 'Enter' })
-    await screen.findByRole('menu')
+    fireEvent.click(wiredTrigger())
+    await screen.findByRole('dialog')
     expect(document.querySelector('[data-part="model-picker-group"][data-provider="p_1"]')).not.toBeNull()
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'DeepSeek Chat' }))
+    fireEvent.click(optionOf('m-a'))
     await waitFor(() => {
       const patches = requests.filter((r) => r.method === 'PATCH' && r.url.pathname === '/api/v1/settings')
       expect(patches).toHaveLength(1)
@@ -202,9 +206,9 @@ describe('DefaultModelPage (specs/web R79, card U3)', () => {
     })
     expect((triggerOf('quick') as HTMLButtonElement).disabled).toBe(false)
     expect(triggerOf('quick').textContent).toContain('请选择模型')
-    fireEvent.keyDown(triggerOf('quick'), { key: 'Enter' })
-    await screen.findByRole('menu')
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'DeepSeek Chat' }))
+    fireEvent.click(triggerOf('quick'))
+    await screen.findByRole('dialog')
+    fireEvent.click(optionOf('m-a'))
     await waitFor(() => {
       const patches = requests.filter((r) => r.method === 'PATCH' && r.url.pathname === '/api/v1/settings')
       expect(patches).toHaveLength(1)

@@ -51,7 +51,7 @@ export interface SessionSidebarProps {
   projects: Project[]
   /** The host-bound root (`GET /workspace`); legacy sessions ride it (R112). */
   hostRootPath: string | null | undefined
-  /** Maps a session id to its live status; drives the status dot. */
+  /** Maps a session id to its live status; drives the row's status marker. */
   statusOf: (sessionId: string) => SessionRuntimeStatus
   /** The session shown in the content area, if any. */
   activeSessionId: string | null
@@ -71,7 +71,7 @@ export interface SessionSidebarProps {
   onDeleteProject: (projectId: string) => void
 }
 
-/** Protocol status → StatusDot tone (running blue, approval honey, ok green). */
+/** Protocol status → marker tone (spinner / accent pill / danger glyph / none). */
 const STATUS_TONES: Record<SessionRuntimeStatus, SessionStatusTone> = {
   running: 'running',
   'awaiting-approval': 'awaiting-approval',
@@ -79,10 +79,14 @@ const STATUS_TONES: Record<SessionRuntimeStatus, SessionStatusTone> = {
   cancelled: 'neutral',
 }
 
+/**
+ * Card U-A (Cherry `ResourceList.tsx` HeaderItem / `button.tsx` icon-navbar):
+ * the header's「⋯」trigger is a 30px icon button with an 18px glyph.
+ */
 const HEAD_BUTTON_CLASS =
-  'flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[var(--r-sm)] border-0 bg-transparent ' +
+  'flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[var(--r-sm)] border-0 bg-transparent ' +
   'p-0 text-[color:var(--text-2)] transition-colors hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text)] ' +
-  'focus-visible:shadow-[var(--focus)] focus-visible:outline-none [&_svg]:h-4 [&_svg]:w-4'
+  'focus-visible:shadow-[var(--focus)] focus-visible:outline-none [&_svg]:h-[18px] [&_svg]:w-[18px]'
 
 export function SessionSidebar({
 
@@ -132,9 +136,9 @@ export function SessionSidebar({
           aria-label={t('app.sidebar.project.newProject')}
           title={t('app.sidebar.project.newProject')}
           onClick={onNewProject}
-          className="flex h-7 min-w-0 cursor-pointer items-center gap-1 rounded-[var(--r-sm)] border-0 bg-transparent px-1 text-[length:var(--fs-13)] text-[color:var(--text-2)] transition-colors hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none [&_svg]:h-4 [&_svg]:w-4"
+          className="flex min-h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent py-1 px-1.5 text-left text-[length:var(--fs-13)] text-[color:var(--text)] transition-colors hover:bg-[color:var(--bg-hover)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none [&_svg]:h-4 [&_svg]:w-4"
         >
-          <span aria-hidden="true">
+          <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center">
             <NewSessionIcon />
           </span>
           <span className="truncate">{t('app.sidebar.project.newProject')}</span>
@@ -168,7 +172,11 @@ export function SessionSidebar({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {groups.length === 0 ? (
-          <p className="px-2 py-3 text-[length:var(--fs-12)] text-[color:var(--text-3)]">{t('app.sidebar.project.empty')}</p>
+          // Card U-A (Cherry `TopicListBody.tsx` empty fallback): centred,
+          // py-10, 12px, --text-3.
+          <p className="mx-auto flex h-full w-full items-center justify-center px-5 py-10 text-center text-[length:var(--fs-12)] text-[color:var(--text-3)]">
+            {t('app.sidebar.project.empty')}
+          </p>
         ) : (
           <div className="flex flex-col gap-1">
             {groups.map((group) => {

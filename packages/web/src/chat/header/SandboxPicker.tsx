@@ -35,10 +35,15 @@ const LEVELS: readonly SandboxLevel[] = ['read-only', 'workspace-write', 'full-a
 /** The four risk keys fed through i18n into the confirm dialog's items list. */
 const RISK_KEYS: readonly ('1' | '2' | '3' | '4')[] = ['1', '2', '3', '4']
 
+// Card U-B (2026-12-14): the Cherry top-bar entry tone — ConversationTopBarPortal
+// h-7/px-1.5 + ComposerControlScaffolding's 12px medium foreground label; the
+// chevron sits one muted step below (--text-2), the shield keeps its state
+// color (success below full access, danger with the label on it).
 const PILL_CLASS =
-  'inline-flex h-[30px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] border-0 bg-transparent px-2 ' +
-  'text-[length:var(--fs-12)] text-[color:var(--text-2)] transition-colors hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text)] ' +
+  'inline-flex h-[28px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] border-0 bg-transparent px-1.5 ' +
+  'text-[length:var(--fs-12)] font-medium text-[color:var(--text)] transition-colors hover:bg-[color:var(--bg-hover)] ' +
   'focus-visible:shadow-[var(--focus)] focus-visible:outline-none [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0'
+const PILL_CHEVRON_CLASS = 'inline-flex shrink-0 text-[color:var(--text-2)]'
 
 export function SandboxPicker({ value, onChange, disabled = false }: SandboxPickerProps) {
   const { t } = useTranslation()
@@ -77,16 +82,15 @@ export function SandboxPicker({ value, onChange, disabled = false }: SandboxPick
           aria-label={t('app.chat.picker.sandbox.label')}
           data-slot="sandbox-picker"
           data-value={value}
-          className={[
-            PILL_CLASS,
-            fullAccess
-              ? 'text-[color:var(--danger)]'
-              : 'text-[color:var(--text-2)] [&_svg]:text-[color:var(--success)]',
-          ].join(' ')}
+          className={[PILL_CLASS, fullAccess ? 'text-[color:var(--danger)]' : ''].join(' ')}
         >
-          <ShieldIcon />
+          <span className={fullAccess ? 'inline-flex shrink-0' : 'inline-flex shrink-0 text-[color:var(--success)]'}>
+            <ShieldIcon />
+          </span>
           <span data-part="sandbox-picker-label">{levelLabel(value)}</span>
-          <ChevronDownIcon />
+          <span className={PILL_CHEVRON_CLASS}>
+            <ChevronDownIcon />
+          </span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">

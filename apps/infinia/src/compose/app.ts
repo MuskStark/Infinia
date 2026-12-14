@@ -61,7 +61,10 @@ export function createComposedApp(input: ComposedAppInput): FastifyInstance {
     skills: routeDeps.skills,
     mcp: routeDeps.mcp,
     workflows: input.automation.workflows.routeDeps,
-    schedules: input.automation.schedules,
+    // Card W6 (specs/http 工具〔2026-12-15 补〕): the workflow tool-node catalog.
+    tools: input.automation.workflows.toolCatalogRouteDeps,
+    schedules: input.automation.scheduleRoutes,
+    webhooks: input.automation.webhooks.routeDeps,
     // R2.11b (S-14): the agent services satisfy both route seams directly;
     // UsageService behind `GET /api/v1/usage` (S-15「系统」).
     logs: input.listings,

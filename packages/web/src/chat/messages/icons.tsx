@@ -96,6 +96,15 @@ export function AlertTriangleIcon({ className }: { className?: string }): ReactN
   )
 }
 
+/** Right chevron — the error card's 详情 affordance (Cherry ChevronRight slot). */
+export function ChevronRightIcon({ className }: { className?: string }): ReactNode {
+  return (
+    <Glyph className={className}>
+      <path d="m9 18 6-6-6-6" />
+    </Glyph>
+  )
+}
+
 /** Person silhouette — the user avatar glyph (chat-02 screenshot's avatar). */
 export function PersonIcon({ className }: { className?: string }): ReactNode {
   return (

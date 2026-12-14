@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 
 import type {
   CreateScheduleBody,
+  Delivery,
+  DeliveryList,
   Run,
   Schedule,
   ScheduleList,
@@ -12,14 +14,15 @@ import type {
 
 import { installErrorHandler } from '../errors.js'
 import { registerScheduleRoutes } from './schedules.js'
-import type { PageQuery } from './helpers.js'
+import type { DeliveryPageQuery, PageQuery } from './helpers.js'
 import type { ScheduleRoutesDeps } from './schedules.js'
 
 /**
  * S-15 route contract for the schedule domain plus the S-11 additions
- * (`PATCH /schedules/:id {enabled}`, `POST /schedules/:id/fire`): one
- * positive and one negative example per route, including the expired `once`
- * rule (S-11 R8/E4) and the budget-exhausted delivery.
+ * (`PATCH /schedules/:id` — the R19 partial update, `POST
+ * /schedules/:id/fire`, `GET /schedules/:id/deliveries` — R20): one positive
+ * and one negative example per route, including the expired `once` rule
+ * (S-11 R8/E4) and the budget-exhausted delivery.
  */
 
 function schedule(id = 'sc_1', overrides: Partial<Schedule> = {}): Schedule {
@@ -47,12 +50,20 @@ const FIRED_RUN: Run = {
   startedAt: '2026-12-03T08:00:00Z',
 }
 
+/** Two ledger rows of sc_1, newest first (the R20 wire shape). */
+const DELIVERIES: Delivery[] = [
+  { id: 'd_002', at: '2026-12-03T10:00:00Z', status: 'rejected', reason: 'BUDGET_EXHAUSTED' },
+  { id: 'd_001', at: '2026-12-03T09:00:00Z', status: 'accepted', runId: 'r_new' },
+]
+
 interface FakeState {
   schedules: Schedule[]
   /** Queued coded error for the next mutating call. */
   failWith: { code: string; message: string } | null
   lastCreateBody: CreateScheduleBody | undefined
   firedCount: number
+  /** The delivery ledger rows the fake serves, newest first. */
+  deliveries: Delivery[]
 }
 
 function throwIfFailed(state: FakeState): void {
@@ -99,10 +110,18 @@ function fakeDeps(state: FakeState): ScheduleRoutesDeps {
       if (found === undefined) {
         throw Object.assign(new Error(`schedule '${scheduleId}' does not exist`), { code: 'SCHEDULE_NOT_FOUND' })
       }
-      found.enabled = body.enabled
-      // Re-enabled schedules get a recomputed next fire time (S-11 R3); disabled ones lose it.
-      if (body.enabled) found.nextFireAt = '2026-12-03T09:30:00Z'
-      else delete found.nextFireAt
+      // R19 partial update: absent fields keep their stored values; enabled
+      // patches recompute (R3) or drop (R9) the next fire time.
+      if (body.name !== undefined) found.name = body.name
+      if (body.trigger !== undefined) found.trigger = body.trigger
+      if (body.workflowId !== undefined) found.workflowId = body.workflowId
+      if (body.input !== undefined) found.input = body.input
+      if (body.sandbox !== undefined) found.sandbox = body.sandbox
+      if (body.enabled !== undefined) {
+        found.enabled = body.enabled
+        if (body.enabled) found.nextFireAt = '2026-12-03T09:30:00Z'
+        else delete found.nextFireAt
+      }
       return found
     },
     fireSchedule: async (scheduleId: string) => {
@@ -122,6 +141,20 @@ function fakeDeps(state: FakeState): ScheduleRoutesDeps {
       }
       state.schedules.splice(index, 1)
     },
+    listDeliveries: async (scheduleId: string, query: DeliveryPageQuery): Promise<DeliveryList> => {
+      throwIfFailed(state)
+      if (state.schedules.every((s) => s.id !== scheduleId)) {
+        throw Object.assign(new Error(`schedule '${scheduleId}' does not exist`), { code: 'SCHEDULE_NOT_FOUND' })
+      }
+      const limit = query.limit ?? 20
+      const start = query.cursor === undefined ? 0 : Math.max(0, state.deliveries.findIndex((d) => d.id === query.cursor))
+      const page = state.deliveries.slice(start, start + limit)
+      const last = page[page.length - 1]
+      return {
+        items: page,
+        nextCursor: start + page.length < state.deliveries.length && last !== undefined ? last.id : null,
+      }
+    },
   }
 }
 
@@ -133,7 +166,7 @@ function appWith(state: FakeState): ReturnType<typeof Fastify> {
 }
 
 function seedState(): FakeState {
-  return { schedules: [schedule()], failWith: null, lastCreateBody: undefined, firedCount: 0 }
+  return { schedules: [schedule()], failWith: null, lastCreateBody: undefined, firedCount: 0, deliveries: DELIVERIES }
 }
 
 describe('schedule routes (S-15 定时任务 + S-11 增补)', () => {
@@ -233,6 +266,63 @@ describe('schedule routes (S-15 定时任务 + S-11 增补)', () => {
     const res = await app.inject({ method: 'PATCH', url: '/api/v1/schedules/sc_missing', payload: { enabled: true } })
     expect(res.statusCode).toBe(404)
     expect(res.json()).toMatchObject({ error: { code: 'SCHEDULE_NOT_FOUND' } })
+  })
+
+  it('PATCH renames a schedule without touching the rest (S-11 R19 partial update)', async () => {
+    const state = seedState()
+    const app = appWith(state)
+    const res = await app.inject({ method: 'PATCH', url: '/api/v1/schedules/sc_1', payload: { name: '改名' } })
+    expect(res.statusCode).toBe(200)
+    const body = res.json() as Schedule
+    expect(body.name).toBe('改名')
+    // Absent fields keep their stored values.
+    expect(body.trigger).toEqual({ kind: 'daily', time: '09:00' })
+    expect(body.enabled).toBe(true)
+    expect(state.schedules[0]?.name).toBe('改名')
+  })
+
+  it('PATCH with an empty body answers 400 INVALID_BODY (at least one key, R19)', async () => {
+    const app = appWith(seedState())
+    const res = await app.inject({ method: 'PATCH', url: '/api/v1/schedules/sc_1', payload: {} })
+    expect(res.statusCode).toBe(400)
+    expect(res.json()).toMatchObject({ error: { code: 'INVALID_BODY' } })
+  })
+
+  it('PATCH a once trigger in the past answers 422 UNPROCESSABLE_SCHEDULE_INVALID (R19)', async () => {
+    const state = seedState()
+    state.failWith = { code: 'UNPROCESSABLE_SCHEDULE_INVALID', message: 'trigger.at is already in the past' }
+    const app = appWith(state)
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/schedules/sc_1',
+      payload: { trigger: { kind: 'once', at: '2026-12-01T00:00:00Z' } },
+    })
+    expect(res.statusCode).toBe(422)
+    expect(res.json()).toMatchObject({ error: { code: 'UNPROCESSABLE_SCHEDULE_INVALID' } })
+  })
+
+  it('GET /api/v1/schedules/:id/deliveries lists the ledger newest first (S-11 R20)', async () => {
+    const app = appWith(seedState())
+    const res = await app.inject({ method: 'GET', url: '/api/v1/schedules/sc_1/deliveries?limit=1' })
+    expect(res.statusCode).toBe(200)
+    const body = res.json() as DeliveryList
+    expect(body.items).toHaveLength(1)
+    expect(body.items[0]).toMatchObject({ id: 'd_002', status: 'rejected', reason: 'BUDGET_EXHAUSTED' })
+    expect(body.nextCursor).toBe('d_002')
+  })
+
+  it('GET deliveries on an unknown schedule answers 404 SCHEDULE_NOT_FOUND', async () => {
+    const app = appWith(seedState())
+    const res = await app.inject({ method: 'GET', url: '/api/v1/schedules/sc_missing/deliveries' })
+    expect(res.statusCode).toBe(404)
+    expect(res.json()).toMatchObject({ error: { code: 'SCHEDULE_NOT_FOUND' } })
+  })
+
+  it('GET deliveries with a malformed limit answers 400 INVALID_QUERY', async () => {
+    const app = appWith(seedState())
+    const res = await app.inject({ method: 'GET', url: '/api/v1/schedules/sc_1/deliveries?limit=many' })
+    expect(res.statusCode).toBe(400)
+    expect(res.json()).toMatchObject({ error: { code: 'INVALID_QUERY' } })
   })
 
   it('POST /api/v1/schedules/:id/fire delivers one run with 202 (S-11 增补)', async () => {

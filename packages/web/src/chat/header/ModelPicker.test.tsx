@@ -1,11 +1,24 @@
 /*
- * ModelPicker acceptance (card F2.12): the dropdown groups models by
- * provider under the provider name, marks the settings' default model,
- * pins the current selection above the groups, reads 跟随默认 while the
- * session follows the default model, and reports picks through onChange.
+ * ModelPicker acceptance (card F2.12 → card U-E): the trigger pill keeps the
+ * card U-B anatomy (20px provider avatar, `model | provider` label), and the
+ * old radio dropdown is Cherry's searchable panel now — it opens on click
+ * with the focus already in the search field, closes on Escape / outside
+ * pointerdown / selection, reports picks through onChange, moves its
+ * highlight with the arrow keys and picks with Enter, keeps the follow-default
+ * row out of the panel while no default model is configured, and the footer
+ * row opens the providers settings page. The panel's own content contract
+ * (groups, tags, selected styling) lives in model-picker/panel.test.tsx.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router'
 import type { Model, Provider } from '@infinia/v2-protocol'
 
 import { initI18n } from '../../i18n/index.js'
@@ -17,20 +30,18 @@ const PROVIDERS: Provider[] = [
   { id: 'p_anthropic', providerType: 'anthropic', name: 'Anthropic', hasApiKey: true },
 ]
 
+/** Card U-B: the same stack with the OpenAI preset wired (brand avatar). */
+const PROVIDERS_WITH_PRESET: Provider[] = [
+  { id: 'p_openai', providerType: 'openai-compatible', name: 'OpenAI', hasApiKey: true, presetId: 'openai' },
+  { id: 'p_anthropic', providerType: 'anthropic', name: 'Anthropic', hasApiKey: true },
+]
+
 const MODELS: Model[] = [
   { id: 'gpt-5', providerId: 'p_openai', label: 'GPT-5', contextWindow: 128000, maxOutput: 16384 },
   { id: 'o4-mini', providerId: 'p_openai', label: 'o4-mini', contextWindow: 128000, maxOutput: 16384 },
   { id: 'claude-opus', providerId: 'p_anthropic', label: 'Claude Opus', contextWindow: 200000, maxOutput: 32000 },
   { id: 'claude-sonnet', providerId: 'p_anthropic', label: 'Claude Sonnet', contextWindow: 200000, maxOutput: 32000 },
 ]
-
-/** The group container holding the provider label and its model rows. */
-function groupOf(providerId: string): HTMLElement {
-  const label = document.querySelector(`[data-part="model-picker-group"][data-provider="${providerId}"]`)
-  const group = label?.parentElement
-  if (group === null || group === undefined) throw new Error(`no group for ${providerId}`)
-  return group
-}
 
 beforeAll(async () => {
   installMenuDomStubs()
@@ -58,83 +69,187 @@ function setup({ value, defaultModelId = null }: RenderOptions): { onChange: Ret
   return { onChange }
 }
 
-/** Opens the model menu; menu content renders in a portal afterwards. */
-async function openMenu(): Promise<void> {
-  fireEvent.keyDown(screen.getByRole('button', { name: '选择模型' }), { key: 'Enter' })
-  await screen.findByRole('menu')
+/** Opens the panel; the popover content renders in a portal afterwards. */
+async function openPanel(): Promise<void> {
+  fireEvent.click(screen.getByRole('button', { name: '选择模型' }))
+  await screen.findByRole('dialog')
 }
 
-describe('ModelPicker', () => {
-  it('groups the models by provider under the provider name', async () => {
-    setup({ value: 'claude-opus' })
-    await openMenu()
-    expect(groupOf('p_openai').textContent).toContain('OpenAI')
-    expect(groupOf('p_openai').textContent).toContain('GPT-5')
-    expect(groupOf('p_openai').textContent).toContain('o4-mini')
-    expect(groupOf('p_anthropic').textContent).toContain('Anthropic')
-    expect(groupOf('p_anthropic').textContent).toContain('Claude Sonnet')
-  })
+/** The panel's search field. */
+function searchField(): HTMLInputElement {
+  return document.querySelector('[data-part="model-picker-search"]') as HTMLInputElement
+}
 
-  it('marks the default model inside its group', async () => {
-    setup({ value: 'claude-opus', defaultModelId: 'gpt-5' })
-    await openMenu()
-    const marker = groupOf('p_openai').querySelector('[data-part="picker-marker"][data-kind="默认"]')
-    expect(marker?.textContent).toBe('默认')
-    const row = marker?.closest('[data-model-id]')
-    expect(row?.getAttribute('data-model-id')).toBe('gpt-5')
-  })
+/** The panel row of one model (null when the panel hides it). */
+function rowOf(modelId: string): HTMLElement | null {
+  return document.querySelector(`[data-part="model-picker-option"][data-model-id="${modelId}"]`)
+}
 
-  it('pins the current selection above every group and out of its group', async () => {
-    setup({ value: 'claude-opus', defaultModelId: 'gpt-5' })
-    await openMenu()
-    const pinned = document.querySelector('[data-part="model-picker-current"]')
-    expect(pinned?.textContent).toContain('Claude Opus')
-    const firstGroup = groupOf('p_openai')
-    expect(pinned === null ? 0 : pinned.compareDocumentPosition(firstGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // The pinned model is moved, not duplicated: its group no longer lists it.
-    const anthropicGroup = groupOf('p_anthropic')
-    expect(anthropicGroup.querySelector('[data-model-id="claude-opus"]')).toBeNull()
-  })
-
-  it('reports a pick through onChange with the model id', async () => {
-    const { onChange } = setup({ value: 'claude-opus' })
-    await openMenu()
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Claude Sonnet' }))
-    expect(onChange).toHaveBeenCalledTimes(1)
-    expect(onChange).toHaveBeenCalledWith('claude-sonnet')
-  })
-
-  it('shows 跟随默认 in the pill and pins it while value is null', async () => {
-    setup({ value: null, defaultModelId: 'gpt-5' })
-    expect(screen.getByText('跟随默认（GPT-5）')).toBeTruthy()
-    await openMenu()
-    const pinned = document.querySelector('[data-part="model-picker-current"]')
-    expect(pinned?.textContent).toContain('跟随默认（GPT-5）')
-    // The default model keeps its marker inside the group while following it.
-    expect(groupOf('p_openai').querySelector('[data-kind="默认"]')).not.toBeNull()
-  })
-
-  it('offers an empty-state row instead of groups when no model exists', async () => {
-    render(
-      <ModelPicker defaultModelId={null} models={[]} providers={[]} value={null} onChange={() => {}} />,
-    )
-    await openMenu()
-    expect(screen.getByRole('menuitem', { name: '暂无可用模型' }).getAttribute('data-disabled')).not.toBeNull()
-    expect(document.querySelector('[data-part="model-picker-group"]')).toBeNull()
-  })
-
-  it('falls back to the i18n default-provider label when a provider name is missing or empty', async () => {
+describe('ModelPicker trigger (card U-B anatomy kept)', () => {
+  // Card U-B (2026-12-14, Cherry SelectedModelsTrigger): the header pill
+  // leads with the model's 20px provider avatar and reads `model | provider`,
+  // truncated at 208px with the full label as its title.
+  it('shows the provider avatar and the `model | provider` label in the pill (card U-B)', () => {
     render(
       <ModelPicker
         defaultModelId={null}
-        models={[{ id: 'seed', providerId: 'p_seed', label: 'Seed Model', contextWindow: 128000, maxOutput: 16384 }]}
-        providers={[{ id: 'p_seed', providerType: 'openai-compatible', name: '', hasApiKey: true }]}
+        models={MODELS}
+        providers={PROVIDERS_WITH_PRESET}
+        value="gpt-5"
+        onChange={() => {}}
+      />,
+    )
+    const label = document.querySelector('[data-part="model-picker-label"]')
+    expect(label?.textContent).toBe('GPT-5 | OpenAI')
+    expect(label?.getAttribute('title')).toBe('GPT-5 | OpenAI')
+    expect(label?.className).toContain('max-w-[208px]')
+    expect(label?.className).toContain('truncate')
+    // The generic chip glyph is replaced by the provider avatar (20px).
+    expect(document.querySelector('[data-provider-icon="openai"]')).not.toBeNull()
+  })
+
+  it('keeps the 跟随默认 wording and gains the followed model\'s avatar (card U-B)', () => {
+    render(
+      <ModelPicker
+        defaultModelId="gpt-5"
+        models={MODELS}
+        providers={PROVIDERS_WITH_PRESET}
         value={null}
         onChange={() => {}}
       />,
     )
-    await openMenu()
-    expect(groupOf('p_seed').textContent).toContain('默认提供商')
-    expect(groupOf('p_seed').textContent).toContain('Seed Model')
+    expect(screen.getByText('跟随默认（GPT-5）')).toBeTruthy()
+    expect(document.querySelector('[data-provider-icon="openai"]')).not.toBeNull()
+  })
+
+  it('falls back to the letter avatar when the provider has no preset (card U-B)', () => {
+    render(<ModelPicker defaultModelId={null} models={MODELS} providers={PROVIDERS} value="claude-opus" onChange={() => {}} />)
+    expect(screen.getByText('Claude Opus | Anthropic')).toBeTruthy()
+    // The 20px letter avatar names the provider (no preset icon to resolve).
+    const avatar = document.querySelector('[data-slot="model-picker"] [role="img"]')
+    expect(avatar?.getAttribute('aria-label')).toBe('Anthropic')
+  })
+
+  it('sizes the pill as a 28px Cherry entry with a medium foreground label (card U-B)', () => {
+    setup({ value: 'gpt-5' })
+    const pill = screen.getByRole('button', { name: '选择模型' })
+    expect(pill.className).toContain('h-[28px]')
+    expect(pill.className).toContain('px-1.5')
+    expect(pill.className).toContain('font-medium')
+    expect(pill.className).toContain('text-[color:var(--text)]')
+    // The chevron rides one muted step below the label.
+    expect(pill.querySelector('[class*="--text-2"]')).not.toBeNull()
+  })
+})
+
+describe('ModelPicker panel (card U-E)', () => {
+  it('opens on click, moves the focus to the search field and flips the dialog trigger aria', async () => {
+    setup({ value: 'gpt-5' })
+    const trigger = screen.getByRole('button', { name: '选择模型' })
+    // Card U-E: the trigger announces a dialog, not a menu.
+    expect(trigger.getAttribute('aria-haspopup')).toBe('dialog')
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    await openPanel()
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(searchField())
+  })
+
+  it('closes on Escape and returns the transient state', async () => {
+    setup({ value: 'gpt-5' })
+    await openPanel()
+    fireEvent.change(searchField(), { target: { value: 'claude' } })
+    fireEvent.keyDown(searchField(), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // Reopening starts clean: no stale query, highlight on the selected row.
+    await openPanel()
+    expect(searchField().value).toBe('')
+    expect(rowOf('gpt-5')?.getAttribute('data-active')).toBe('true')
+  })
+
+  it('closes on an outside pointerdown', async () => {
+    setup({ value: 'gpt-5' })
+    await openPanel()
+    // The modal layer defers the outside dismissal to the paired click —
+    // exactly the pointerdown→click sequence a real outside press produces.
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(document.body)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('reports a pick through onChange with the model id and closes', async () => {
+    const { onChange } = setup({ value: 'claude-opus' })
+    await openPanel()
+    fireEvent.click(rowOf('claude-sonnet') as HTMLElement)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith('claude-sonnet')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('moves the highlight with ArrowDown and picks with Enter without leaving the field', async () => {
+    const { onChange } = setup({ value: 'gpt-5' })
+    await openPanel()
+    // The panel opens on the selected row; ArrowDown reaches the next one.
+    fireEvent.keyDown(searchField(), { key: 'ArrowDown' })
+    expect(rowOf('o4-mini')?.getAttribute('data-active')).toBe('true')
+    expect(rowOf('gpt-5')?.getAttribute('data-active')).toBeNull()
+    expect(searchField().getAttribute('aria-activedescendant')).toBe(rowOf('o4-mini')?.id)
+    // The highlight moves while the focus stays in the search field.
+    expect(document.activeElement).toBe(searchField())
+    fireEvent.keyDown(searchField(), { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith('o4-mini')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('keeps the follow-default row out of the panel while no default model is configured', async () => {
+    setup({ value: null, defaultModelId: null })
+    await openPanel()
+    expect(document.querySelector('[data-part="model-picker-follow"]')).toBeNull()
+    // Every model row still answers, and picking one works as usual.
+    fireEvent.click(rowOf('gpt-5') as HTMLElement)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('the follow-default row heads the panel and is selected while following', async () => {
+    setup({ value: null, defaultModelId: 'gpt-5' })
+    await openPanel()
+    const follow = document.querySelector('[data-part="model-picker-follow"]')
+    expect(follow).not.toBeNull()
+    // First row of the panel, before the provider groups.
+    const firstGroup = document.querySelector('[data-part="model-picker-group"]')
+    expect(
+      follow === null || firstGroup === null
+        ? 0
+        : follow.compareDocumentPosition(firstGroup) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(follow?.querySelector('[data-part="model-picker-option"]')?.getAttribute('aria-selected')).toBe('true')
+    // Selecting it while already following is a no-op that closes the panel.
+    fireEvent.click(follow?.querySelector('[data-part="model-picker-option"]') as HTMLElement)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('the footer row opens the providers settings page', async () => {
+    const rootRoute = createRootRoute({ component: () => <Outlet /> })
+    const homeRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/',
+      component: () => (
+        <ModelPicker defaultModelId="gpt-5" models={MODELS} providers={PROVIDERS} value="gpt-5" onChange={() => {}} />
+      ),
+    })
+    const settingsRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/settings/$section',
+      component: () => <p data-part="providers-settings-landed">providers settings</p>,
+    })
+    rootRoute.addChildren([homeRoute, settingsRoute])
+    const router = createRouter({
+      routeTree: rootRoute,
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    })
+    render(<RouterProvider router={router} />)
+    fireEvent.click(await screen.findByRole('button', { name: '选择模型' }))
+    fireEvent.click(await screen.findByRole('button', { name: '配置自定义模型…' }))
+    expect(await screen.findByText('providers settings')).toBeTruthy()
   })
 })

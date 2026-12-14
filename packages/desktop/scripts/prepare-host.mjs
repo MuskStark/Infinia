@@ -126,19 +126,36 @@ cpSync(webDist, join(stage, 'web', 'dist'), { recursive: true, dereference: true
 // install (nested node_modules included — yarn only nests bundled deps).
 const copied = new Map()
 const queue = prodDependencies(appPackage)
+// Optional dependencies are per-OS/CPU packages (the computer-use runtimes,
+// the sharp binaries): Yarn installs the ones the root `supportedArchitectures`
+// asks for, so one that is absent is not staged — only a missing non-optional
+// dependency is a broken install.
+const optionalNames = new Set(Object.keys(appPackage.optionalDependencies ?? {}))
+const skippedOptional = []
 while (queue.length > 0) {
   const name = queue.shift()
   if (name === undefined || copied.has(name)) continue
+  if (optionalNames.has(name) && !workspaces.has(name) && ![join(repoDir, 'node_modules', name), join(repoDir, 'apps', 'infinia', 'node_modules', name)].some(existsSync)) {
+    skippedOptional.push(name)
+    continue
+  }
   const sourceDir = resolvePackage(name)
   const targetDir = join(stage, 'node_modules', name)
   copyPackage(sourceDir, targetDir)
   const pkg = readJson(join(sourceDir, 'package.json'))
   copied.set(name, pkg.version ?? '?')
+  for (const optionalName of Object.keys(pkg.optionalDependencies ?? {})) optionalNames.add(optionalName)
   queue.push(...prodDependencies(pkg))
 }
 
 if (!existsSync(join(stage, 'node_modules', 'better-sqlite3', 'prebuilds'))) {
   fail('better-sqlite3 prebuilds missing from the staged closure — the packaged backend would not start.')
+}
+// The computer-use runtime of the building platform (specs/computer S-26):
+// the backend loads it by OS/CPU at run time.
+const computerNative = `@cherrystudio/computer-use-${process.platform === 'win32' ? 'win32' : process.platform}-${process.arch}`
+if (!existsSync(join(stage, 'node_modules', computerNative))) {
+  fail(`${computerNative} missing from the staged closure — the packaged backend could not start computer use.`)
 }
 
 // A small manifest for the packaged build's debugging pleasure.
@@ -147,7 +164,11 @@ const manifest = {
   hostEntry: 'dist/main.js',
   webBundle: 'web/dist',
   dependencies: Object.fromEntries([...copied.entries()].sort(([a], [b]) => a.localeCompare(b))),
+  skippedOptional: skippedOptional.sort(),
 }
 writeFileSync(join(stage, 'staging-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 
 process.stdout.write(`prepare-host: staged ${copied.size} dependencies into ${stage}\n`)
+if (skippedOptional.length > 0) {
+  process.stdout.write(`prepare-host: optional dependencies not installed, not staged: ${skippedOptional.join(', ')}\n`)
+}

@@ -162,4 +162,26 @@ describe('workflows api', () => {
       code: 'RESUME_CONFLICT',
     })
   })
+
+  it('validates a graph as data without needing the workflow to exist (ui-workflow R19)', async () => {
+    const { api, requests } = withApi(() =>
+      jsonResponse(200, {
+        valid: false,
+        errors: [{ code: 'NO_START', message: 'graph has no start node' }],
+      }),
+    )
+    const result = await api.workflows.validate(validGraph())
+    expect(result).toEqual({
+      valid: false,
+      errors: [{ code: 'NO_START', message: 'graph has no start node' }],
+    })
+    expect(requests[0]!.method).toBe('POST')
+    expect(requests[0]!.url.pathname).toBe('/api/v1/workflows/validate')
+    expect(JSON.parse(requests[0]!.bodyText!)).toEqual({ graph: validGraph() })
+  })
+
+  it('answers valid for a clean graph', async () => {
+    const { api } = withApi(() => jsonResponse(200, { valid: true, errors: [] }))
+    await expect(api.workflows.validate(validGraph())).resolves.toEqual({ valid: true, errors: [] })
+  })
 })

@@ -2,16 +2,26 @@ import { describe, expect, it } from 'vitest'
 
 import {
   CreateScheduleBodySchema,
+  CreateWebhookBodySchema,
   CreateWorkflowBodySchema,
+  DeliveryListSchema,
+  DeliverySchema,
+  HookAcceptedSchema,
   ResumeRunBodySchema,
   RunSchema,
   ScheduleSchema,
   ScheduleTriggerSchema,
   StartRunBodySchema,
   UpdateScheduleBodySchema,
+  UpdateWebhookBodySchema,
+  UpdateWorkflowBodySchema,
+  ValidateWorkflowBodySchema,
+  WebhookListSchema,
+  WebhookTriggerSchema,
   WorkflowDocumentSchema,
   WorkflowSchema,
   WorkflowTemplateSchema,
+  WorkflowValidationSchema,
 } from './index.js'
 import { validGraph } from './test-support.js'
 
@@ -124,11 +134,44 @@ describe('RunSchema', () => {
       startedAt: '2026-12-01T08:00:00Z',
     } as const
     expect(RunSchema.safeParse({ ...base, sandbox: 'workspace-write', trigger: 'schedule' }).success).toBe(true)
-    expect(RunSchema.safeParse({ ...base, trigger: 'webhook' }).success).toBe(false)
+    // S-11 R17〔2026-12-14 补〕: webhook is the fourth trigger.
+    expect(RunSchema.safeParse({ ...base, trigger: 'webhook' }).success).toBe(true)
     expect(RunSchema.safeParse({ ...base, sandbox: 'everything' }).success).toBe(false)
     expect(
       RunSchema.safeParse({ ...base, status: 'running', trigger: 'manual', resumedFrom: 'r_1' }).success,
     ).toBe(true)
+  })
+
+  it('accepts steps with the R24 timestamps and rejects non-ISO ones', () => {
+    const base = {
+      id: 'r_5',
+      workflowId: 'w_1',
+      status: 'running',
+      startedAt: '2026-12-01T08:00:00Z',
+    } as const
+    expect(
+      RunSchema.safeParse({
+        ...base,
+        steps: [
+          { stepId: 'a', status: 'running', startedAt: '2026-12-01T08:00:01Z' },
+          { stepId: 'b', status: 'completed', startedAt: '2026-12-01T08:00:02Z', finishedAt: '2026-12-01T08:00:05Z' },
+          { stepId: 'c', status: 'pending' },
+          { stepId: 'd', status: 'skipped' },
+        ],
+      }).success,
+    ).toBe(true)
+    expect(
+      RunSchema.safeParse({
+        ...base,
+        steps: [{ stepId: 'a', status: 'running', startedAt: '08:00:01' }],
+      }).success,
+    ).toBe(false)
+    expect(
+      RunSchema.safeParse({
+        ...base,
+        steps: [{ stepId: 'a', status: 'failed', finishedAt: 'yesterday' }],
+      }).success,
+    ).toBe(false)
   })
 })
 
@@ -206,6 +249,22 @@ describe('request bodies', () => {
     ).toBe(false)
   })
 
+  it('CreateWorkflowBody carries the optional description 〔2026-12-15 补 · 卡 W6〕', () => {
+    expect(CreateWorkflowBodySchema.safeParse({ name: '新工作流', description: '每周生成周报' }).success).toBe(true)
+    expect(CreateWorkflowBodySchema.safeParse({ name: '新工作流', description: '' }).success).toBe(true)
+    expect(CreateWorkflowBodySchema.safeParse({ name: '新工作流', description: 3 }).success).toBe(false)
+    expect(CreateWorkflowBodySchema.safeParse({ name: '新工作流', blurb: 'x' }).success).toBe(false)
+  })
+
+  it('UpdateWorkflowBody carries the optional description and stays a strict replace', () => {
+    expect(UpdateWorkflowBodySchema.safeParse({ name: '改名', graph: GRAPH }).success).toBe(true)
+    expect(UpdateWorkflowBodySchema.safeParse({ name: '改名', graph: GRAPH, description: '说明' }).success).toBe(true)
+    expect(UpdateWorkflowBodySchema.safeParse({ name: '改名', graph: GRAPH, description: '' }).success).toBe(true)
+    expect(UpdateWorkflowBodySchema.safeParse({ name: '改名', graph: GRAPH, description: 3 }).success).toBe(false)
+    expect(UpdateWorkflowBodySchema.safeParse({ name: '改名', description: '说明' }).success).toBe(false)
+    expect(UpdateWorkflowBodySchema.safeParse({ name: '改名', graph: GRAPH, extra: 1 }).success).toBe(false)
+  })
+
   it('StartRunBody accepts the E21 `{}` and an input object', () => {
     expect(StartRunBodySchema.safeParse({}).success).toBe(true)
     expect(StartRunBodySchema.safeParse({ input: { topic: '周报' } }).success).toBe(true)
@@ -216,11 +275,22 @@ describe('request bodies', () => {
     expect(StartRunBodySchema.safeParse({ sandbox: 'unrestricted' }).success).toBe(false)
   })
 
-  it('UpdateScheduleBody is exactly `{enabled}` (S-11 PATCH 增补)', () => {
+  it('UpdateScheduleBody is a partial update with at least one key (S-11 R19)', () => {
     expect(UpdateScheduleBodySchema.safeParse({ enabled: true }).success).toBe(true)
+    expect(UpdateScheduleBodySchema.safeParse({ name: '改名' }).success).toBe(true)
+    expect(
+      UpdateScheduleBodySchema.safeParse({
+        trigger: { kind: 'daily', time: '09:30' },
+        input: { topic: '周报' },
+        sandbox: 'read-only',
+      }).success,
+    ).toBe(true)
+    expect(UpdateScheduleBodySchema.safeParse({ enabled: true, name: 'x' }).success).toBe(true)
+    // Empty update and unknown keys are INVALID_BODY.
     expect(UpdateScheduleBodySchema.safeParse({}).success).toBe(false)
     expect(UpdateScheduleBodySchema.safeParse({ enabled: 'yes' }).success).toBe(false)
-    expect(UpdateScheduleBodySchema.safeParse({ enabled: true, name: 'x' }).success).toBe(false)
+    expect(UpdateScheduleBodySchema.safeParse({ topic: 'x' }).success).toBe(false)
+    expect(UpdateScheduleBodySchema.safeParse({ trigger: { kind: 'monthly' } }).success).toBe(false)
   })
 
   it('ResumeRunBody carries an optional fromStepId (S-11 R14)', () => {
@@ -262,6 +332,111 @@ describe('request bodies', () => {
         name: 's',
         trigger: { kind: 'daily', time: '09:00' },
       }).success,
+    ).toBe(false)
+  })
+})
+
+describe('WebhookTriggerSchema (S-11 R17)', () => {
+  const WEBHOOK = {
+    id: 'wh_1',
+    name: '告警入站',
+    workflowId: 'w_1',
+    input: { source: 'ops' },
+    sandbox: 'read-only',
+    enabled: true,
+    publicUrl: 'https://example.example/api/v1/hooks/wh_1',
+    createdAt: '2026-12-14T08:00:00Z',
+  } as const
+
+  it('accepts the resource with optional input/sandbox and rejects missing required fields', () => {
+    expect(WebhookTriggerSchema.safeParse(WEBHOOK).success).toBe(true)
+    expect(WebhookTriggerSchema.safeParse({ ...WEBHOOK, input: undefined, sandbox: undefined }).success).toBe(true)
+    const { enabled: _enabled, ...withoutEnabled } = WEBHOOK
+    expect(WebhookTriggerSchema.safeParse(withoutEnabled).success).toBe(false)
+    const { publicUrl: _publicUrl, ...withoutPublicUrl } = WEBHOOK
+    expect(WebhookTriggerSchema.safeParse(withoutPublicUrl).success).toBe(false)
+    expect(WebhookTriggerSchema.safeParse({ ...WEBHOOK, createdAt: 'last week' }).success).toBe(false)
+    expect(WebhookTriggerSchema.safeParse({ ...WEBHOOK, id: 'hook_1' }).success).toBe(false)
+    expect(WebhookTriggerSchema.safeParse({ ...WEBHOOK, extra: true }).success).toBe(false)
+  })
+
+  it('carries the plaintext secret only in create/rotate answers', () => {
+    expect(WebhookTriggerSchema.safeParse({ ...WEBHOOK, secret: 'hex-secret' }).success).toBe(true)
+    expect(WebhookTriggerSchema.safeParse({ ...WEBHOOK, enabled: false, secret: 7 }).success).toBe(false)
+  })
+})
+
+describe('webhook request bodies (S-11 R17)', () => {
+  it('CreateWebhookBody takes name/workflowId and leaves enabled optional', () => {
+    expect(CreateWebhookBodySchema.safeParse({ name: '告警入站', workflowId: 'w_1' }).success).toBe(true)
+    expect(
+      CreateWebhookBodySchema.safeParse({ name: 'w', workflowId: 'w_1', input: {}, enabled: false }).success,
+    ).toBe(true)
+    expect(CreateWebhookBodySchema.safeParse({ name: 'w' }).success).toBe(false)
+    expect(CreateWebhookBodySchema.safeParse({ name: 'w', workflowId: 'w_1', enabled: 'yes' }).success).toBe(false)
+    expect(CreateWebhookBodySchema.safeParse({ name: 'w', workflowId: 'w_1', secret: 'x' }).success).toBe(false)
+  })
+
+  it('UpdateWebhookBody is the whole replace with enabled required', () => {
+    expect(
+      UpdateWebhookBodySchema.safeParse({ name: 'w', workflowId: 'w_1', input: {}, enabled: true }).success,
+    ).toBe(true)
+    expect(UpdateWebhookBodySchema.safeParse({ name: 'w', workflowId: 'w_1' }).success).toBe(false)
+    expect(UpdateWebhookBodySchema.safeParse({ name: 'w', workflowId: 'w_1', enabled: true, extra: 1 }).success)
+      .toBe(false)
+  })
+})
+
+describe('DeliverySchema and HookAcceptedSchema (S-11 R18)', () => {
+  it('accepts accepted/rejected deliveries with optional reason and runId', () => {
+    expect(
+      DeliverySchema.safeParse({ id: 'd_1', at: '2026-12-14T08:00:00Z', status: 'accepted', runId: 'r_1' }).success,
+    ).toBe(true)
+    expect(
+      DeliverySchema.safeParse({ id: 'd_2', at: '2026-12-14T08:00:00Z', status: 'rejected', reason: 'INVALID_BODY' })
+        .success,
+    ).toBe(true)
+    expect(DeliverySchema.safeParse({ id: 'd_3', at: '2026-12-14T08:00:00Z', status: 'failed' }).success).toBe(false)
+    expect(DeliverySchema.safeParse({ id: 'd_4', at: '08:00', status: 'accepted' }).success).toBe(false)
+    expect(DeliverySchema.safeParse({ id: 'd_5', status: 'accepted' }).success).toBe(false)
+  })
+
+  it('DeliveryList wraps items with the nullable cursor', () => {
+    const item = { id: 'd_1', at: '2026-12-14T08:00:00Z', status: 'accepted', runId: 'r_1' }
+    expect(DeliveryListSchema.safeParse({ items: [item], nextCursor: null }).success).toBe(true)
+    expect(DeliveryListSchema.safeParse({ items: [], nextCursor: 'd_9' }).success).toBe(true)
+    expect(DeliveryListSchema.safeParse({ items: [item] }).success).toBe(false)
+  })
+
+  it('HookAccepted is exactly `{runId}`', () => {
+    expect(HookAcceptedSchema.safeParse({ runId: 'r_1' }).success).toBe(true)
+    expect(HookAcceptedSchema.safeParse({}).success).toBe(false)
+    expect(HookAcceptedSchema.safeParse({ runId: 'r_1', status: 'ok' }).success).toBe(false)
+  })
+})
+
+describe('workflow validation contracts (specs/http 路由表补记)', () => {
+  it('ValidateWorkflowBody carries the graph and nothing else', () => {
+    expect(ValidateWorkflowBodySchema.safeParse({ graph: GRAPH }).success).toBe(true)
+    expect(ValidateWorkflowBodySchema.safeParse({}).success).toBe(false)
+    expect(ValidateWorkflowBodySchema.safeParse({ graph: 'text' }).success).toBe(false)
+    expect(ValidateWorkflowBodySchema.safeParse({ graph: GRAPH, extra: 1 }).success).toBe(false)
+  })
+
+  it('WorkflowValidation reports valid with empty errors or per-node diagnostics', () => {
+    expect(WorkflowValidationSchema.safeParse({ valid: true, errors: [] }).success).toBe(true)
+    expect(
+      WorkflowValidationSchema.safeParse({
+        valid: false,
+        errors: [
+          { code: 'CYCLE', message: 'graph has a cycle' },
+          { code: 'UNKNOWN_TOOL', message: 'no tool named "x"', nodeId: 'read' },
+        ],
+      }).success,
+    ).toBe(true)
+    expect(WorkflowValidationSchema.safeParse({ valid: false, errors: [{ code: 'CYCLE' }] }).success).toBe(false)
+    expect(
+      WorkflowValidationSchema.safeParse({ valid: 'yes', errors: [] }).success,
     ).toBe(false)
   })
 })

@@ -2,11 +2,12 @@
 // the recorded m_1/m_2 reply — the server gives the text part and the
 // reasoning part of ONE model reply different message ids — must render a
 // single header; a multi-step turn keeps one header per content segment
-// with the tool card between and question/approval cards as siblings
-// inside the frame; the LAST segment carries the turn state (等待你的回答
-// while a question is unanswered, the approval phrase outranking it, the
-// settled group duration otherwise). Folds through the client reducer via
-// the shared feed harness.
+// with the tool card between and the answered question/approval records as
+// siblings inside the frame (card U-F: their PENDING state mounts in the
+// composer slot, so only the resolved records land here); the LAST segment
+// carries the turn state (等待你的回答 while a question is unanswered, the
+// approval phrase outranking it, the settled group duration otherwise).
+// Folds through the client reducer via the shared feed harness.
 import { cleanup, screen } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -74,15 +75,17 @@ describe('one assistant frame per turn (Cherry message model)', () => {
     expect(textNode.compareDocumentPosition(reasoningRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // Collapsed reasoning shows the settled first-sentence preview.
     expect(container.querySelector('[data-part="reasoning-preview"]')?.textContent).toBe('这是思考过程。')
-    // The settled meta line sums ALL parts of the group (2s text + 3s
-    // reasoning) and shows the turn's folded token usage (specs/web R95/R98).
-    expect(screen.getByText('5 秒', { selector: '[data-part="assistant-meta-duration"]' })).toBeTruthy()
+    // The settled meta line shows the turn's folded token usage with its
+    // speed over the group duration (2s text + 3s reasoning, 20 tokens →
+    // 4 Token/秒) — card U-C, Cherry MessageTokens; no stamp and no 用时 term.
     expect(screen.getByText('20 Tokens', { selector: '[data-part="assistant-meta-tokens"]' })).toBeTruthy()
-    expect(container.querySelector('[data-part="assistant-meta-timestamp"]')?.textContent).toMatch(/^\d{1,2}\/\d{2} \d{2}:\d{2}$/)
+    expect(screen.getByText('4 Token/秒', { selector: '[data-part="assistant-meta-speed"]' })).toBeTruthy()
+    expect(container.querySelector('[data-part="assistant-meta-timestamp"]')).toBeNull()
+    expect(container.querySelector('[data-part="assistant-meta-duration"]')).toBeNull()
     expect(container.querySelectorAll('[data-part="assistant-status"]')).toHaveLength(1)
   })
 
-  it('a multi-step turn renders two content segments with the tool card between and the question inside the frame (one header per frame, specs/web R39)', () => {
+  it('a multi-step turn renders two content segments with the tool card between and the answered question inside the frame (one header per frame, specs/web R39)', () => {
     const feed = createFeed()
     feed.mount()
     feed.feed(
@@ -107,8 +110,19 @@ describe('one assistant frame per turn (Cherry message model)', () => {
     const segments = container.querySelectorAll('[data-part="assistant-message"]')
     expect(segments).toHaveLength(2)
     expect(container.querySelectorAll('[data-part="activity-card"]')).toHaveLength(1)
+    // Card U-F: the PENDING question renders no card here — it collects its
+    // answer in the composer slot; only the waiting status stays on the frame.
+    expect(container.querySelector('[data-part="question-card"]')).toBeNull()
+    // Live + unanswered question: only the LAST segment shows 等待你的回答.
+    expect(screen.getByText('等待你的回答')).toBeTruthy()
+    expect(container.querySelectorAll('[data-part="assistant-status"]')).toHaveLength(1)
+    expect(screen.queryByText(/处理完成/)).toBeNull()
+
+    // Answered: the record appears at its timeline position inside the frame.
+    feed.feed(questionAnswered('q_1', 'c_test'))
     const questionCard = container.querySelector('[data-part="question-card"]')
     expect(questionCard?.getAttribute('data-question-id')).toBe('q_1')
+    expect(questionCard?.getAttribute('data-answered')).toBe('true')
     expect(questionCard?.closest('[data-part="assistant-frame"]')).toBe(frame)
     // Order inside the frame: segment → ledger → segment → question card.
     const ledger = container.querySelector('[data-part="activity-card"]')
@@ -119,10 +133,7 @@ describe('one assistant frame per turn (Cherry message model)', () => {
     for (let i = 1; i < order.length; i += 1) {
       expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
-    // Live + unanswered question: only the LAST segment shows 等待你的回答.
-    expect(screen.getByText('等待你的回答')).toBeTruthy()
-    expect(container.querySelectorAll('[data-part="assistant-status"]')).toHaveLength(1)
-    expect(screen.queryByText(/处理完成/)).toBeNull()
+    expect(screen.queryByText('等待你的回答')).toBeNull()
   })
 
   it('after the question is answered and the turn ends the last segment settles with the group duration', () => {
@@ -141,8 +152,12 @@ describe('one assistant frame per turn (Cherry message model)', () => {
 
     feed.feed(questionAnswered('q_1', 'c_test'), turnCompleted('t_1'))
     expect(screen.queryByText('等待你的回答')).toBeNull()
-    // Settled duration over the whole group: 1s + 2s.
-    expect(screen.getByText('3 秒', { selector: '[data-part="assistant-meta-duration"]' })).toBeTruthy()
+    // Settled over the whole group (1s + 2s) — the meta line carries no
+    // duration term since card U-C; the harness turn carries its 20 output
+    // tokens (20 over 3s → `6.7 Token/秒`).
+    expect(feed.container().querySelector('[data-part="assistant-meta-duration"]')).toBeNull()
+    expect(feed.container().querySelector('[data-part="assistant-meta-tokens"]')?.textContent).toBe('20 Tokens')
+    expect(feed.container().querySelector('[data-part="assistant-meta-speed"]')?.textContent).toBe('6.7 Token/秒')
   })
 
   it('an unresolved approval outranks the unanswered question on the status line', () => {
@@ -226,7 +241,9 @@ describe('one assistant header per turn frame (specs/web R39)', () => {
     if (status === null || status === undefined) throw new Error('status row missing')
     const frame = container.querySelector('[data-part="assistant-frame"]')
     if (frame === null) throw new Error('frame missing')
-    expect(status.querySelector('[data-part="assistant-meta-duration"]')?.textContent).toBe('3 秒')
+    // Card U-C: 20 tokens over the 3s group → `6.7 Token/秒`, no duration term.
+    expect(status.querySelector('[data-part="assistant-meta-speed"]')?.textContent).toBe('6.7 Token/秒')
+    expect(status.querySelector('[data-part="assistant-meta-tokens"]')?.textContent).toBe('20 Tokens')
     for (const node of Array.from(frame.children)) {
       if (node !== status) {
         expect(node.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -296,10 +313,11 @@ describe('one assistant header per turn frame (specs/web R39)', () => {
     const closingText = screen.getByText('收尾。')
     expect(firstReasoning.compareDocumentPosition(midText) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(secondReasoning.compareDocumentPosition(closingText) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // One meta line at the frame end, over the whole turn (0.5+0.8+0.5+0.7+0.5 = 3s).
+    // One meta line at the frame end, over the whole turn (0.5+0.8+0.5+0.7+0.5
+    // = 3s) — card U-C: 20 tokens over 3s → `6.7 Token/秒`, no duration term.
     const statusNodes = container.querySelectorAll('[data-part="assistant-status"]')
     expect(statusNodes).toHaveLength(1)
-    expect(statusNodes[0]?.querySelector('[data-part="assistant-meta-duration"]')?.textContent).toBe('3 秒')
+    expect(statusNodes[0]?.querySelector('[data-part="assistant-meta-speed"]')?.textContent).toBe('6.7 Token/秒')
   })
 
   it('a steer user message inside a turn starts a new frame after it (E62)', () => {

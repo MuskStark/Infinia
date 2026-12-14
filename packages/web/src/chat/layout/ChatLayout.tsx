@@ -240,7 +240,7 @@ export function ChatLayout({
           </div>
           <p
             data-part="composer-disclaimer"
-            className="m-0 pt-1.5 pb-2.5 text-center text-[11px] leading-4 text-[color:var(--text-2)]"
+            className="pt-1.5 pb-2.5 text-center text-[11px] leading-4 text-[color:var(--text-3)]"
           >
             {t('app.chat.composer.disclaimer')}
           </p>

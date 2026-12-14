@@ -103,9 +103,16 @@ function renderControls(handler: FetchHandler): { requests: RecordedRequest[] } 
   return renderWithHeaderProviders(<SessionControls sessionId="s_1" />, handler)
 }
 
+// Card U-E: the model picker is Cherry's searchable panel in a popover now —
+// it opens on click and renders a dialog, not the old radio menu.
 async function openModelMenu(): Promise<void> {
-  fireEvent.keyDown(screen.getByRole('button', { name: '选择模型' }), { key: 'Enter' })
-  await screen.findByRole('menu')
+  fireEvent.click(screen.getByRole('button', { name: '选择模型' }))
+  await screen.findByRole('dialog')
+}
+
+/** The panel option row of one model id (card U-E); null while hidden. */
+function rowOf(modelId: string): HTMLElement | null {
+  return document.querySelector(`[data-part="model-picker-option"][data-model-id="${modelId}"]`)
 }
 
 async function openSandboxMenu(): Promise<void> {
@@ -142,13 +149,16 @@ describe('SessionControls', () => {
       return world(request)
     }
     const { requests } = renderControls(handler)
+    // The session's model is not in the catalog page, so the pill falls back
+    // to the bare id — the `model | provider` suffix needs a resolvable model.
     await screen.findByText('o4-mini')
     await openModelMenu()
-    // The default model's row carries the 默认 marker in its accessible name.
-    fireEvent.click(screen.getByRole('menuitemradio', { name: /^GPT-5/ }))
-    // The PATCH is in flight, yet the pill already shows the new model.
+    // The default model's row carries the 默认 marker (picker-marker pill).
+    fireEvent.click(rowOf('gpt-5') as HTMLElement)
+    // The PATCH is in flight, yet the pill already shows the new model
+    // (card U-B: `model | provider`).
     await waitFor(() => expect(requests.some((entry) => entry.method === 'PATCH')).toBe(true))
-    expect(screen.getByText('GPT-5')).toBeTruthy()
+    expect(screen.getByText('GPT-5 | OpenAI')).toBeTruthy()
     const patchRequest = requests.find((entry) => entry.method === 'PATCH')
     expect(patchRequest?.bodyText).toBe(JSON.stringify({ model: 'gpt-5' }))
     patch.complete(makeSession({ model: 'gpt-5' }))
@@ -162,11 +172,12 @@ describe('SessionControls', () => {
       return world(request)
     }
     renderControls(handler)
+    // The session's model is not in the catalog: the pill shows the bare id.
     await screen.findByText('o4-mini')
     await openModelMenu()
-    fireEvent.click(screen.getByRole('menuitemradio', { name: /^GPT-5/ }))
+    fireEvent.click(rowOf('gpt-5') as HTMLElement)
     // The pill flips before any server answer arrives (the PATCH still hangs).
-    await waitFor(() => expect(screen.getByText('GPT-5')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('GPT-5 | OpenAI')).toBeTruthy())
     patch.complete({ error: { code: 'SESSION_NOT_FOUND', message: 'gone' } })
     // The cache rolled back to the previous model and the error toast shows.
     await screen.findByText('o4-mini')
@@ -214,9 +225,9 @@ describe('SessionControls', () => {
     renderControls(world)
     await screen.findByText('跟随默认（GPT-5）')
     await openModelMenu()
-    // Page two arrives via the cursor loop; the open menu fills in.
-    expect(await screen.findByRole('menuitemradio', { name: 'o4-mini' })).toBeTruthy()
-    expect(screen.getByRole('menuitemradio', { name: /^GPT-5/ })).toBeTruthy()
+    // Page two arrives via the cursor loop; the open panel fills in.
+    await waitFor(() => expect(rowOf('o4-mini')).not.toBeNull())
+    expect(rowOf('gpt-5')).not.toBeNull()
   })
 
   it('groups one provider\'s three single-page models under one label', async () => {
@@ -235,10 +246,12 @@ describe('SessionControls', () => {
     expect(groups).toHaveLength(1)
     expect(groups[0]?.getAttribute('data-provider')).toBe('p_openai')
     expect(screen.getByText('OpenAI')).toBeTruthy()
-    // The pinned follow-default row plus all three model rows are present.
-    expect(document.querySelector('[data-part="model-picker-current"]')).toBeTruthy()
-    for (const label of ['模型甲', '模型乙', '模型丙']) {
-      expect(screen.getByRole('menuitemradio', { name: label })).toBeTruthy()
+    // The follow-default row heads the panel (card U-E: no pinned current
+    // row any more — the follow entry is model-picker-follow) plus all three
+    // model rows are present.
+    expect(document.querySelector('[data-part="model-picker-follow"]')).toBeTruthy()
+    for (const id of ['m-alpha', 'm-beta', 'm-gamma']) {
+      expect(rowOf(id)).not.toBeNull()
     }
     // One page: exactly one models fetch and no cursor follow-up.
     expect(requests.filter((entry) => entry.url.pathname === '/api/v1/models')).toHaveLength(1)
@@ -247,14 +260,14 @@ describe('SessionControls', () => {
   it('shows the thinking pill at 跟随提供商 while reasoningEffort is unset (specs/web R9)', async () => {
     const world = sessionWorld({ session: makeSession({ model: 'gpt-5' }) })
     renderControls(world)
-    await screen.findByText('GPT-5')
+    await screen.findByText('GPT-5 | OpenAI')
     expect(screen.getByRole('button', { name: '思考强度' }).textContent).toBe('跟随提供商')
   })
 
   it('PATCHes {reasoningEffort:"low"} when 低 is chosen', async () => {
     const world = sessionWorld({ session: makeSession({ model: 'gpt-5' }) })
     const { requests } = renderControls(world)
-    await screen.findByText('GPT-5')
+    await screen.findByText('GPT-5 | OpenAI')
     await openReasoningMenu()
     fireEvent.click(screen.getByRole('menuitemradio', { name: '低' }))
     await waitFor(() => expect(screen.getByRole('button', { name: '思考强度' }).textContent).toBe('低'))

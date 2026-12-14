@@ -61,15 +61,26 @@ export const RunStepStatuses = ['pending', 'running', 'completed', 'failed', 'sk
 export const RunStepStatusSchema = z.enum(RunStepStatuses)
 export type RunStepStatus = (typeof RunStepStatuses)[number]
 
-/** Where a run came from (S-10 StorePort record / S-11 审计): manual start, scheduler delivery or the `workflow` tool. */
-export const RunTriggers = ['manual', 'schedule', 'tool'] as const
+/**
+ * Where a run came from (S-10 StorePort record / S-11 审计): manual start,
+ * scheduler delivery, the `workflow` tool or a webhook delivery
+ * (S-11 R17〔2026-12-14 补〕).
+ */
+export const RunTriggers = ['manual', 'schedule', 'tool', 'webhook'] as const
 export const RunTriggerSchema = z.enum(RunTriggers)
 export type RunTrigger = (typeof RunTriggers)[number]
 
+/**
+ * One compiled step of a run (S-10 R24〔2026-12-14 补〕): `startedAt` is
+ * written when the step enters `running`, `finishedAt` on `completed`/`failed`;
+ * `skipped` and never-started steps carry neither. Both are ISO datetimes.
+ */
 export const RunStepSchema = z.strictObject({
   stepId: z.string(),
   status: RunStepStatusSchema,
   output: JsonValueSchema.optional(),
+  startedAt: z.iso.datetime().optional(),
+  finishedAt: z.iso.datetime().optional(),
 })
 export type RunStep = z.infer<typeof RunStepSchema>
 
@@ -141,13 +152,20 @@ export type ScheduleList = ListEnvelope<Schedule>
 /** POST /workflows body — `graph` optional on create (S-15 route table). */
 export const CreateWorkflowBodySchema = z.strictObject({
   name: z.string(),
+  /** Optional list-row blurb (ui-workflow R1); empty string stores as absent. */
+  description: z.string().optional(),
   graph: WorkflowGraphSchema.optional(),
 })
 export type CreateWorkflowBody = z.infer<typeof CreateWorkflowBodySchema>
 
-/** PUT /workflows/:id body. */
+/**
+ * PUT /workflows/:id body 〔2026-12-15 补 · 卡 W6〕: a whole replace, so an
+ * absent `description` clears the saved one; empty string stores as absent
+ * (ui-workflow R1「—」placeholder, R18 说明随保存写回).
+ */
 export const UpdateWorkflowBodySchema = z.strictObject({
   name: z.string(),
+  description: z.string().optional(),
   graph: WorkflowGraphSchema,
 })
 export type UpdateWorkflowBody = z.infer<typeof UpdateWorkflowBodySchema>
@@ -192,12 +210,23 @@ export const StartRunBodySchema = z.strictObject({
 export type StartRunBody = z.infer<typeof StartRunBodySchema>
 
 /**
- * `PATCH /schedules/:id` body (S-11 增补路由): enable/disable only —
- * changing trigger/workflowId/input is delete-and-recreate (S-11 不做什么).
+ * `PATCH /schedules/:id` body (S-11 R19〔2026-12-14 修订〕): a partial update
+ * of `name` / `trigger` / `workflowId` / `input` / `sandbox` / `enabled` —
+ * at least one key must be present (the refine issue surfaces as
+ * `INVALID_BODY`). Any change recomputes `nextFireAt` (server side).
  */
-export const UpdateScheduleBodySchema = z.strictObject({
-  enabled: z.boolean(),
-})
+export const UpdateScheduleBodySchema = z
+  .strictObject({
+    name: z.string().optional(),
+    trigger: ScheduleTriggerSchema.optional(),
+    workflowId: z.string().optional(),
+    input: JsonValueSchema.optional(),
+    sandbox: SandboxLevelSchema.optional(),
+    enabled: z.boolean().optional(),
+  })
+  .refine((body) => Object.keys(body).length > 0, {
+    message: 'the update body must carry at least one of name/trigger/workflowId/input/sandbox/enabled',
+  })
 export type UpdateScheduleBody = z.infer<typeof UpdateScheduleBodySchema>
 
 /**
@@ -220,3 +249,98 @@ export const CreateScheduleBodySchema = z.strictObject({
   enabled: z.boolean().optional(),
 })
 export type CreateScheduleBody = z.infer<typeof CreateScheduleBodySchema>
+
+/**
+ * Webhook trigger resource (S-11 R17〔2026-12-14 补〕): an inbound HTTPS hook
+ * that starts one run per accepted delivery. `secret` appears in answers only
+ * at creation and rotation (`POST /webhooks` / `POST /webhooks/:id/rotate`);
+ * every other answer omits it. `publicUrl` is the inbound URL
+ * (`<publicBaseUrl>/api/v1/hooks/:id`).
+ */
+export const WebhookTriggerSchema = z.strictObject({
+  id: z.string().startsWith('wh_'),
+  name: z.string(),
+  workflowId: z.string(),
+  /** Passed through to the delivered run as its `input`. */
+  input: JsonValueSchema.optional(),
+  /** Permission level handed to delivered runs (S-11); absent = settings default. */
+  sandbox: SandboxLevelSchema.optional(),
+  enabled: z.boolean(),
+  /** Plaintext only in the create/rotate answers (S-11 R17). */
+  secret: z.string().optional(),
+  publicUrl: z.string(),
+  createdAt: z.iso.datetime(),
+})
+export type WebhookTrigger = z.infer<typeof WebhookTriggerSchema>
+
+/** GET /webhooks — `{ items: WebhookTrigger[], nextCursor }`. */
+export const WebhookListSchema = ListEnvelopeSchema(WebhookTriggerSchema)
+export type WebhookList = ListEnvelope<WebhookTrigger>
+
+/** POST /webhooks body — `enabled` defaults to true server-side. */
+export const CreateWebhookBodySchema = z.strictObject({
+  name: z.string(),
+  workflowId: z.string(),
+  input: JsonValueSchema.optional(),
+  sandbox: SandboxLevelSchema.optional(),
+  enabled: z.boolean().optional(),
+})
+export type CreateWebhookBody = z.infer<typeof CreateWebhookBodySchema>
+
+/** PUT /webhooks/:id body — whole replace of the mutable fields (S-11 R17). */
+export const UpdateWebhookBodySchema = z.strictObject({
+  name: z.string(),
+  workflowId: z.string(),
+  input: JsonValueSchema.optional(),
+  sandbox: SandboxLevelSchema.optional(),
+  enabled: z.boolean(),
+})
+export type UpdateWebhookBody = z.infer<typeof UpdateWebhookBodySchema>
+
+/**
+ * One webhook delivery record (S-11 R18〔2026-12-14 补〕): the audit of one
+ * inbound `POST /hooks/:id` request. `reason` is the error code of a rejected
+ * delivery; `runId` is set on accepted ones.
+ */
+export const DeliverySchema = z.strictObject({
+  id: z.string(),
+  at: z.iso.datetime(),
+  status: z.enum(['accepted', 'rejected']),
+  reason: z.string().optional(),
+  runId: z.string().optional(),
+})
+export type Delivery = z.infer<typeof DeliverySchema>
+
+/** GET /webhooks/:id/deliveries — `{ items: Delivery[], nextCursor }` (descending). */
+export const DeliveryListSchema = ListEnvelopeSchema(DeliverySchema)
+export type DeliveryList = ListEnvelope<Delivery>
+
+/** `202` body of the unauthenticated inbound `POST /hooks/:id` (S-11 R17). */
+export const HookAcceptedSchema = z.strictObject({
+  runId: z.string(),
+})
+export type HookAccepted = z.infer<typeof HookAcceptedSchema>
+
+/** POST /workflows/validate body — the graph under the editor's validation. */
+export const ValidateWorkflowBodySchema = z.strictObject({
+  graph: WorkflowGraphSchema,
+})
+export type ValidateWorkflowBody = z.infer<typeof ValidateWorkflowBodySchema>
+
+/**
+ * `200` body of `POST /workflows/validate` (specs/http 路由表补记): the same
+ * validation the save routes answer 422 with, reported instead as data. Each
+ * error carries a compile diagnostic code; `nodeId` names the offending node
+ * when the diagnostic has one.
+ */
+export const WorkflowValidationSchema = z.strictObject({
+  valid: z.boolean(),
+  errors: z.array(
+    z.strictObject({
+      code: z.string(),
+      message: z.string(),
+      nodeId: z.string().optional(),
+    }),
+  ),
+})
+export type WorkflowValidation = z.infer<typeof WorkflowValidationSchema>

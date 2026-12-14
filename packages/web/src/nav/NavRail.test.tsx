@@ -1,19 +1,18 @@
 // Card F1.1 acceptance, reshaped by card U13 (specs/web R105, superseding
 // R81) and card U14 (R106: no fold handle — the rail has no collapse any
 // more): the rail renders the main destinations 工作/Flow/Agent/插件/工具
-// (card U21 added 工具, specs/web R124)
-// with the Agent slot disabled, the bell rides the bottom group, and the
-// rail is top-aligned — no traffic-light reserve inside it. The avatar is
-// the rail's on every host (R126 ②, card R9.2, revising R122 ③): the rail
-// top row (`rail-top`, rendered by RailTop OUTSIDE the nav) carries it on
-// browser/Windows/Linux, and the bottom group leads with `rail-avatar` on a
-// macOS desktop with a leading reserve. The current route
-// is marked with aria-current, items navigate on keyboard activation.
-// Routers are memory-history; localStorage is the test setup's in-memory
-// Storage when the runtime lacks one.
-// The F1.6 mount tests cover the bell under a real provider stack (badge
-// with unread) and its silent absence without one — the bare-shell tests
-// below double as that degradation proof.
+// (card U21 added 工具, specs/web R124) with the Agent slot disabled, the
+// bell rides the bottom group, and the rail is top-aligned — no reserve
+// inside it. The avatar is the rail's on every host (R126 ②, card R9.2,
+// revising R122 ③): the rail top row (`rail-top`, rendered by RailTop
+// OUTSIDE the nav) carries it on browser/Windows/Linux, and the bottom
+// group closes with `rail-avatar` on a macOS desktop with a leading reserve
+// (card U-A: last, after settings). The current route is marked with
+// aria-current, items navigate on keyboard activation. Routers are
+// memory-history; localStorage is the test setup's in-memory Storage when
+// the runtime lacks one. The F1.6 mount tests cover the bell under a real
+// provider stack (badge with unread) and its silent absence without one —
+// the bare-shell tests below double as that degradation proof.
 import { createMemoryHistory } from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
@@ -171,9 +170,9 @@ describe('NavRail', () => {
     expect(within(nav).queryByRole('button', { name: '用户头像' })).toBeNull()
     expect(within(nav).queryByRole('link', { name: '用户头像' })).toBeNull()
     expect(document.querySelector('[data-part="rail-top"]')).not.toBeNull()
-    // Top→bottom order (R106: the fold handle is gone): 工作, Flow,
-    // Agent(即将推出), 插件, 工具 (R124, card U21), then the bottom cluster
-    // 帮助 → theme → 设置 (the bell needs providers).
+    // Top→bottom order (R106: no fold handle): 工作, Flow, Agent(即将推出),
+    // 插件, 工具 (R124, card U21), then 帮助 → theme → 设置 (bell needs
+    // providers).
     expect(railEntryNames()).toEqual([
       '工作',
       'Flow',
@@ -213,6 +212,30 @@ describe('NavRail', () => {
     for (const name of ['工作', 'Flow', '插件', '设置']) {
       expect(screen.getByRole('link', { name }).getAttribute('aria-current')).toBeNull()
     }
+  })
+
+  // Card U-A (Cherry `SidebarList.tsx` `shell-navigation-item` +
+  // `ShellNavigation.css` [data-active='true']): 36px circular entries with
+  // 18px stroke-1.6 glyphs — was 32px / radius 10 / 16px / 1.75 — and the
+  // current item in the NEUTRAL --bg-muted/--text pair, never the honey
+  // accent, while idle entries keep the quiet hover surface.
+  it('renders 36px circular entries with 18px stroke-1.6 glyphs and the neutral current tone (U-A)', async () => {
+    await renderRailAt('/')
+    const entry = screen.getByRole('link', { name: 'Flow' })
+    expect(entry.className).toContain('h-9')
+    expect(entry.className).toContain('w-9')
+    expect(entry.className).toContain('rounded-full')
+    expect(entry.className).not.toContain('rounded-[10px]')
+    expect(entry.className).toContain('[&_svg]:h-[18px]')
+    expect(entry.className).toContain('[&_svg]:w-[18px]')
+    expect(entry.querySelector('svg')?.getAttribute('stroke-width')).toBe('1.6')
+    const current = screen.getByRole('link', { name: '工作' })
+    expect(current.getAttribute('aria-current')).toBe('page')
+    expect(current.className).toContain('bg-[color:var(--bg-muted)]')
+    expect(current.className).toContain('text-[color:var(--text)]')
+    expect(current.className).not.toContain('--accent')
+    expect(entry.className).toContain('text-[color:var(--text-2)]')
+    expect(entry.className).toContain('hover:bg-[color:var(--bg-hover)]')
   })
 
   it('navigates when the focused item receives Enter or Space', async () => {
@@ -257,8 +280,7 @@ describe('NavRail', () => {
     const badge = within(bell).queryAllByText('1').find((node) => node.getAttribute('data-part') === 'notification-badge')
     expect(badge).not.toBeNull()
 
-    // R105 bottom order (R106: no leading fold handle): 帮助 → theme quick
-    // switch → bell → 设置.
+    // R105 bottom order (R106: no fold handle): 帮助 → theme → bell → 设置.
     expect(railEntryNames()).toEqual([
       '工作',
       'Flow',
@@ -300,8 +322,9 @@ describe('NavRail', () => {
   // R9.2) fixed the split: with a leading reserve — the measured one or the
   // env() fallback — the top-left corner belongs to the traffic lights (the
   // rail top row renders the empty `rail-drag-region` placeholder), the
-  // rail's bottom group leads with `rail-avatar` (Cherry's
-  // `showUserInFooter`) and the band pads past the rail (R126 ③).
+  // rail's bottom group closes with `rail-avatar` (Cherry's
+  // `showUserInFooter`; card U-A puts it last) and the band pads past the
+  // rail (R126 ③).
   it('stays free of the traffic-light reserve on a macOS desktop (env() fallback counts as a reserve)', async () => {
     const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15'
     const realUA = window.navigator.userAgent
@@ -323,10 +346,11 @@ describe('NavRail', () => {
       for (const group of mainGroup) {
         expect(group.querySelector('a[aria-label="用户头像"], button[aria-label="用户头像"]')).toBeNull()
       }
-      // The fallback reserve moves the avatar to the bottom group's head.
+      // The fallback reserve puts the avatar in the bottom group — LAST in
+      // it, after settings (card U-A, Cherry's SidebarFooter user-last).
       expect(bottom).not.toBeNull()
-      expect(bottom!.firstElementChild?.getAttribute('data-part')).toBe('rail-avatar')
-      expect(bottom!.firstElementChild?.getAttribute('aria-label')).toBe('用户头像')
+      expect(bottom!.lastElementChild?.getAttribute('data-part')).toBe('rail-avatar')
+      expect(bottom!.lastElementChild?.getAttribute('aria-label')).toBe('用户头像')
       // R126 ②: the rail top row is the empty drag placeholder — no avatar
       // there either, and no content the corner would sit on.
       const railTop = document.querySelector<HTMLElement>('[data-part="rail-drag-region"]')
@@ -345,9 +369,10 @@ describe('NavRail', () => {
     }
   })
 
-  // E236 (specs/web R122 ③, card R7.1): with the MEASURED macOS reserve the
-  // bottom group is rail-avatar → 帮助 → theme → (bell) → 设置.
-  it('leads the bottom group with the measured rail avatar on a macOS desktop (E236)', async () => {
+  // E236 (specs/web R122 ③, card R7.1) + card U-A (Cherry's SidebarFooter
+  // renders the user last): with the MEASURED macOS reserve the bottom group
+  // is 帮助 → theme → (bell) → 设置 → rail-avatar.
+  it('closes the bottom group with the measured rail avatar on a macOS desktop (E236, U-A)', async () => {
     const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15'
     const realUA = window.navigator.userAgent
     Object.defineProperty(window.navigator, 'userAgent', { value: MAC_UA, configurable: true })
@@ -367,20 +392,20 @@ describe('NavRail', () => {
       const nav = screen.getByRole('navigation', { name: '主导航' })
       const bottom = nav.querySelector('[data-part="rail-bottom"]')
       expect(bottom).not.toBeNull()
-      const avatar = bottom!.firstElementChild
+      const avatar = bottom!.lastElementChild
       expect(avatar?.getAttribute('data-part')).toBe('rail-avatar')
       expect(avatar?.getAttribute('aria-label')).toBe('用户头像')
-      // Followed by the same entries as before (bell gated without providers).
+      // Preceded by the same entries as before (bell gated without providers).
       expect(railEntryNames()).toEqual([
         '工作',
         'Flow',
         '即将推出',
         '插件',
         '工具',
-        '用户头像',
         '帮助',
         '切换到暗色主题',
         '设置',
+        '用户头像',
       ])
       // R126 ③ (E241 ②): the corner stays the empty rail-top drag block and
       // the band pads 88 − 50 + 2 = 40px past the rail, avatar-free.
@@ -462,7 +487,8 @@ describe('NavRail', () => {
       await screen.findByRole('navigation', { name: '主导航' })
       const footerAvatar = document.querySelector('[data-part="rail-avatar"]')
       expect(footerAvatar).not.toBeNull()
-      expect(document.querySelector('[data-part="rail-bottom"]')?.firstElementChild).toBe(footerAvatar)
+      // Card U-A: the avatar closes the bottom group (after settings).
+      expect(document.querySelector('[data-part="rail-bottom"]')?.lastElementChild).toBe(footerAvatar)
       expect(footerAvatar?.getAttribute('aria-label')).toBe('用户头像')
       expect(document.querySelector('[data-part="rail-top-avatar"]')).toBeNull()
       expect(document.querySelector('[data-part="rail-drag-region"]')).not.toBeNull()

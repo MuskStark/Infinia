@@ -14,6 +14,7 @@ export type ToolNameKey =
   | 'app.chat.tool.name.fetch'
   | 'app.chat.tool.name.search-web'
   | 'app.chat.tool.name.ask-user'
+  | 'app.chat.tool.name.computer'
 
 const NAME_KEYS: Readonly<Record<string, ToolNameKey>> = {
   'read-file': 'app.chat.tool.name.read-file',
@@ -26,6 +27,7 @@ const NAME_KEYS: Readonly<Record<string, ToolNameKey>> = {
   fetch: 'app.chat.tool.name.fetch',
   'search-web': 'app.chat.tool.name.search-web',
   'ask-user': 'app.chat.tool.name.ask-user',
+  computer: 'app.chat.tool.name.computer',
 }
 
 /** The i18n key of a built-in tool's display name, or null for foreign tools. */

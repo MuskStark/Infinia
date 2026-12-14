@@ -42,6 +42,8 @@ export function newRig(
     gate?: Promise<void>
     /** Registered after the fake tools (C34: the real file tools). */
     extraTools?: readonly Tool<unknown>[]
+    /** R23 approval-timeout budget (S-10 R23); absent = the 120 000 default. */
+    approvalTimeoutMs?: number
   } = {},
 ): Rig {
   const store = new MemoryLineStore()
@@ -185,6 +187,7 @@ export function newRig(
     ports: { fs, exec: new FakeExecPort(), http: new FakeHttpPort(), store },
     workspaceRoot: '/ws',
     ...(options.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
+    ...(options.approvalTimeoutMs !== undefined ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}),
     onFrame: (frame) => {
       frames.push(frame)
     },

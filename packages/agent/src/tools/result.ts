@@ -65,14 +65,20 @@ export function trimToolOutput(output: unknown, limitBytes?: number | undefined)
 /**
  * The tool message content fed back to the model on the next request. Text
  * results serialize the trimmed output as one JSON text part; image results
- * become a single image part with no text (S-05 R13); errors become one text
- * part marked `isError` so the model can recover (S-02 E12).
+ * become a single image part with no text (S-05 R13) — except when the output
+ * also carries a non-empty string `text` member (S-26 R10, the computer
+ * observation): the model then gets `[text, image]`, the text member itself
+ * rather than a JSON dump. Errors become one text part marked `isError` so
+ * the model can recover (S-02 E12).
  */
 export function toToolResultPart(callId: string, result: ToolResult): ToolResultPart {
   if (result.ok) {
     if (isImageOutput(result.output)) {
-      const image = result.output as { mediaType: string; contentBase64: string }
-      return { type: 'tool_result', callId, isError: false, content: [{ type: 'image', mediaType: image.mediaType, data: image.contentBase64 }] }
+      const image = result.output as { mediaType: string; contentBase64: string; text?: unknown }
+      const content: ToolResultPart['content'] = []
+      if (typeof image.text === 'string' && image.text !== '') content.push({ type: 'text', text: image.text })
+      content.push({ type: 'image', mediaType: image.mediaType, data: image.contentBase64 })
+      return { type: 'tool_result', callId, isError: false, content }
     }
     return { type: 'tool_result', callId, isError: false, content: [{ type: 'text', text: JSON.stringify(result.output) }] }
   }

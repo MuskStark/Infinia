@@ -3,8 +3,9 @@
 // removal DELETEs /uploads/:id, a done attachment rides the message body, the
 // `@` and `/` panels pick via keyboard and leave reference chips (whose values
 // go out as `mentions`), no-model disables the field with the settings entry,
-// and an outstanding approval grays the field. Fixtures and the harness live
-// in src/test/composerWorld.tsx.
+// and since card U-F an outstanding approval replaces the field with the
+// pending card. Fixtures and the harness live in src/test/composerWorld.tsx;
+// the full slot matrix in PendingRequestSlot.test.tsx.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
@@ -261,7 +262,10 @@ describe('ChatComposer disabled states', () => {
     harness.unmount()
   })
 
-  it('an outstanding approval grays the field and shows the blocked hint', async () => {
+  // Card U-F (Cherry composer overrides): an outstanding approval no longer
+  // grays the field or shows a hint — the pending card REPLACES the box
+  // (the full slot matrix is PendingRequestSlot.test.tsx).
+  it('an outstanding approval replaces the box with the pending card, not a hint', async () => {
     const harness = await enabledComposer({ handler: composerWorld() })
     harness.emit({
       seq: 1,
@@ -279,11 +283,14 @@ describe('ChatComposer disabled states', () => {
       },
     })
     await waitFor(() => {
-      expect(textarea().hasAttribute('disabled')).toBe(true)
+      expect(screen.queryByRole('textbox', { name: '消息输入框' })).toBeNull()
     })
-    expect(screen.getByText('有等待你批准的操作，处理后再继续发送。')).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(document.querySelector('[data-part="composer-blocked-hint"]')).toBeNull()
+    expect(document.querySelector('[data-part="pending-request-slot"]')).not.toBeNull()
 
-    // Resolving via the event stream (the fold marks it resolved) re-enables.
+    // Resolving via the event stream (the fold marks it resolved) brings the
+    // field back.
     harness.emit({
       seq: 2,
       ts: '2026-12-01T08:00:00.000Z',

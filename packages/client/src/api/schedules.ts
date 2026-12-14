@@ -1,8 +1,10 @@
 import {
+  DeliveryListSchema,
   RunSchema,
   ScheduleListSchema,
   ScheduleSchema,
   type CreateScheduleBody,
+  type DeliveryList,
   type Run,
   type Schedule,
   type ScheduleList,
@@ -20,9 +22,8 @@ import {
 
 /**
  * Schedule routes (S-15 路由表「定时任务」域 + the S-11 additions): list,
- * create, delete, enable-disable via `PATCH {enabled}` and immediate
- * delivery via `POST /schedules/:id/fire`. Config changes (trigger,
- * workflowId, input) stay delete-and-recreate (S-11 不做什么).
+ * create, the R19 partial-update PATCH, immediate delivery via
+ * `POST /schedules/:id/fire`, delete and the R20 delivery read.
  */
 export function createSchedulesApi(ctx: ApiContext) {
   return {
@@ -47,9 +48,12 @@ export function createSchedulesApi(ctx: ApiContext) {
     },
 
     /**
-     * PATCH /schedules/:id — `{enabled}` only. Disabling drops `nextFireAt`;
-     * re-enabling recomputes it; a fired `once` schedule answers 422
-     * UNPROCESSABLE_SCHEDULE_EXPIRED (S-11 R8/E4).
+     * PATCH /schedules/:id — the R19 partial update (S-11 R19〔2026-12-14
+     * 修订〕): any of name/trigger/workflowId/input/sandbox/enabled, at least
+     * one key; every change recomputes `nextFireAt`. Disabling drops it
+     * (R9); re-enabling recomputes it; a fired `once` schedule answers 422
+     * UNPROCESSABLE_SCHEDULE_EXPIRED (S-11 R8/E4), a past `once` trigger 422
+     * UNPROCESSABLE_SCHEDULE_INVALID (R19).
      */
     updateSchedule(id: string, body: UpdateScheduleBody, options: RequestOptions = {}): Promise<Schedule> {
       return fetchResource(
@@ -83,6 +87,21 @@ export function createSchedulesApi(ctx: ApiContext) {
         'DELETE',
         `/api/v1/schedules/${encodeURIComponent(id)}`,
         {},
+        options.signal,
+      )
+    },
+
+    /**
+     * GET /schedules/:id/deliveries — the R10 ledger of one schedule, newest
+     * first, `limit` 1–100 (default 20); read-only (S-11 R20〔2026-12-14 补〕).
+     */
+    deliveries(id: string, params: PageParams = {}, options: RequestOptions = {}): Promise<DeliveryList> {
+      return fetchResource(
+        ctx,
+        DeliveryListSchema,
+        'GET',
+        `/api/v1/schedules/${encodeURIComponent(id)}/deliveries`,
+        { query: buildQuery({ cursor: params.cursor, limit: params.limit }) },
         options.signal,
       )
     },

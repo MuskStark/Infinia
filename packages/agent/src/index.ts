@@ -85,6 +85,10 @@ export type { ToolResult } from './tools/types.js'
 // Built-in tools (S-02, cards R1.9 and R1.10).
 export * from './tools/files/index.js'
 export * from './tools/system/index.js'
+// The computer-use tool (specs/computer/SPEC.md, card C1), same barrel
+// pattern as the file/system tools above: the composition root registers it
+// where the platform provides the port.
+export * from './tools/computer/index.js'
 
 // Background task registry (specs/tools/builtin.md「后台任务生命周期」, card
 // C33): contracts + the per-session registry driving the injected ports.
@@ -284,6 +288,9 @@ export type { WorkflowEngineDeps } from './workflow/engine.js'
 export { WorkflowService, WORKFLOWS_ITEM_PREFIX } from './workflow/runner-service.js'
 export type { WorkflowCompileResult, WorkflowListQuery, WorkflowServiceDeps } from './workflow/runner-service.js'
 export { WORKFLOW_TEMPLATES } from './workflow/engine-templates.js'
+// The workflow tool-node catalog (ui-workflow R18 工具, card W6): the route
+// source behind GET /api/v1/tools/catalog.
+export { workflowToolCatalog } from './workflow/tool-catalog.js'
 
 // The `workflow` tool and the approval-discovery view (S-10 §工具, card
 // R2.8c). The composition root registers the tool after the WorkflowService

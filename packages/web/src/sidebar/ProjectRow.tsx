@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@infinia/v2-ui'
 import type { Project } from '@infinia/v2-protocol'
 
-import { ChevronDownIcon, ChevronRightIcon, MoreIcon, NewSessionIcon } from './icons.js'
+import { ChevronRightIcon, MoreIcon, NewSessionIcon } from './icons.js'
 
 export interface ProjectRowProps {
   /** The project; `null` renders the R112 未归属对话 group row. */
@@ -30,9 +30,14 @@ export interface ProjectRowProps {
   onDelete: () => void
 }
 
+/**
+ * Group header row (card U-A, Cherry `ResourceListGroups.tsx` /
+ * `resourceListLayout.ts`): 32px tall, 13px normal-weight title in `--text`
+ * — was 28px / 12px medium `--text-2`.
+ */
 const ROW_CLASS =
-  'flex h-7 w-full items-center gap-1 rounded-[var(--r-sm)] border-0 bg-transparent px-1.5 text-left ' +
-  'text-[length:var(--fs-12)] font-medium text-[color:var(--text-2)] transition-colors ' +
+  'flex h-8 w-full items-center gap-1 rounded-[var(--r-sm)] border-0 bg-transparent px-1.5 text-left ' +
+  'text-[length:var(--fs-13)] font-normal text-[color:var(--text)] transition-colors ' +
   'focus-visible:shadow-[var(--focus)] focus-visible:outline-none'
 
 const NEW_ROW_CLASS =
@@ -71,8 +76,19 @@ export function ProjectRow({
           title={project === null ? undefined : project.directory}
           className={`${ROW_CLASS} min-w-0 flex-1 cursor-pointer hover:bg-[color:var(--bg-hover)]`}
         >
-          <span aria-hidden="true" className="flex-none text-[color:var(--text-3)] [&_svg]:h-3.5 [&_svg]:w-3.5">
-            {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
+          {/* Card U-A (Cherry `ResourceListGroups.tsx` chevron): one 14px
+              glyph, hidden until the row is hovered or focused, rotated 90°
+              while expanded (assert the classes; jsdom has no hover). */}
+          <span
+            aria-hidden="true"
+            data-part="project-chevron"
+            className={
+              'flex-none text-[color:var(--text-3)] [&_svg]:h-3.5 [&_svg]:w-3.5 transition-transform duration-150 ' +
+              'opacity-0 group-hover/project:opacity-100 group-focus-within/project:opacity-100 ' +
+              (expanded ? 'rotate-90' : '')
+            }
+          >
+            <ChevronRightIcon />
           </span>
           <span className="min-w-0 flex-1 truncate">{name}</span>
         </button>

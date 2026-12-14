@@ -196,9 +196,10 @@ describe('E241 macOS desktop form (R126 ②③, 88px reserve)', () => {
     expect(dragRegion?.className).toContain('h-11')
     expect(dragRegion?.childElementCount).toBe(0)
 
-    // R122 ③ unchanged: the rail bottom group still leads with rail-avatar.
+    // R122 ③ unchanged: the avatar sits in the rail bottom group (last since the
+    // 2026-12-14 Cherry alignment, card U-A).
     const bottom = document.querySelector('[data-part="rail-bottom"]')
-    expect(bottom?.firstElementChild?.getAttribute('data-part')).toBe('rail-avatar')
+    expect(bottom?.lastElementChild?.getAttribute('data-part')).toBe('rail-avatar')
 
     // ③ the band pads past the rail: 88 − 50 + 2 = 40px (bandLeadingPadPx).
     const band = document.querySelector<HTMLElement>('[data-part="title-band"]')

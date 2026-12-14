@@ -23,8 +23,9 @@ const appearanceExtEn = {
   // Chat consumers: the anchor navigation rail and the drag handle (R151 ②).
   'app.chat.messages.anchor.aria': 'Message anchors',
   'app.chat.layout.resize.aria': 'Drag to resize the conversation column',
-  // Chat consumers: the exact context-usage format (R151 ②).
-  'app.chat.context.usageExact': '{{used}} / {{window}} tokens used',
+  // Chat consumers: the context-usage ring's hover card (R151 ②, redrawn as Cherry's ring on 2026-12-14).
+  'app.chat.context.usageTitle': 'Context usage',
+  'app.chat.context.usageLine': '{{used}} / {{window}} tokens used ({{percent}}%)',
 }
 
 export default appearanceExtEn

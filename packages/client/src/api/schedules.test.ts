@@ -111,4 +111,37 @@ describe('schedules api', () => {
       code: 'SCHEDULE_NOT_FOUND',
     })
   })
+
+  it('PATCHes a partial update: only the given fields travel (S-11 R19)', async () => {
+    const { api, requests } = withApi(() => jsonResponse(200, { ...SCHEDULE, name: '改名' }))
+    const updated = await api.schedules.updateSchedule('sch_1', { name: '改名' })
+    expect(updated.name).toBe('改名')
+    expect(requests[0]!.method).toBe('PATCH')
+    expect(JSON.parse(requests[0]!.bodyText!)).toEqual({ name: '改名' })
+  })
+
+  it('lists the delivery ledger newest first with cursor and limit (S-11 R20)', async () => {
+    const { api, requests } = withApi(() =>
+      jsonResponse(200, {
+        items: [
+          { id: 'd_2', at: '2026-12-03T10:00:00Z', status: 'rejected', reason: 'BUDGET_EXHAUSTED' },
+          { id: 'd_1', at: '2026-12-03T09:00:00Z', status: 'accepted', runId: 'r_1' },
+        ],
+        nextCursor: null,
+      }),
+    )
+    const page = await api.schedules.deliveries('sch_1', { limit: 2 })
+    expect(page.items[0]!.status).toBe('rejected')
+    expect(page.items[1]!.runId).toBe('r_1')
+    expect(requests[0]!.url.pathname).toBe('/api/v1/schedules/sch_1/deliveries')
+    expect(requests[0]!.url.searchParams.get('limit')).toBe('2')
+  })
+
+  it('reports SCHEDULE_NOT_FOUND for the delivery ledger of an unknown schedule', async () => {
+    const { api } = withApi(() => envelopeError(404, 'SCHEDULE_NOT_FOUND', 'no such schedule'))
+    await expect(api.schedules.deliveries('sch_missing')).rejects.toMatchObject({
+      status: 404,
+      code: 'SCHEDULE_NOT_FOUND',
+    })
+  })
 })

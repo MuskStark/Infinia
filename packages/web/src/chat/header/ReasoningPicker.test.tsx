@@ -69,4 +69,18 @@ describe('ReasoningPicker', () => {
     setup(null, true)
     expect(screen.getByRole('button', { name: '思考强度' }).getAttribute('disabled')).not.toBeNull()
   })
+
+  // Card U-B (2026-12-14, Cherry ConversationTopBarPortal +
+  // ComposerControlScaffolding): 28px entry, 6px side padding, 12px medium
+  // foreground label; icon and chevron ride one muted step (--text-2).
+  it('presents the pill as a 28px Cherry entry with muted icon and chevron (card U-B)', () => {
+    setup(null)
+    const pill = screen.getByRole('button', { name: '思考强度' })
+    expect(pill.className).toContain('h-[28px]')
+    expect(pill.className).toContain('px-1.5')
+    expect(pill.className).toContain('font-medium')
+    expect(pill.className).toContain('text-[color:var(--text)]')
+    expect(pill.querySelectorAll('[class*="--text-2"]')).toHaveLength(2)
+    expect(pill.innerHTML).not.toContain('--text-3')
+  })
 })

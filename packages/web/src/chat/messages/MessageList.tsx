@@ -10,11 +10,21 @@
  * call (R97), the turn's error card when its turn failed (R98), approval
  * cards and question cards as full-width siblings — and the Cherry footer
  * once at the END of the frame: hover action bar (R96) + meta line (R95,
- * state phrases while live, timestamp · tokens · time taken once settled).
+ * state phrases while live, tokens · tokens/s once settled — card U-C).
+ *
+ * Card U-C (Cherry MessageFrame `pt-2.5 pb-0`): one shared message rhythm —
+ * every message row carries a 10px top padding and no bottom margin (the gap
+ * between two messages stacks to 20px); the first stays flush at the list's
+ * own top padding. Frame rows sit in a 4px-apart flex column (`gap-1`).
  * Markdown is injected, not implemented (F2.4). Questions sharing an
  * ask-user `groupId` fold into ONE QuestionGroupCard placed at the first
  * member's row (specs/web/SPEC.md R2); questions without a group keep the
  * single QuestionCard.
+ *
+ * Card U-F (Cherry composer overrides): a PENDING card no longer mounts here
+ * — an unresolved approval or an unanswered question (single or group) lives
+ * in the composer slot until it resolves, then appears in this list at its
+ * timeline position in its resolved state, exactly as below.
  *
  * Card U21 (specs/web/SPEC.md R151): the 消息设置 preferences act here —
  * 使用衬线字体 flags the list root (chat-prefs.css swaps the body font),
@@ -42,6 +52,7 @@ import type { BatchAnswerItem, QuestionAnswer } from '@infinia/v2-protocol'
 
 import { ActivityCard, type ActivityCall, type ToolDetailData } from '../activity/index.js'
 import { ApprovalCard } from '../cards/ApprovalCard.js'
+import { approvalCardDataOf } from '../cards/approvalData.js'
 import { QuestionCard } from '../cards/QuestionCard.js'
 import { QuestionGroupCard } from '../cards/QuestionGroupCard.js'
 import { SentChips } from '../composer/AttachmentChips.js'
@@ -51,7 +62,7 @@ import { MessageAnchorRail, useStickToBottom } from './listPositions.js'
 import { useMessageTranslate } from './translate.js'
 import { scrollToBottom } from '../layout/scroll.js'
 import { AssistantFrameHeader, AssistantMessage, type AssistantOutcome } from './AssistantMessage.js'
-import { formatTokens, formatStamp, settledStampOf } from './format.js'
+import { formatTokens, formatStamp, settledStampOf, tokensPerSecondOf } from './format.js'
 import { ErrorBlock } from './ErrorBlock.js'
 import {
   callOf,
@@ -83,8 +94,11 @@ interface FrameState {
 export interface MessageListProps {
   /** The folded session state; components never parse events themselves. */
   view: SessionView
-  /** Injected Markdown renderer for the assistant body (card F2.4). */
-  renderMarkdown: (text: string) => ReactNode
+  /**
+   * Injected Markdown renderer for the assistant body (card F2.4). The second
+   * argument is true while the text is still arriving (the R152 typewriter).
+   */
+  renderMarkdown: (text: string, streaming?: boolean) => ReactNode
   /** Assistant display name; defaults to the i18n name ("Infinia"). */
   assistantName?: string | undefined
   /** Model label shown in every assistant header; omitted when unknown. */
@@ -223,7 +237,7 @@ export function MessageList({
           renderMarkdown={renderMarkdown}
         />
       ) : (
-        <Fragment key={partIdOf(part)}>{part.text === '' ? null : renderMarkdown(part.text)}</Fragment>
+        <Fragment key={partIdOf(part)}>{part.text === '' ? null : renderMarkdown(part.text, live && !part.done)}</Fragment>
       ),
     )
     return (
@@ -253,27 +267,15 @@ export function MessageList({
         )
       }
       case 'approval': {
-        const approval = view.approvals.find((candidate) => candidate.approvalId === row.approvalId)
-        if (approval === undefined) return null
-        // §9.4 walkthrough fix 3: the card localizes its title/reason from
-        // the paused step's tool name and effect; the server's English
-        // developer messages stay off the screen. The step's input rides
-        // along too — the plan card (specs/web R12) reads `input.plan` from
-        // an exit-plan-mode call.
-        const step = view.activity.find((candidate) => candidate.callId === approval.callId)
+        const approval = approvalCardDataOf(view, row.approvalId)
+        // Card U-F (Cherry PermissionRequestComposer): a PENDING approval
+        // mounts in the composer slot, not here; only the resolved record
+        // stays in the frame at its timeline position.
+        if (approval === undefined || approval.resolution === undefined) return null
         return (
           <ApprovalCard
             key={`approval:${row.approvalId}`}
-            approval={{
-              ...approval,
-              ...(step === undefined
-                ? {}
-                : {
-                    tool: step.tool,
-                    effect: step.effect,
-                    ...(step.input !== undefined ? { toolInput: step.input } : {}),
-                  }),
-            }}
+            approval={approval}
             onResolve={(decision) => {
               onResolveApproval?.(row.approvalId, decision)
             }}
@@ -289,6 +291,9 @@ export function MessageList({
         if (question.groupId !== undefined) {
           const members = groupMembersOf(view, sessionId, question.groupId)
           if (members[0]?.id !== question.questionId) return null
+          // Card U-F: a group with an open member collects answers in the
+          // composer slot; the completed record stays in the transcript.
+          if (members.some((member) => member.answer === undefined && member.skipped !== true)) return null
           return (
             <QuestionGroupCard
               key={`question-group:${question.groupId}`}
@@ -297,6 +302,9 @@ export function MessageList({
             />
           )
         }
+        // Card U-F: an unanswered question collects its answer in the
+        // composer slot; the answered record stays in the transcript.
+        if (question.answer === undefined && question.skipped !== true) return null
         return (
           <QuestionCard
             key={`question:${row.questionId}`}
@@ -313,7 +321,7 @@ export function MessageList({
   // FrameState threads through the row renderer (a plain function, not a
   // component) so each segment knows whether it is the streaming one.
 
-  const renderFrame = (group: AssistantTurnGroup, groupIndex: number): ReactNode => {
+  const renderFrame = (group: AssistantTurnGroup, groupIndex: number, firstInList: boolean): ReactNode => {
     // Turn-wide state: the parts of every content segment decide streaming
     // vs settled, and the settled duration sums the whole group's parts
     // (`messageTotalMs` semantics — the parts run back-to-back).
@@ -360,17 +368,22 @@ export function MessageList({
       lastSegmentRow,
     }
     const barAlwaysVisible = groupIndex === lastAssistantIndex
+    // Card U-C: settled speed over the settled duration (Cherry MessageTokens).
+    const tokensPerSecond =
+      usage === undefined || durationMs === undefined ? undefined : tokensPerSecondOf(usage.outputTokens, durationMs)
     return (
       <article
         key={`assistant-frame:${groupIndex}:${group.turnId}`}
         data-part="assistant-frame"
         data-turn-id={group.turnId}
         data-state={turn.outcome}
-        className="group/frame relative mt-1.5 mb-[26px] flex w-full flex-col"
+        // Card U-C rhythm (Cherry MessageFrame pt-2.5 pb-0): first frame flush.
+        className={'group/frame relative flex w-full flex-col' + (firstInList ? '' : ' pt-2.5 pb-0')}
       >
         {/* R95: exactly ONE assistant header per turn frame, at its top. */}
         <AssistantFrameHeader name={name} model={model} timestampText={settled ? stamp : undefined} />
-        {group.rows.map((row) => renderRow(row, frame))}
+        {/* Card U-C (Cherry MessagePartsRenderer): rows 4px apart. */}
+        <div className="flex flex-col gap-1">{group.rows.map((row) => renderRow(row, frame))}</div>
         {/* R98: the frame's own turn failed — the error card follows the
             content rows, before the footer. */}
         {frameError !== undefined ? <ErrorBlock error={frameError} /> : null}
@@ -405,11 +418,10 @@ export function MessageList({
             <AssistantMeta
               outcome={turn.outcome}
               activePart={turn.activePart}
-              durationMs={durationMs}
               awaitingApproval={awaitingApproval}
               awaitingAnswer={frame.awaitingAnswer}
-              timestampText={stamp}
               tokensText={usage === undefined ? undefined : formatTokens(usage.outputTokens)}
+              tokensPerSecond={tokensPerSecond}
             />
           </footer>
         ) : null}
@@ -432,9 +444,10 @@ export function MessageList({
         <UserMessage
           key={`user-message:${entry.turnId}`}
           text={entry.text}
+          firstInList={nodes.length === 0}
           // R151 ②: Markdown 渲染输入消息 swaps the raw text for the injected
           // renderer's body.
-          body={markdownInput ? <>{renderMarkdown(entry.text)}</> : undefined}
+          body={markdownInput ? <>{renderMarkdown(entry.text, false)}</> : undefined}
           timestampText={formatStamp(view.turnStartedAt[entry.turnId])}
           attachments={entry.attachments.length > 0 ? <SentChips attachments={entry.attachments} /> : undefined}
           editable={editable}
@@ -465,7 +478,7 @@ export function MessageList({
     if (group.rows.length === 0 && (group.turnId === '' || view.turnErrors[group.turnId] === undefined)) {
       continue
     }
-    nodes.push(renderFrame(group, groupIndex))
+    nodes.push(renderFrame(group, groupIndex, nodes.length === 0))
   }
 
   return (

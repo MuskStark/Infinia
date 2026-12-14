@@ -92,7 +92,10 @@ function Chevron({ expanded }: { expanded: boolean }): ReactNode {
       aria-hidden="true"
       viewBox="0 0 16 16"
       className={
-        'ml-auto h-3.5 w-3.5 flex-none opacity-60 transition-transform' + (expanded ? ' rotate-180' : '')
+        // Card U-C (Cherry ThinkingEffect.tsx:27): the chevron sits at 60%
+        // opacity and turns fully opaque when the trigger row is hovered.
+        'ml-auto h-3.5 w-3.5 flex-none opacity-60 transition-[transform,opacity] group-hover:opacity-100' +
+        (expanded ? ' rotate-180' : '')
       }
     >
       <path
@@ -185,14 +188,18 @@ export function ReasoningBlock({
   else title = t('app.chat.reasoning.title')
 
   return (
-    <section data-part="reasoning" className="mt-1 mb-2">
+    // Card U-C (Cherry ThinkingEffect.tsx:18 + MessagePartsRenderer.tsx:2273):
+    // the block adds no extra top/bottom margin — the frame's rows column
+    // spaces everything 4px apart — and the trigger row is a 28px-minimal,
+    // 8px-rounded bar with 2px vertical padding.
+    <section data-part="reasoning">
       <button
         type="button"
         aria-expanded={expanded}
         onClick={() => {
           setExpanded((value) => !value)
         }}
-        className="flex w-full cursor-pointer items-center gap-1.5 rounded-[var(--r-sm)] border-0 bg-transparent p-0 text-left text-[length:var(--fs-13)] text-[color:var(--text-3)] transition-colors hover:text-[color:var(--text-2)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none"
+        className="group flex min-h-7 w-full cursor-pointer items-center gap-1.5 rounded-[var(--r-sm)] border-0 bg-transparent py-0.5 text-left text-[length:var(--fs-13)] text-[color:var(--text-3)] transition-colors hover:text-[color:var(--text-2)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none"
       >
         <span data-part="reasoning-title">{title}</span>
         {streaming && !reducedMotion ? (

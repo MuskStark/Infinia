@@ -90,6 +90,57 @@ describe('toToolResultPart (S-05 R13 backfill shape)', () => {
     expect(part.content).toEqual([{ type: 'image', mediaType: 'image/png', data: 'QUJD' }])
   })
 
+  // Spec S-26 E10 first half (R10): an image output that also carries a
+  // non-empty `text` becomes a [text, image] pair — the text member itself,
+  // not a JSON dump of the whole object.
+  it('E10: an image output with a non-empty text member becomes a text part then an image part', () => {
+    const result: ToolResult = {
+      ok: true,
+      output: {
+        kind: 'computer-observation',
+        app: 'Notes',
+        window: { id: 'w1', title: 'Notes' },
+        text: 'window "Notes"',
+        truncated: [],
+        mediaType: 'image/jpeg',
+        contentBase64: 'QUJD',
+        width: 800,
+        height: 600,
+      },
+    }
+    const part = toToolResultPart('c1', result)
+    expect(part.isError).toBe(false)
+    expect(part.content).toEqual([
+      { type: 'text', text: 'window "Notes"' },
+      { type: 'image', mediaType: 'image/jpeg', data: 'QUJD' },
+    ])
+  })
+
+  // Spec S-26 E10 second half: without a text member (read-file's image), and
+  // with a non-string or empty one, the shape is unchanged — image only.
+  it('E10: an image output without a usable text member still yields only the image part', () => {
+    const withoutText: ToolResult = {
+      ok: true,
+      output: { kind: 'image', path: 'logo.png', mediaType: 'image/png', contentBase64: 'QUJD' },
+    }
+    expect(toToolResultPart('c1', withoutText).content).toEqual([{ type: 'image', mediaType: 'image/png', data: 'QUJD' }])
+    const emptyText: ToolResult = {
+      ok: true,
+      output: { mediaType: 'image/jpeg', contentBase64: 'QUJD', text: '' },
+    }
+    expect(toToolResultPart('c1', emptyText).content).toEqual([{ type: 'image', mediaType: 'image/jpeg', data: 'QUJD' }])
+    const nonStringText: ToolResult = {
+      ok: true,
+      output: { mediaType: 'image/jpeg', contentBase64: 'QUJD', text: 42 },
+    }
+    expect(toToolResultPart('c1', nonStringText).content).toEqual([{ type: 'image', mediaType: 'image/jpeg', data: 'QUJD' }])
+  })
+
+  it('keeps a text+image output verbatim in the event output (the tool caps its own text)', () => {
+    const output = { kind: 'computer-observation', text: 'tree', mediaType: 'image/jpeg', contentBase64: 'QUJD' }
+    expect(trimToolOutput(output)).toBe(output)
+  })
+
   it('marks an error result with isError and a text body', () => {
     const result: ToolResult = { ok: false, error: { code: 'FILE_NOT_FOUND', message: 'no such file' } }
     const part = toToolResultPart('c1', result)

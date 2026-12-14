@@ -1,14 +1,20 @@
 // Chat page header (card F2.1; card U4 rebuilt it into the Cherry top-bar
 // row, specs/web R83; card U14 / R106 removed the leading list-bar toggle —
 // the session list column can no longer collapse). One 44px borderless row,
-// left to right: the session crumb (title + a rendered-not-wired dropdown
-// placeholder — this repo has no topic switcher), the live session controls
+// left to right: the session title (plain text — card U-B removed the
+// rendered-not-wired caret; this repo has no topic switcher, so a control
+// that opens nothing must not look like a menu), the live session controls
 // (F2.12 model/sandbox/plan/reasoning; static default entries on the
 // new-session page), the read-only workspace entry (real `GET /workspace`
 // binding; unbound renders 不使用工作目录), then at the row's end the
-// action group: the session menu (F2.14) and the right-panel toggle.
-// Cherry reference: AgentChatNavbar/AgentConversationControls (AGPL-3.0,
-// read-only structure reference). All copy is i18n.
+// action group: the session menu (F2.14) and the right-panel toggle —
+// card U-B: without a session the group renders nothing instead of inert
+// placeholders. Cherry reference: AgentChatNavbar/AgentConversationControls
+// (AGPL-3.0, read-only structure reference); card U-B takes the entry
+// geometry from ConversationTopBarPortal ([&_button]:h-7 [&_button]:px-1.5,
+// gap-1.5) and the entry tone from ComposerControlScaffolding (12px medium
+// labels in the foreground tone, icons/chevrons one step muted). All copy
+// is i18n.
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SandboxLevel } from '@infinia/v2-protocol'
@@ -46,8 +52,9 @@ export interface ChatHeaderProps {
   /** R83 right-panel toggle entry; rendered at the row's end. */
   workspaceToggle?: ReactNode
   /**
-   * F2.14 session menu entry. When absent the neutral placeholder keeps
-   * its spot (the new-session page has no session to menu on).
+   * F2.14 session menu entry. When absent nothing renders in its spot
+   * (card U-B: the new-session page has no session to menu on — no inert
+   * placeholder buttons).
    */
   sessionMenu?: ReactNode
 }
@@ -64,15 +71,19 @@ export const ICON_BUTTON_CLASS =
   'p-0 text-[color:var(--text-2)] transition-colors hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text)] ' +
   'focus-visible:shadow-[var(--focus)] focus-visible:outline-none [&_svg]:h-[18px] [&_svg]:w-[18px]'
 
-/** Cherry-style top-bar entry: leading icon + 12px label + dropdown chevron. */
+/** Cherry-style top-bar entry: leading icon + 12px label + dropdown chevron
+    (card U-B: 28px high, 6px side padding, medium-weight foreground label —
+    ConversationTopBarPortal h-7/px-1.5 + ComposerControlScaffolding's
+    `text-xs font-medium text-foreground`). */
 const ENTRY_CLASS =
-  'inline-flex h-[30px] max-w-[240px] items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] border-0 bg-transparent px-2 ' +
-  'text-[length:var(--fs-12)] text-[color:var(--text-2)]'
+  'inline-flex h-[28px] max-w-[240px] items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] border-0 bg-transparent px-1.5 ' +
+  'text-[length:var(--fs-12)] font-medium text-[color:var(--text)]'
 
-/** A disabled dropdown affordance (rendered-not-wired, R83). */
+/** A disabled dropdown affordance (rendered-not-wired, R83); card U-B moves
+    the chevron up one muted step beside the foreground label. */
 function EntryChevron(): ReactNode {
   return (
-    <span aria-hidden="true" className="[&_svg]:h-3.5 [&_svg]:w-3.5 text-[color:var(--text-3)]">
+    <span aria-hidden="true" className="text-[color:var(--text-2)] [&_svg]:h-3.5 [&_svg]:w-3.5">
       <ChevronDownIcon />
     </span>
   )
@@ -92,21 +103,19 @@ export function ChatHeader({
   return (
     <header
       data-slot="chat-header"
-      className="flex h-[44px] shrink-0 items-center gap-1 px-2.5"
+      className="flex h-[44px] shrink-0 items-center gap-1.5 px-2.5"
     >
       {/* Session crumb (R106, card U14: the old leading list-bar toggle is
-          gone — the row starts here): the title stays the page heading; the
-          dropdown chevron is a placeholder (no topic switcher, R83). */}
-      <div data-slot="chat-crumb" className="flex min-w-0 items-center gap-0.5">
+          gone — the row starts here). Card U-B: the decorative chevron after
+          the title opened nothing, so it is gone — the title is plain text
+          (same 13px medium, same max width) inside the 28px entry geometry. */}
+      <div data-slot="chat-crumb" className="flex h-[28px] min-w-0 items-center px-1.5">
         <h1
           data-slot="chat-title"
           className="m-0 max-w-[24ch] truncate text-[length:var(--fs-13)] font-medium text-[color:var(--text)]"
         >
           {title}
         </h1>
-        <span aria-hidden="true" className="[&_svg]:h-3.5 [&_svg]:w-3.5 text-[color:var(--text-3)]">
-          <ChevronDownIcon />
-        </span>
       </div>
       {controls !== undefined ? (
         controls
@@ -118,7 +127,7 @@ export function ChatHeader({
             title={t('app.chat.header.modelEntry')}
             className={ENTRY_CLASS}
           >
-            <span aria-hidden="true" className="[&_svg]:h-4 [&_svg]:w-4 text-[color:var(--text-3)]">
+            <span aria-hidden="true" className="text-[color:var(--text-2)] [&_svg]:h-4 [&_svg]:w-4">
               <SparklesIcon />
             </span>
             <span className="truncate">{modelLabel ?? t('app.chat.picker.model.label')}</span>
@@ -150,7 +159,7 @@ export function ChatHeader({
           title={workspaceName === null ? t('app.chat.workspace.none') : t('app.chat.workspace.entry')}
           className={ENTRY_CLASS}
         >
-          <span aria-hidden="true" className="[&_svg]:h-4 [&_svg]:w-4 text-[color:var(--text-3)]">
+          <span aria-hidden="true" className="text-[color:var(--text-2)] [&_svg]:h-4 [&_svg]:w-4">
             {workspaceName === null ? <CircleSlashIcon /> : <FolderIcon />}
           </span>
           <span className="truncate">
@@ -161,29 +170,21 @@ export function ChatHeader({
       )}
       <div className="min-w-0 flex-1" />
       {/* Header actions (F2.14/F2.15): the session menu and the right-panel
-          toggle live at the row's end (R83); neutral placeholders keep their
-          spots while a session is not open. */}
-      <div
-        role="group"
-        aria-label={t('app.chat.header.actions')}
-        data-slot="header-actions"
-        className="flex items-center gap-1"
-      >
-        {workspaceToggle !== undefined ? (
-          workspaceToggle
-        ) : (
-          <button type="button" disabled aria-hidden="true" className={`${ICON_BUTTON_CLASS} cursor-default opacity-50`}>
-            <CircleSlashIcon />
-          </button>
-        )}
-        {sessionMenu !== undefined ? (
-          sessionMenu
-        ) : (
-          <button type="button" disabled aria-hidden="true" className={`${ICON_BUTTON_CLASS} cursor-default opacity-50`}>
-            <SparklesIcon />
-          </button>
-        )}
-      </div>
+          toggle live at the row's end (R83). Card U-B (Cherry
+          pages/home/Chat.tsx:333 — no conversation renders nothing): without
+          a session the group renders nothing instead of two inert disabled
+          placeholders; the working sidebar-panel toggle stays. */}
+      {workspaceToggle !== undefined || sessionMenu !== undefined ? (
+        <div
+          role="group"
+          aria-label={t('app.chat.header.actions')}
+          data-slot="header-actions"
+          className="flex items-center gap-1"
+        >
+          {workspaceToggle}
+          {sessionMenu}
+        </div>
+      ) : null}
     </header>
   )
 }

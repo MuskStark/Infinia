@@ -52,6 +52,23 @@ export function initialFieldState(field: WorkflowGraphFieldDef): FieldState {
   return { raw: typeof field.default === 'string' ? field.default : '', checked: false }
 }
 
+/**
+ * Initial state from an existing fixed input value (card W5 edit mode, R24):
+ * the schedule's `input[field.id]` seeds the control so the dialog opens
+ * prefilled; a missing value falls back to the field's default.
+ */
+export function fieldStateFromValue(field: WorkflowGraphFieldDef, value: unknown): FieldState {
+  if (field.type === 'boolean') return { raw: '', checked: value === true }
+  if (value === undefined || value === null) return initialFieldState(field)
+  if (field.type === 'number') {
+    return { raw: typeof value === 'number' ? String(value) : '', checked: false }
+  }
+  if (field.type === 'array' || field.type === 'object') {
+    return { raw: JSON.stringify(value), checked: false }
+  }
+  return { raw: typeof value === 'string' ? value : '', checked: false }
+}
+
 function isEmpty(field: WorkflowGraphFieldDef, state: FieldState): boolean {
   if (field.type === 'boolean') return false
   if (field.type === 'choice' || field.type === 'file' || field.type === 'directory') {

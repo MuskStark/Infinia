@@ -71,11 +71,37 @@ export function SearchIcon() {
   )
 }
 
-/** Rightward chevron — the collapsed-project state (card P3, R111). */
+/** Rightward chevron — the collapsed-project state (card P3, R111); also
+ *  the expanded state's glyph, rotated 90° by the row (card U-A). */
 export function ChevronRightIcon() {
   return (
     <SidebarGlyph>
       <path d="m10 7 5 5-5 5" />
+    </SidebarGlyph>
+  )
+}
+
+/**
+ * Card U-A row-status glyphs (Cherry `ConversationRowStatus.tsx`: lucide's
+ * Loader2 and CircleAlert at 12px), drawn in this file's conventions.
+ */
+
+/** Arc — the running spinner; the wrapper's animate-spin turns it. */
+export function SpinnerIcon() {
+  return (
+    <SidebarGlyph>
+      <path d="M21 12a9 9 0 1 1-9-9" />
+    </SidebarGlyph>
+  )
+}
+
+/** Alert circle — the cancelled/error state marker. */
+export function AlertCircleIcon() {
+  return (
+    <SidebarGlyph>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5.25" />
+      <path d="M12 16.5v.01" />
     </SidebarGlyph>
   )
 }

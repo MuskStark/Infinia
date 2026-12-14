@@ -6,6 +6,30 @@ entries. Sections are generated from Conventional-Commits release history by
 (one `## X.Y.Z (YYYY-MM-DD)` block per release, newest first); the execution
 plan remains the source of truth for scope.
 
+## 0.1.0-preview.2 (2026-12-14) — Developer Preview 2
+
+This is Developer Preview 2 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
+
+### Features
+
+- web: add the workflow canvas editor and the trigger UI (fa8c299b)
+- workflow: add webhook triggers, schedule updates, a tool catalog and approval timeouts (25479001)
+- web: align the chat UI with Cherry Studio (ca3dce6c)
+- web: redraw the context usage as Cherry's composer ring (dd04ac4e)
+- computer: add computer use over the upstream Cherry runtime (a2aed6e4)
+
+### Fixes
+
+- desktop: stage only the optional dependencies an install provides (f4809bb0)
+- web: wire the streaming typewriter into assistant message bodies (31626ea3)
+- deploy: offer a universal macOS build to Intel Macs on the download page (3b668daa)
+- deploy: probe the mirrored installers with HEAD in the download smoke (0c2512f9)
+- deploy: declare the release asset map with let so a feed without a platform map can fill it (18afdef9)
+
+### Documentation
+
+- specs: approve the workflow specs and define the editor, webhooks and schedule updates (7815af0d)
+
 ## 0.1.0-preview.1 (2026-12-13) — Developer Preview 1
 
 This is Developer Preview 1 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.

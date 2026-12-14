@@ -25,16 +25,6 @@ function PickerGlyph({ children }: { children: ReactNode }) {
   )
 }
 
-/** Chip outline — the model entry (F2.12). */
-export function ModelIcon() {
-  return (
-    <PickerGlyph>
-      <rect x="7" y="7" width="10" height="10" rx="2" />
-      <path d="M4 10v4M20 10v4M10 4h4M10 20h4M7.5 4.5v2M16.5 4.5v2M7.5 17.5v2M16.5 17.5v2M4.5 7.5h2M4.5 14.5h2M17.5 7.5h2M17.5 14.5h2" />
-    </PickerGlyph>
-  )
-}
-
 /** Shield outline — the sandbox entry (F2.12); colors come from the pill. */
 export function ShieldIcon() {
   return (

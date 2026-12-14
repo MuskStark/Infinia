@@ -38,10 +38,14 @@ describe('the failed turn renders its error card (specs/web R98)', () => {
     expect(card!.compareDocumentPosition(segment!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeFalsy()
     expect(screen.getByText('响应中断')).toBeTruthy()
     expect(document.querySelector('[data-part="error-summary"]')?.textContent).toBe('upstream 502, retry later')
-    // The footer still renders (duration from the wall clock, no tokens).
+    // The footer still renders; the failed turn carries no usage, so the
+    // card-U-C meta line (tokens · tokens/s only) stays empty.
     const meta = container.querySelector('[data-part="assistant-meta"]')
     expect(meta?.getAttribute('data-state')).toBe('completed')
     expect(container.querySelector('[data-part="assistant-meta-tokens"]')).toBeNull()
+    expect(container.querySelector('[data-part="assistant-meta-speed"]')).toBeNull()
+    // Card U-C: the whole error card is the button that opens the details.
+    expect(card?.getAttribute('aria-expanded')).toBe('false')
 
     // A following turn's frame carries no error card.
     feed.feed(

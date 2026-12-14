@@ -77,4 +77,33 @@ describe('SentChips above the bubble', () => {
     const empty = render(<SentChips attachments={[]} />)
     expect(empty.container.querySelector('[data-part="sent-chips"]')).toBeNull()
   })
+
+  // Card U-D (Cherry MessageAttachments cards): sent attachments render as
+  // 288px cards — 16px radius on the muted ground, 12px padding, a 40px
+  // file-type icon, the 14px name and the muted 12px meta line. The timeline
+  // entry carries ids only, so the id stands in for the name.
+  it('renders the Cherry attachment card anatomy (card U-D)', () => {
+    render(<SentChips attachments={['at_1']} />)
+    const card = document.querySelector('[data-part="sent-chip"]') as HTMLElement
+    expect(card.className).toContain('w-72')
+    expect(card.className).toContain('max-w-full')
+    expect(card.className).toContain('rounded-[16px]')
+    expect(card.className).toContain('bg-[color:var(--bg-muted)]')
+    expect(card.className).toContain('p-3')
+    expect(card.getAttribute('title')).toBe('at_1')
+    // The 40px icon slot carries the file glyph.
+    const icon = card.querySelector('span[aria-hidden="true"]')
+    expect(icon?.className).toContain('size-10')
+    expect(icon?.querySelector('svg')).not.toBeNull()
+    // 14px name (the id), 12px muted meta line under it.
+    const name = card.querySelector('span.block.truncate')
+    expect(name?.className).toContain('text-[length:var(--fs-14)]')
+    expect(name?.textContent).toBe('at_1')
+    expect(card.textContent ?? '').toContain('附件')
+    const metaNode = Array.from(card.querySelectorAll('span')).find(
+      (node) => node.textContent === '附件' && node.className.includes('mt-0.5'),
+    )
+    expect(metaNode?.className).toContain('text-[length:var(--fs-12)]')
+    expect(metaNode?.className).toContain('text-[color:var(--text-3)]')
+  })
 })

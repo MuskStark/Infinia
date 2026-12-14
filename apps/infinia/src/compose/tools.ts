@@ -2,6 +2,7 @@ import {
   ToolRegistry,
   createAskUserTool,
   createApplyPatchTool,
+  createComputerTool,
   createEnterPlanModeTool,
   createExitPlanModeTool,
   createMemoryTool,
@@ -11,7 +12,7 @@ import {
   registerSystemTools,
 } from '@infinia/v2-agent'
 import type { SearchEndpointConfig, SessionModePortSource, SkillService, TaskRegistrySource } from '@infinia/v2-agent'
-import type { Clock, StorePort } from '@infinia/v2-protocol'
+import type { Clock, ComputerPort, StorePort } from '@infinia/v2-protocol'
 
 /**
  * Built-in tool registration for the composition root (wiring card). The
@@ -64,6 +65,8 @@ export interface ToolRegistryServices {
    * answers UNPROCESSABLE_SEARCH_UNCONFIGURED). See compose/search.ts.
    */
   search?: () => SearchEndpointConfig | undefined
+  /** S-26: the computer-use port; present only where the platform has a runtime. */
+  computer?: ComputerPort
 }
 
 /**
@@ -95,6 +98,12 @@ export function createToolRegistry(execEnv: Record<string, string>, services: To
   registry.register(createReadSessionTool({ store: services.store }))
   registry.register(createSkillTool(services.skills))
   registry.register(createMemoryTool(services.clock))
+  // S-26 R1 (card C1, card C3 wires the real port): the tool is registered
+  // only where the composition root provides the port, so the catalog
+  // snapshot of an unsupported platform carries no `computer`.
+  if (services.computer !== undefined) {
+    registry.register(createComputerTool(services.computer))
+  }
   return registry
 }
 

@@ -15,6 +15,9 @@ import { startFakeUpstream } from './e2e/fake-upstream.mjs'
 import { startWriteFileUpstream } from './e2e/write-upstream.mjs'
 import { openSse } from './e2e/sse-reader.mjs'
 import { runScheduleLeg } from './e2e/schedule-leg.mjs'
+import { runSkillsLeg } from './e2e/skills-leg.mjs'
+import { makeImportTemplate } from './e2e/import-template.mjs'
+import { runWorkflowTriggersLeg } from './e2e/workflow-triggers-leg.mjs'
 
 const TOKEN = 'e2e-smoke-token'
 const API_KEY = 'sk-e2e-smoke-key'
@@ -96,6 +99,8 @@ function postJson(baseUrl, path, token, payload, expectedStatus) {
   return requestJson('POST', baseUrl, path, token, payload, expectedStatus)
 }
 
+const importTemplate = makeImportTemplate({ postJson, assert, token: TOKEN })
+
 /**
  * Collects one turn's frames until `turn.completed`: an optional
  * `onApproval(approvalId)` answers `approval.requested` (S-15 R12 shape
@@ -132,14 +137,6 @@ function assertSubsequence(sequence, collected, label) {
 /** The write-file leg's constant (scripts/e2e/write-upstream.mjs owns the rest). */
 const WRITE_PATH = 'e2e-write.txt'
 
-/** The S-08 R10 builtin skill descriptions, verbatim. */
-const BUILTIN_DESCRIPTIONS = {
-  'authoring-mcp-plugins':
-    'Step-by-step guide to wrapping an MCP server into an Infinia plugin (.ipk) using the infinia CLI.',
-  'infinia-features':
-    'Tour of Infinia capabilities: sessions, workspace, permissions, workflows, MCP servers, skills, and memory.',
-}
-
 /**
  * Drives one turn to completion over SSE, auto-answering every
  * `approval.requested` with `allow-once`; ids land in `approvalIds`.
@@ -154,14 +151,6 @@ function readTurnApproving(baseUrl, sse, collected, label, approvalIds = [], onQ
   )
 }
 
-/** Imports a shipped template graph as a named `.ipk` document; returns the id. */
-async function importTemplate(baseUrl, template, name) {
-  const created = await postJson(baseUrl, '/workflows/import', TOKEN, {
-    kind: 'infinia-workflow', specVersion: 1, name, graph: template.graph,
-  }, 201)
-  assert(typeof created.id === 'string' && created.id.startsWith('w_'), `imported workflow id ${JSON.stringify(created.id)}`)
-  return created.id
-}
 
 /** Polls GET /runs/:id until `wanted`; returns the final run resource. */
 async function pollRun(baseUrl, runId, wanted) {
@@ -226,26 +215,7 @@ async function main() {
     step('setup status after the seed')
     await pollJson(`${baseUrl}/setup/status`, authHeaders, (body) => body.needsSetup === false, 'setup/status needsSetup=false')
 
-    step('skills: exactly the two builtin skills are listed (S-08 R10/E11)')
-    const skills = await getJson(`${baseUrl}/skills`, authHeaders)
-    assert(skills.nextCursor === null, 'the two-skill list must not page')
-    assert(
-      JSON.stringify(skills.items.map((item) => item.id)) ===
-        JSON.stringify(['authoring-mcp-plugins', 'infinia-features']),
-      `builtin skill ids ${JSON.stringify(skills.items.map((item) => item.id))}`,
-    )
-    for (const item of skills.items) {
-      assert(item.source === 'builtin' && item.enabled === true, `skill ${item.id} source/enabled wrong`)
-      assert(item.description === BUILTIN_DESCRIPTIONS[item.id], `skill ${item.id} description drift`)
-    }
-
-    step('skills: a disabled skill no longer lists as enabled (S-08 R5/R12/E5)')
-    const patchedSkill = await requestJson('PATCH', baseUrl, '/skills/infinia-features', TOKEN, { enabled: false }, 200)
-    assert(patchedSkill.enabled === false, 'PATCH /skills/:id did not echo enabled:false')
-    const afterDisable = await getJson(`${baseUrl}/skills`, authHeaders)
-    const disabled = afterDisable.items.find((item) => item.id === 'infinia-features')
-    assert(disabled !== undefined && disabled.enabled === false, 'disabled skill missing or still enabled')
-    assert(afterDisable.items.find((item) => item.id === 'authoring-mcp-plugins')?.enabled === true, 'the other skill must stay enabled')
+    await runSkillsLeg({ baseUrl, token: TOKEN, step, assert, getJson, requestJson })
 
     step('memory: write and read back a project entry (S-09)')
     const memoryEntry = await postJson(baseUrl, '/memory', TOKEN, { text: 'e2e prefers vitest', scope: 'project' }, 201)
@@ -466,6 +436,9 @@ async function main() {
 
     // Schedule leg (S-11): steps and labels live in scripts/e2e/schedule-leg.mjs.
     await runScheduleLeg({ baseUrl, token: TOKEN, workspace, templates, step, assert, getJson, requestJson, pollRun, importTemplate })
+
+    // Webhook/schedule-trigger leg (S-11 R17-R20, card W2) — scripts/e2e/workflow-triggers-leg.mjs.
+    await runWorkflowTriggersLeg({ baseUrl, token: TOKEN, workspace, templates, step, assert, getJson, requestJson, pollRun, importTemplate })
 
     step('static hosting')
     const homePage = await fetch(`http://127.0.0.1:${port}/`)

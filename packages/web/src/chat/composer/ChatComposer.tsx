@@ -18,19 +18,27 @@
  *   is running. Done attachments go out as `attachments`, references as
  *   `mentions`,
  * - and the stop flow: Esc or the stop button while a turn runs posts
- *   `POST /sessions/:id/cancel`; a failure only toasts.
+ *   `POST /sessions/:id/cancel`; a failure only toasts,
+ * - and since card U-F (Cherry composer overrides) the pending-request slot:
+ *   while the session carries an unresolved approval or an unanswered
+ *   question, the oldest one replaces the box entirely (PendingRequestSlot —
+ *   no textarea, toolbar or context ring); decisions ride the same
+ *   approval/question routes the transcript cards use, toasting only on a
+ *   failure. Nothing pending → the box returns unchanged, draft preserved.
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import type { SessionStatus } from '@infinia/v2-client'
-import type { Attachment } from '@infinia/v2-protocol'
+import type { ApprovalOption, SessionStatus } from '@infinia/v2-client'
+import type { Attachment, BatchAnswerItem, QuestionAnswer } from '@infinia/v2-protocol'
 import { useToast } from '@infinia/v2-ui'
 
 import { Composer, type ComposerDisabledReason } from './Composer.js'
-import { ContextUsageBar } from './ContextUsageBar.js'
+import { ContextCompactionNotice, ContextUsageControl } from './ContextUsage.js'
 import { ComposerChips, type ComposerChip, type ReferenceChip, type UploadChip } from './AttachmentChips.js'
+import { PendingRequestSlot } from './PendingRequestSlot.js'
+import { oldestPendingRequestOf } from './pendingRequests.js'
 import { TriggerPanel, type TriggerItem } from './TriggerPanel.js'
 import { detectTrigger } from './detectTrigger.js'
 import { useEnabledSkills, useWorkspaceFiles } from './usePanelData.js'
@@ -38,7 +46,6 @@ import { createXhrUploader, type AttachmentUploader } from './xhrUpload.js'
 import { useAttachmentDrafts } from './useAttachmentDrafts.js'
 import { QueueStrip } from './QueueStrip.js'
 import { scrollToBottom } from '../layout/scroll.js'
-import { ComposerBlockedHint } from '../cards/ApprovalCard.js'
 import { useMcpAppEntries, useMcpAppLauncherStore } from '../mcp-apps/launcher.js'
 import { useApi } from '../session/api.js'
 import { useChatPrefsStore } from '../../state/chatPrefs.js'
@@ -307,14 +314,32 @@ export function ChatComposer({ sessionId, uploader }: ChatComposerProps): ReactN
       })
   }
 
-  // — Disabled states —
-  const blockedApproval = view.approvals.some((approval) => approval.resolution === undefined)
+  // — Disabled states — Card U-F: an outstanding approval or question no
+  // longer grays the box — the pending card replaces it (see the render);
+  // the only in-place disabled reason left is the missing model.
   const hasModel = (session?.model ?? chatSettingsQuery.data?.defaultModelId ?? null) !== null
-  const disabledReason: ComposerDisabledReason | null = blockedApproval
-    ? 'awaiting-approval'
-    : hasModel
-      ? null
-      : 'no-model'
+  const disabledReason: ComposerDisabledReason | null = hasModel ? null : 'no-model'
+
+  // — Pending requests (card U-F): the oldest unresolved approval or
+  // unanswered question occupies the composer slot as a card. Decisions ride
+  // the routes ChatPage wires for the transcript cards; a failure only
+  // toasts — the event stream stays the truth about the resolution.
+  const pending = oldestPendingRequestOf(view)
+  const resolveApproval = (approvalId: string, decision: ApprovalOption): void => {
+    api.approvals.resolveApproval(approvalId, { decision }).catch(() => {
+      toast.error(t('app.chat.approval.resolveFailed'))
+    })
+  }
+  const answerQuestion = (questionId: string, answer: QuestionAnswer): void => {
+    api.approvals.answerQuestion(questionId, answer).catch(() => {
+      toast.error(t('app.chat.question.answerFailed'))
+    })
+  }
+  const answerQuestions = (answers: readonly BatchAnswerItem[]): void => {
+    api.approvals.answerQuestions(answers).catch(() => {
+      toast.error(t('app.chat.question.answerFailed'))
+    })
+  }
 
   // §9.4 遗留: general.sendKey (client group) decides whether Enter or
   // Ctrl/⌘+Enter sends; unset reads as the default 'enter'.
@@ -347,14 +372,9 @@ export function ChatComposer({ sessionId, uploader }: ChatComposerProps): ReactN
   return (
     <div data-slot="composer-wrap" data-part="chat-composer" className={WRAP_CLASS}>
       {/* R127 ②: the layout's narrow column is the only width cap — the
-          context bar, the queue strip and the box all span its content. */}
+          compaction notice, the queue strip and the box all span its content. */}
       <div className="w-full">
-        <ContextUsageBar
-          usedTokens={view.usage.inputTokens}
-          windowTokens={view.usage.contextWindow ?? 0}
-          compacted={view.lastCompaction !== null}
-          format={contextUsageFormat}
-        />
+        <ContextCompactionNotice compacted={view.lastCompaction !== null} />
         <QueueStrip
           queue={view.queue}
           hiddenTurnIds={hiddenTurnIds}
@@ -364,53 +384,74 @@ export function ChatComposer({ sessionId, uploader }: ChatComposerProps): ReactN
           onSteer={steerQueued}
         />
       </div>
-      <div className="relative w-full">
-        {panelOpen && trigger !== null ? (
-          <div className="pointer-events-auto">
-            <TriggerPanel kind={trigger.kind} items={panelItems} activeIndex={activeIndex} onPick={confirmPick} />
-          </div>
-        ) : null}
-        <Composer
-          value={draft}
-          onChange={(text) => {
-            setDraft(draftKey, text)
-          }}
-          onSubmit={submit}
-          onStop={onStop}
-          status={composerStatusOf(view.status)}
-          disabledReason={disabledReason}
-          sendKey={sendKey}
-          blockedHint={blockedApproval ? <ComposerBlockedHint /> : undefined}
-          onOpenSettings={() => {
-            void navigate({ to: '/settings/$section', params: { section: 'chat' } })
-          }}
-          topSlot={
-            <ComposerChips
-              chips={allChips}
-              onRemove={(key) => {
-                if (references.some((candidate) => candidate.key === key)) removeReference(key)
-                else removeChip(key)
-              }}
-              onRetry={retryUpload}
-            />
-          }
-          interceptKeyDown={interceptKeyDown}
-          toolbar={{
-            webSearch: toolbarWebSearch,
-            onPickFiles: pickFiles,
-            onPickImages: pickFiles,
-            onTrigger: (kind) => {
-              // The「＋」menu's two entries (specs/web R99): appending the
-              // trigger char to the draft opens the existing F2.11 panel.
-              setDraft(draftKey, draft + (kind === 'skill' ? '/' : '@'))
-            },
-            apps: mcpAppEntries,
-            onOpenApp: (entry) => {
-              addMcpAppLauncher(entry)
-            },
-          }}
+      {pending !== null ? (
+        // Card U-F (Cherry PermissionRequestComposer): the pending card IS
+        // the composer — no textarea, toolbar or context ring until the
+        // queue empties. The notice and the queue strip stay above (§3).
+        <PendingRequestSlot
+          view={view}
+          sessionId={sessionId}
+          pending={pending}
+          onResolveApproval={resolveApproval}
+          onAnswerQuestion={answerQuestion}
+          onAnswerQuestions={answerQuestions}
         />
-      </div>
+      ) : (
+        <div className="relative w-full">
+          {panelOpen && trigger !== null ? (
+            <div className="pointer-events-auto">
+              <TriggerPanel kind={trigger.kind} items={panelItems} activeIndex={activeIndex} onPick={confirmPick} />
+            </div>
+          ) : null}
+          <Composer
+            value={draft}
+            onChange={(text) => {
+              setDraft(draftKey, text)
+            }}
+            onSubmit={submit}
+            onStop={onStop}
+            status={composerStatusOf(view.status)}
+            disabledReason={disabledReason}
+            sendKey={sendKey}
+            onOpenSettings={() => {
+              void navigate({ to: '/settings/$section', params: { section: 'chat' } })
+            }}
+            topSlot={
+              <ComposerChips
+                chips={allChips}
+                onRemove={(key) => {
+                  if (references.some((candidate) => candidate.key === key)) removeReference(key)
+                  else removeChip(key)
+                }}
+                onRetry={retryUpload}
+              />
+            }
+            contextUsage={
+              <ContextUsageControl
+                usedTokens={view.usage.inputTokens}
+                windowTokens={view.usage.contextWindow ?? 0}
+                busy={view.status === 'running'}
+                format={contextUsageFormat}
+              />
+            }
+            interceptKeyDown={interceptKeyDown}
+            toolbar={{
+              webSearch: toolbarWebSearch,
+              onPickFiles: pickFiles,
+              onPickImages: pickFiles,
+              onTrigger: (kind) => {
+                // The「＋」menu's two entries (specs/web R99): appending the
+                // trigger char to the draft opens the existing F2.11 panel.
+                setDraft(draftKey, draft + (kind === 'skill' ? '/' : '@'))
+              },
+              apps: mcpAppEntries,
+              onOpenApp: (entry) => {
+                addMcpAppLauncher(entry)
+              },
+            }}
+          />
+        </div>
+      )}
     </div>
   )
 }

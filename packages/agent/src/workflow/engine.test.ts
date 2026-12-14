@@ -337,6 +337,54 @@ describe('engine — cancel', () => {
   })
 })
 
+describe('engine — step timestamps (S-10 R24)', () => {
+  it('writes startedAt on running and finishedAt on completed steps — frames and resource agree', async () => {
+    const { engine, runStore, frames } = newRig()
+    const record = await makeRecord(runStore, TWO_STEP, { input: { path: 'a.md' } })
+    await engine.execute(record)
+
+    const started = stepFrame(frames, 'read', 'running')
+    const finished = stepFrame(frames, 'read', 'completed')
+    expect(started?.payload.startedAt).toEqual(started?.ts)
+    expect(finished?.payload.finishedAt).toEqual(finished?.ts)
+    expect(stepFrame(frames, 'save', 'completed')?.payload.finishedAt).toBeDefined()
+
+    const read = (await runStore.resource(record.id))?.steps.find((step) => step.stepId === 'read')
+    expect(read?.startedAt).toEqual(started?.ts)
+    expect(read?.finishedAt).toEqual(finished?.ts)
+  })
+
+  it('failed steps carry finishedAt; skipped and never-started steps carry neither', async () => {
+    const { engine, runStore, frames } = newRig()
+    const graph = {
+      nodes: [
+        { id: 'start', type: 'start', inputs: [] },
+        { id: 'bad', type: 'tool', tool: 'always-fail', params: { command: 'exit 3' } },
+        { id: 'after', type: 'tool', tool: 'write-sink', params: { path: 'x', content: 'x' } },
+      ],
+      edges: [
+        { from: 'start', to: 'bad' },
+        { from: 'bad', to: 'after' },
+      ],
+    }
+    const record = await makeRecord(runStore, graph)
+    await engine.execute(record)
+
+    expect(stepFrame(frames, 'bad', 'failed')?.payload.finishedAt).toBeDefined()
+    const skipped = stepFrame(frames, 'after', 'skipped')?.payload
+    expect(skipped).not.toHaveProperty('startedAt')
+    expect(skipped).not.toHaveProperty('finishedAt')
+
+    const steps = (await runStore.resource(record.id))?.steps
+    const bad = steps?.find((step) => step.stepId === 'bad')
+    expect(bad?.startedAt).toBeDefined()
+    expect(bad?.finishedAt).toBeDefined()
+    const after = steps?.find((step) => step.stepId === 'after')
+    expect(after?.startedAt).toBeUndefined()
+    expect(after?.finishedAt).toBeUndefined()
+  })
+})
+
 describe('engine — every frame stays a valid protocol event', () => {
   it('run-log frames parse and carry the run envelope (sessionId=runId, turnId=null)', async () => {
     const { engine, runStore, store } = newRig()

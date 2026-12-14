@@ -21,7 +21,7 @@ import {
 } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import type { Event } from '@infinia/v2-protocol'
-import { ToastHost } from '@infinia/v2-ui'
+import { DialogHost, ToastHost } from '@infinia/v2-ui'
 
 import { initI18n } from '../../i18n/index.js'
 import { ApiProvider } from '../../chat/session/api.js'
@@ -114,6 +114,9 @@ function runWorld(): RunWorld {
     }
     if (request.method === 'GET' && pathname === '/api/v1/workflows/w_1/runs') {
       return jsonResponse(200, { items: world.runs, nextCursor: null })
+    }
+    if (request.method === 'GET' && pathname === '/api/v1/webhooks') {
+      return jsonResponse(200, { items: [], nextCursor: null })
     }
     if (request.method === 'POST' && pathname === '/api/v1/runs/r_1/cancel') {
       return noContentResponse()
@@ -253,7 +256,11 @@ function renderRunPage(world: RunWorld): RunHarness {
     <QueryClientProvider client={queryClient}>
       <ApiProvider api={fake.api}>
         <ToastHost labels={{ close: '关闭' }}>
-          <RouterProvider router={router} />
+          {/* The route host carries a DialogHost (the webhook card and the
+              run form resolve confirmations through it). */}
+          <DialogHost>
+            <RouterProvider router={router} />
+          </DialogHost>
         </ToastHost>
       </ApiProvider>
     </QueryClientProvider>,
@@ -405,10 +412,12 @@ describe('WorkflowRunPage (F3.2)', () => {
     })
   })
 
-  it('filters the history by the visible fields (R7)', async () => {
+  it('filters the history by the visible fields and says it searches the loaded records (R7/R26)', async () => {
     renderRunPage(runWorld())
     await waitUntil(() => document.querySelector('[data-part="run-history-open"][data-run-id="r_0"]') !== null)
-    fireEvent.change(screen.getByLabelText('筛选运行记录'), { target: { value: '失败' } })
+    const search = screen.getByLabelText('在已加载的记录中搜索')
+    expect(search.getAttribute('placeholder')).toBe('在已加载的记录中搜索')
+    fireEvent.change(search, { target: { value: '失败' } })
     expect(document.querySelector('[data-part="run-history-open"][data-run-id="r_0"]')).not.toBeNull()
     expect(document.querySelector('[data-part="run-history-open"][data-run-id="r_1"]')).toBeNull()
   })

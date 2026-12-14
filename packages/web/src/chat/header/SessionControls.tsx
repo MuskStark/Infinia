@@ -31,7 +31,7 @@ export function SessionControls({ sessionId }: SessionControlsProps) {
   }
 
   return (
-    <div data-slot="session-controls" className="flex items-center gap-2.5">
+    <div data-slot="session-controls" className="flex items-center gap-1.5">
       <ModelPicker
         defaultModelId={controls.defaultModelId}
         models={controls.models}

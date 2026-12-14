@@ -3,9 +3,10 @@
 // `GET /workflows/:id/runs?limit=1`). One `useQueries` fan collects the
 // per-workflow latest runs so both the list bar and the recent-runs table
 // read the same cache. Shared by the list page and the run panel page.
+import { useEffect, useRef, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import type { Api, ApiError } from '@infinia/v2-client'
-import type { Run, Workflow, WorkflowList } from '@infinia/v2-protocol'
+import type { Run, RunList, Workflow, WorkflowList } from '@infinia/v2-protocol'
 
 import { useOptionalApi } from '../../chat/session/api.js'
 
@@ -78,6 +79,105 @@ export function useWorkflowListData(apiOverride?: Api | null | undefined): Workf
     error: workflowsQuery.error,
     reload: () => {
       void workflowsQuery.refetch()
+    },
+  }
+}
+
+// ——— run history pagination (card W5, ui-workflow R26) ———
+
+/** R26: the first history page and every 加载更多 page fetch 20 entries. */
+export const WORKFLOW_RUNS_PAGE_LIMIT = 20
+
+export interface WorkflowRunsPages {
+  /** Every loaded page concatenated, newest first. */
+  runs: Run[]
+  /** The last answer's cursor; null once the history is exhausted. */
+  nextCursor: string | null
+  /** True only while no page has data yet (the first load). */
+  loading: boolean
+  /** True while the trailing page request is in flight. */
+  loadingMore: boolean
+  error: ApiError | null
+  reload(): void
+  /** Appends the next page; a no-op without a cursor (R26). */
+  loadMore(): void
+}
+
+/**
+ * Cursor pagination over `GET /workflows/:id/runs` (R26): the first page
+ * fetches 20 entries, 加载更多 appends the next page keyed by the previous
+ * answer's `nextCursor`. Pages are separate cache entries under the shared
+ * `workflowRunsKey` prefix, so the run-panel invalidations still refetch
+ * every loaded page.
+ */
+/** How often the head page of a workflow's run history refetches. */
+export const WORKFLOW_RUNS_POLL_MS = 5000
+
+export function useWorkflowRunsPages(
+  apiOverride: Api | null | undefined,
+  workflowId: string,
+): WorkflowRunsPages {
+  const contextApi = useOptionalApi()
+  const api = apiOverride ?? contextApi
+  // One entry per loaded page: the head page has no cursor, the rest carry
+  // the cursor they were fetched with. A workflow switch restarts at the head.
+  const [pages, setPages] = useState<readonly string[]>([])
+  useEffect(() => {
+    setPages([])
+  }, [workflowId])
+
+  const queries = useQueries({
+    queries: [null, ...pages].map((cursor) => ({
+      queryKey: [...workflowRunsKey(workflowId), cursor ?? 'head'] as const,
+      enabled: api !== null,
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        requireWorkflowApi(api).workflows.listRuns(
+          workflowId,
+          { limit: WORKFLOW_RUNS_PAGE_LIMIT, ...(cursor === null ? {} : { cursor }) },
+          { signal },
+        ),
+        // The head page follows runs this panel did not start itself (a webhook
+        // or schedule delivery); older pages only load on demand.
+        ...(cursor === null ? { refetchInterval: WORKFLOW_RUNS_POLL_MS } : {}),
+    })),
+  })
+
+  // The useQueries result array has an unstable identity (a fresh object per
+  // render), so a plain `useMemo(…, [queries])` recomputes every render and
+  // hands the page a new `runs` array each time — its snapshot effect keys on
+  // that and would loop forever. The query results themselves (`query.data`)
+  // are referentially stable between refetches, so the concatenated list is
+  // cached on those identities instead.
+  const pageDatas = queries.map((query) => query.data)
+  const runsCache = useRef<{ datas: (RunList | undefined)[]; runs: Run[] }>({ datas: [], runs: [] })
+  if (
+    runsCache.current.datas.length !== pageDatas.length ||
+    pageDatas.some((data, index) => runsCache.current.datas[index] !== data)
+  ) {
+    runsCache.current = { datas: pageDatas, runs: pageDatas.flatMap((data) => data?.items ?? []) }
+  }
+  const runs = runsCache.current.runs
+
+  const last = queries[queries.length - 1]
+  const nextCursor = last?.data?.nextCursor ?? null
+  const loading = api !== null && queries.every((query) => query.isPending)
+  const loadingMore = queries.length > 1 && (last?.isPending ?? false)
+  // `fetchResource` rejects with ApiError; the queries' generic Error degrades
+  // to the same instance, so the cast only restores the precise type.
+  const error = (queries.find((query) => query.error !== null)?.error ?? null) as ApiError | null
+
+  return {
+    runs,
+    nextCursor,
+    loading,
+    loadingMore,
+    error,
+    reload: () => {
+      for (const query of queries) void query.refetch()
+    },
+    loadMore: () => {
+      if (nextCursor === null) return
+      setPages((current) => (current[current.length - 1] === nextCursor ? current : [...current, nextCursor]))
     },
   }
 }

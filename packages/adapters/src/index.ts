@@ -150,3 +150,10 @@ export {
   createWebDavTransport,
 } from './data/index.js'
 export { createZipCodec, crc32, packZip, unpackZip, ZIP_MAGIC } from './data/index.js'
+
+// Card C2 (specs/computer S-26): the `ComputerPort` adapter over the upstream
+// `@cherrystudio/computer-use` runtime — the lazy client lifecycle, the
+// platform matrix (R5), the screenshot ladder (R11) and the wire-type
+// mapping with the R15 error rules.
+export { createComputerPort } from './computer/index.js'
+export type { ComputerPortDeps, ComputerRuntimeClient, ObserveStateInput } from './computer/index.js'

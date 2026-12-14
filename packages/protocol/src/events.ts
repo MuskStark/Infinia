@@ -245,6 +245,10 @@ export const EventSchema = z.discriminatedUnion('type', [
       stepId: z.string(),
       status: z.string(),
       output: z.unknown().optional(),
+      // 〔2026-12-14 · S-10 R24〕step timestamps: `startedAt` on the running
+      // frame, `finishedAt` on completed/failed; skipped frames carry neither.
+      startedAt: z.iso.datetime().optional(),
+      finishedAt: z.iso.datetime().optional(),
     }),
   ),
   // 〔2026-12-13 · S-10 R22〕one frame per model request a run causes that no

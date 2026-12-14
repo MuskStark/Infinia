@@ -209,11 +209,16 @@ function renderChatSection(options: { models?: Model[] } = {}): {
   return { requests: record, queryClient }
 }
 
-/** Opens the default-model dropdown; content renders in a portal afterwards. */
+/** Opens the default-model panel (card U-E: dialog, not the old radio menu); content renders in a portal afterwards. */
 async function openModelMenu(): Promise<void> {
   await screen.findByRole('button', { name: '选择模型' })
-  fireEvent.keyDown(screen.getByRole('button', { name: '选择模型' }), { key: 'Enter' })
-  await screen.findByRole('menu')
+  fireEvent.click(screen.getByRole('button', { name: '选择模型' }))
+  await screen.findByRole('dialog')
+}
+
+/** The panel option row of one model id (card U-E). */
+function optionOf(modelId: string): HTMLElement {
+  return document.querySelector(`[data-part="model-picker-option"][data-model-id="${modelId}"]`) as HTMLElement
 }
 
 describe('ChatSettingsPage default model + sandbox (specs/web R28)', () => {
@@ -232,7 +237,7 @@ describe('ChatSettingsPage default model + sandbox (specs/web R28)', () => {
     const { requests } = renderChatSection()
     await openModelMenu()
     expect(document.querySelector('[data-part="model-picker-group"][data-provider="p_openai"]')).not.toBeNull()
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'GPT-5' }))
+    fireEvent.click(optionOf('gpt-5'))
     await waitFor(() => {
       const patches = requests.filter((r) => r.method === 'PATCH' && r.url.pathname === '/api/v1/settings')
       expect(patches).toHaveLength(1)

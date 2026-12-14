@@ -27,6 +27,8 @@ export interface WorkflowListBarProps {
   onSelect(workflowId: string): void
   /** The header 「+」 and the empty-state button. */
   onNew(): void
+  /** The row's 编辑 chip (ui-workflow R22); navigates to the editor mode. */
+  onEdit?(workflowId: string): void
 }
 
 const BAR_CLASS =
@@ -49,6 +51,11 @@ const NAME_CLASS = 'text-[length:var(--fs-14)] font-medium text-[color:var(--tex
 
 const SUB_CLASS = 'mt-0.5 text-[length:var(--fs-12)] text-[color:var(--text-3)]'
 
+const ROW_EDIT_CLASS =
+  'h-6 shrink-0 cursor-pointer rounded-[var(--r-sm)] border border-[color:var(--border-strong)] ' +
+  'bg-[color:var(--bg)] px-1.5 text-[length:var(--fs-12)] text-[color:var(--text-2)] ' +
+  'transition-colors hover:bg-[color:var(--bg-hover)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none'
+
 function PlusIcon(): ReactNode {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16" className="h-4 w-4">
@@ -66,6 +73,7 @@ export function WorkflowListBar({
   filter,
   onSelect,
   onNew,
+  onEdit,
 }: WorkflowListBarProps): ReactNode {
   const { t } = useTranslation()
   const needle = filter.trim().toLowerCase()
@@ -134,7 +142,7 @@ export function WorkflowListBar({
             {visible.map((row) => {
               const status = row.latestRun?.status
               return (
-                <li key={row.workflow.id}>
+                <li key={row.workflow.id} className="flex items-center gap-1">
                   <button
                     type="button"
                     data-part="workflow-row"
@@ -156,6 +164,19 @@ export function WorkflowListBar({
                     </span>
                     <RunStatusDot tone={runDotTone(status)} label={t(runStatusLabelKey(status))} />
                   </button>
+                  {onEdit !== undefined ? (
+                    <button
+                      type="button"
+                      data-part="workflow-row-edit"
+                      data-workflow-id={row.workflow.id}
+                      onClick={() => {
+                        onEdit(row.workflow.id)
+                      }}
+                      className={ROW_EDIT_CLASS}
+                    >
+                      {t('app.workflow.run.edit')}
+                    </button>
+                  ) : null}
                 </li>
               )
             })}

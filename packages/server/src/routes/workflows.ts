@@ -4,6 +4,7 @@ import {
   ResumeRunBodySchema,
   StartRunBodySchema,
   UpdateWorkflowBodySchema,
+  ValidateWorkflowBodySchema,
   WorkflowDocumentSchema,
   WorkflowGraphSchema,
   type CreateWorkflowBody,
@@ -14,8 +15,10 @@ import {
   type StartRunBody,
   type UpdateWorkflowBody,
   type Workflow,
+  type WorkflowGraph,
   type WorkflowList,
   type WorkflowTemplateList,
+  type WorkflowValidation,
 } from '@infinia/v2-protocol'
 import type { FastifyInstance } from 'fastify'
 
@@ -76,6 +79,13 @@ export interface WorkflowRoutesDeps {
   listWorkflowTemplates(query: PageQuery): Promise<WorkflowTemplateList>
   /** `POST /workflows/import` — receives the `{name, graph}` subset after the envelope gate (R21). */
   importWorkflow(body: ImportWorkflowBody): Promise<WorkflowCompileResult<Workflow>>
+  /**
+   * `POST /workflows/validate` (specs/http 路由表补记, ui-workflow R19; card
+   * W2) — the same validation the save routes answer 422 with, reported as
+   * data: `{valid, errors:[{code, message, nodeId?}]}`. The workflow does not
+   * need to exist and the route itself never answers 422.
+   */
+  validateWorkflow(graph: WorkflowGraph): Promise<WorkflowValidation>
   /**
    * `POST /workflows/:id/runs` — accepted asynchronously (202, R22). Validates
    * the start input against the `start` fields (S-10 E18 → compile failure)
@@ -171,6 +181,14 @@ export function registerWorkflowRoutes(app: FastifyInstance, deps: WorkflowRoute
   app.post('/api/v1/workflows/import', async (request, reply) => {
     const body = parseImportDocument(request.body)
     return reply.code(201).send(unwrapWorkflow(await deps.importWorkflow(body)))
+  })
+
+  // POST /api/v1/workflows/validate — the save-path validation as data
+  // (ui-workflow R19): 200 {valid, errors}, never 422; the workflow need not exist.
+  app.post('/api/v1/workflows/validate', async (request) => {
+    const parsed = ValidateWorkflowBodySchema.safeParse(request.body)
+    if (!parsed.success) throw invalidBody(parsed.error)
+    return deps.validateWorkflow(parsed.data.graph)
   })
 
   // GET /api/v1/workflows/:id — the export document (R21).

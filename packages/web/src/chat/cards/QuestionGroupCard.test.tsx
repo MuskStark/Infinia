@@ -99,6 +99,23 @@ describe('QuestionGroupCard', () => {
     expect(container.querySelectorAll('[data-part="question-header-badge"]')).toHaveLength(0)
   })
 
+  // Card U-D (Cherry AskUserQuestionComposer option rows): the members'
+  // choices render as the same numbered full-width rows the single card uses.
+  it('renders member choices as numbered full-width option rows (card U-D)', () => {
+    const { container } = render(
+      <QuestionGroupCard questions={[groupQuestion('q_1', 1), groupQuestion('q_2', 2)]} />,
+    )
+    const rows = container.querySelectorAll('[data-part="question-option"]')
+    expect(rows).toHaveLength(2)
+    const first = rows[0] as HTMLElement
+    expect(first.className).toContain('min-h-[44px]')
+    expect(first.className).toContain('rounded-[12px]')
+    expect(first.querySelector('span[aria-hidden="true"]')?.textContent).toBe('1')
+    fireEvent.click(screen.getByRole('radio', { name: '选项甲-1' }))
+    expect(first.getAttribute('data-selected')).toBe('true')
+    expect(first.className).toContain('bg-[color:var(--accent-soft)]')
+  })
+
   it('submit stays disabled until every member is answered or skipped', () => {
     render(<QuestionGroupCard questions={[groupQuestion('q_1', 1), groupQuestion('q_2', 2)]} />)
     expect(submitButton().disabled).toBe(true)
@@ -224,6 +241,8 @@ describe('QuestionGroupCard', () => {
 })
 
 // --- MessageList wiring: grouped frames fold into one growing group card ----
+// (Card U-F: while pending the card mounts in the composer slot; the tests
+// below check the transcript's settled record and the slot tests the live one.)
 
 let seq = 0
 const groupAsked = (
@@ -256,83 +275,92 @@ const groupAsked = (
   },
 })
 
+const plainQuestionAsked = (questionId: string): Event => ({
+  seq: ++seq,
+  ts: TS,
+  sessionId: SID,
+  turnId: 't_1',
+  type: 'question.asked',
+  payload: {
+    id: questionId,
+    sessionId: SID,
+    turnId: 't_1',
+    text: '继续改还是先跑测试？',
+    choices: [
+      { id: 'c_continue', label: '继续改' },
+      { id: 'c_test', label: '先跑测试' },
+    ],
+    cardinality: 'single',
+    allowFreeText: true,
+  },
+})
+
+const memberAnswered = (questionId: string, choiceId: string): Event => ({
+  seq: ++seq,
+  ts: TS,
+  sessionId: SID,
+  turnId: 't_1',
+  type: 'question.answered',
+  payload: { questionId, answer: { choiceIds: [choiceId] } },
+})
+
+const memberSkipped = (questionId: string): Event => ({
+  seq: ++seq,
+  ts: TS,
+  sessionId: SID,
+  turnId: 't_1',
+  type: 'question.answered',
+  payload: { questionId, skipped: true },
+})
+
 describe('MessageList question grouping (specs/web/SPEC.md R2/R5)', () => {
   let feed: ReturnType<typeof createFeed>
 
-  it('renders one growing group card for consecutive grouped frames, and never separate cards', () => {
-    const onAnswerQuestions = vi.fn<(answers: readonly BatchAnswerItem[]) => void>()
-    feed = createFeed({ onAnswerQuestions, sessionId: SID })
+  // Card U-F: while members are open the group collects answers in the
+  // composer slot, so the transcript renders NO card for it; once every
+  // member is answered or skipped the completed record renders exactly once
+  // — one group card, never separate cards (the batch submission itself is
+  // wired in the slot; PendingRequestSlot.test.tsx pins that POST).
+  it('renders no pending group card, and one completed group card once every member settles', () => {
+    feed = createFeed({ sessionId: SID })
     feed.mount()
-    // First member arrives: the card exists, but no navigation yet (one member).
+    // First member arrives: pending — nothing in the transcript.
     feed.feed(groupAsked('q_1', 'call_1', 1, 2))
-    expect(feed.container().querySelectorAll('[data-part="question-group-card"]')).toHaveLength(1)
+    expect(feed.container().querySelectorAll('[data-part="question-group-card"]')).toHaveLength(0)
     expect(feed.container().querySelectorAll('[data-part="question-card"]')).toHaveLength(0)
-    expect(screen.queryByText('1 / 2')).toBeNull()
 
-    // Second member arrives: same card grows, position text appears.
+    // Second member arrives: still pending — still no card.
     feed.feed(groupAsked('q_2', 'call_1', 2, 2))
+    expect(feed.container().querySelectorAll('[data-part="question-group-card"]')).toHaveLength(0)
+
+    // Both members settle: ONE completed group card, no single cards beside it.
+    feed.feed(memberAnswered('q_1', 'q_1_a'), memberSkipped('q_2'))
     expect(feed.container().querySelectorAll('[data-part="question-group-card"]')).toHaveLength(1)
     expect(feed.container().querySelectorAll('[data-part="question-card"]')).toHaveLength(0)
-    expect(positionText()).toBe('1 / 2')
-    expect(screen.queryByText('问题2：选哪个？')).toBeNull()
-
-    // Submitting from the list wires the batch callback with both items.
-    fireEvent.click(screen.getByRole('radio', { name: '选项甲-1' }))
-    fireEvent.click(nextButton())
-    fireEvent.click(skipButton())
-    fireEvent.click(submitButton())
-    expect(onAnswerQuestions).toHaveBeenCalledTimes(1)
-    expect(onAnswerQuestions).toHaveBeenCalledWith([
-      { questionId: 'q_1', choiceIds: ['q_1_a'] },
-      { questionId: 'q_2', skipped: true },
-    ])
+    expect(feed.container().querySelector('[data-part="question-group-card"]')?.getAttribute('data-group-id')).toBe('call_1')
+    expect(feed.container().querySelector('[data-part="question-group-card"]')?.getAttribute('data-answered')).toBe('true')
+    expect(feed.container().querySelectorAll('[data-part="question-answer-row"]')).toHaveLength(2)
+    expect(screen.getByText('已跳过')).toBeTruthy()
   })
 
-  it('a question without a group keeps the single flow through answerQuestion', () => {
-    const onAnswerQuestion = vi.fn<(questionId: string, answer: { choiceIds: string[] }) => void>()
-    const onAnswerQuestions = vi.fn<(answers: readonly BatchAnswerItem[]) => void>()
-    feed = createFeed({ onAnswerQuestion, onAnswerQuestions, sessionId: SID })
+  // Card U-F: a single-member group and a plain question alike collect
+  // answers in the composer slot; their settled records keep the right card
+  // shapes here (group shape for the grouped one, single card otherwise).
+  it('a question without a group keeps the single card shape once settled, like the group shape', () => {
+    feed = createFeed({ sessionId: SID })
     feed.mount()
-    feed.feed(groupAsked('q_9', 'call_9', 1, 1))
-    // A single-member group still renders the GROUP card shape (one submit).
-    expect(feed.container().querySelectorAll('[data-part="question-group-card"]')).toHaveLength(1)
-    expect(feed.container().querySelectorAll('[data-part="question-card"]')).toHaveLength(0)
-    fireEvent.click(screen.getByRole('radio', { name: '选项甲-1' }))
-    fireEvent.click(submitButton())
-    expect(onAnswerQuestions).toHaveBeenCalledTimes(1)
-    expect(onAnswerQuestions).toHaveBeenCalledWith([{ questionId: 'q_9', choiceIds: ['q_9_a'] }])
-    expect(onAnswerQuestion).not.toHaveBeenCalled()
-
-    // The plain F2.9 card (no groupId) is untouched: same single flow as before.
-    onAnswerQuestions.mockClear()
-    cleanup()
-    feed = createFeed({ onAnswerQuestion, onAnswerQuestions, sessionId: SID })
-    feed.mount()
-    feed.feed({
-      seq: ++seq,
-      ts: TS,
-      sessionId: SID,
-      turnId: 't_1',
-      type: 'question.asked',
-      payload: {
-        id: 'q_plain',
-        sessionId: SID,
-        turnId: 't_1',
-        text: '继续改还是先跑测试？',
-        choices: [
-          { id: 'c_continue', label: '继续改' },
-          { id: 'c_test', label: '先跑测试' },
-        ],
-        cardinality: 'single',
-        allowFreeText: true,
-      },
-    })
-    expect(feed.container().querySelectorAll('[data-part="question-card"]')).toHaveLength(1)
+    feed.feed(groupAsked('q_9', 'call_9', 1, 1), plainQuestionAsked('q_plain'))
+    // Both pending: no cards in the transcript at all.
     expect(feed.container().querySelectorAll('[data-part="question-group-card"]')).toHaveLength(0)
-    fireEvent.click(screen.getByRole('radio', { name: '先跑测试' }))
-    fireEvent.click(screen.getByRole('button', { name: '提交回答' }))
-    expect(onAnswerQuestion).toHaveBeenCalledTimes(1)
-    expect(onAnswerQuestion).toHaveBeenCalledWith('q_plain', { choiceIds: ['c_test'] })
-    expect(onAnswerQuestions).not.toHaveBeenCalled()
+    expect(feed.container().querySelectorAll('[data-part="question-card"]')).toHaveLength(0)
+
+    feed.feed(memberAnswered('q_9', 'q_9_a'), memberAnswered('q_plain', 'c_test'))
+    // A settled single-member group keeps the GROUP card shape.
+    expect(feed.container().querySelectorAll('[data-part="question-group-card"]')).toHaveLength(1)
+    expect(feed.container().querySelector('[data-part="question-group-card"]')?.getAttribute('data-answered')).toBe('true')
+    // The plain F2.9 card (no groupId) keeps the single card shape.
+    expect(feed.container().querySelectorAll('[data-part="question-card"]')).toHaveLength(1)
+    expect(feed.container().querySelector('[data-part="question-card"]')?.getAttribute('data-question-id')).toBe('q_plain')
+    expect(feed.container().querySelector('[data-part="question-card"]')?.getAttribute('data-answered')).toBe('true')
   })
 })

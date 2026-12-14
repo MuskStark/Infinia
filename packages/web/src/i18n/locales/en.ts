@@ -18,7 +18,9 @@ import budgetEn from './segments/budget-en.js'
 import connectionEn from './segments/connection-en.js'
 import webSearchEn from './segments/webSearch-en.js'; import generalExtEn from './segments/generalExt-en.js'; import dataEn from './segments/data-en.js'; import notificationsExtEn from './segments/notificationsExt-en.js'; import shortcutsExtEn from './segments/shortcutsExt-en.js'
 // 〔2026-12-13 · 卡 U21〕wired appearance preferences (specs/web R151).
-import appearanceExtEn from '../../settings/segments/appearanceExt-en.js'
+import appearanceExtEn from '../../settings/segments/appearanceExt-en.js'; import chatSidebarEn from './segments/chatSidebar-en.js'; import chatHeaderEn from './segments/chatHeader-en.js'; import chatMessagesEn from './segments/chatMessages-en.js'; import chatComposerEn from './segments/chatComposer-en.js'
+// 〔2026-12-14 · card W4〕canvas editor (ui-workflow R15–R22).
+import workflowEditorEn from './segments/workflowEditor-en.js'
 
 const en = {
   'app.name': 'Infinia',
@@ -109,7 +111,7 @@ const en = {
   'app.chat.status.awaitingApproval': 'Waiting for your approval',
   'app.chat.status.awaitingAnswer': 'Waiting for your answer',
   'app.chat.reasoning.title': 'Deep thought',
-  'app.chat.reasoning.thinking': 'Thinking',
+  'app.chat.reasoning.thinking': 'Let me think this through',
   'app.chat.reasoning.thought': 'Deep thought (took {{seconds}}s)',
   'app.chat.user.avatar': 'User avatar',
 
@@ -141,8 +143,6 @@ const en = {
   'app.chat.approval.resolvedBy.timeout': 'Timed out and closed as denied',
   'app.chat.approval.resolvedBy.cancel': 'Turn was cancelled; approval closed',
   'app.chat.approval.resolvedBy.hook': 'Resolved by hook',
-  'app.chat.approval.composerBlocked':
-    'An action is awaiting your approval — resolve it to keep sending.',
   'app.chat.approval.resolveFailed': 'Submitting the decision failed. Please try again.',
   'app.chat.approval.reason.read': 'Reading workspace content needs your approval under the current sandbox level.',
   'app.chat.approval.reason.write': 'Writing workspace content needs your approval under the current sandbox level.',
@@ -220,6 +220,7 @@ const en = {
   'app.chat.tool.name.fetch': 'Fetch page',
   'app.chat.tool.name.search-web': 'Web search',
   'app.chat.tool.name.ask-user': 'Ask the user',
+  'app.chat.tool.name.computer': 'Computer',
   'app.chat.tool.truncated': 'Truncated',
   'app.chat.tool.copy': 'Copy',
   'app.chat.tool.copied': 'Copied',
@@ -483,14 +484,16 @@ const merged: typeof en &
   typeof appearanceEn &
   typeof mcpAppsEn & typeof storeEn & typeof accountEn & typeof storeConfigEn &
   typeof budgetEn & typeof dataEn & typeof generalExtEn & typeof notificationsExtEn & typeof shortcutsExtEn &
-  typeof appearanceExtEn = {
+  typeof appearanceExtEn &
+  typeof workflowEditorEn = {
   ...en,
   ...toolsEn, ...workflowEn,
   ...settingsEn, ...providersEn,
   ...setupEn, ...pagesEn,
   ...appearanceEn,
   ...mcpAppsEn,
-  ...storeEn, ...accountEn, ...storeConfigEn, ...budgetEn, ...connectionEn, ...webSearchEn, ...generalExtEn, ...dataEn, ...notificationsExtEn, ...shortcutsExtEn, ...appearanceExtEn,
+  ...storeEn, ...accountEn, ...storeConfigEn, ...budgetEn, ...connectionEn, ...webSearchEn, ...generalExtEn, ...dataEn, ...notificationsExtEn, ...shortcutsExtEn, ...appearanceExtEn, ...chatSidebarEn, ...chatHeaderEn, ...chatMessagesEn, ...chatComposerEn,
+  ...workflowEditorEn,
 }
 
 export default merged

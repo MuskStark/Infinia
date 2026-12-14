@@ -1,10 +1,12 @@
 /*
- * F3.2 JSON source editor acceptance (R3, first tier of 编辑): opening the
- * editor shows the serialized graph; a non-JSON text fails client-side with
- * an inline error and no request; a server 422 lists `details.errors[]`
- * (code + message) and keeps the editor open; a valid graph PUTs
- * {name, graph} and closes with a saved toast. Fake fetch — no network, and
- * no run stream: the workflow has no runs yet, so nothing subscribes.
+ * F3.2/W4 editor acceptance through the JSON mode (ui-workflow R3/R15):
+ * opening 编辑 shows the canvas editor; switching to JSON shows the
+ * serialized graph; a non-JSON text fails client-side with an inline error
+ * and no request; a server 422 lists `details.errors[]` (code + message) and
+ * keeps the editor open; a valid graph PUTs {name, graph} with a saved toast
+ * and re-disables 保存 (the editor stays open — R15's edit mode persists).
+ * Fake fetch — no network, and no run stream: the workflow has no runs yet,
+ * so nothing subscribes.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -18,7 +20,7 @@ import {
   createRouter,
 } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { ToastHost } from '@infinia/v2-ui'
+import { DialogHost, ToastHost } from '@infinia/v2-ui'
 
 import { initI18n } from '../../i18n/index.js'
 import { ApiProvider } from '../../chat/session/api.js'
@@ -64,6 +66,12 @@ function editorWorld(): {
     if (request.method === 'GET' && pathname === '/api/v1/workflows/w_1/runs') {
       return jsonResponse(200, { items: [], nextCursor: null })
     }
+    if (request.method === 'POST' && pathname === '/api/v1/workflows/validate') {
+      return jsonResponse(200, { valid: true, errors: [] })
+    }
+    if (request.method === 'GET' && pathname === '/api/v1/mcp/servers') {
+      return jsonResponse(200, { items: [], nextCursor: null })
+    }
     if (request.method === 'PUT' && pathname === '/api/v1/workflows/w_1') {
       const body = JSON.parse(request.bodyText ?? '{}') as { graph?: { nodes?: Array<{ tool?: string }> } }
       if (JSON.stringify(body.graph ?? {}).includes('ghost-tool')) {
@@ -102,18 +110,25 @@ function renderRunPage(handler: FetchHandler): void {
     <QueryClientProvider client={queryClient}>
       <ApiProvider api={fake.api}>
         <ToastHost labels={{ close: '关闭' }}>
-          <RouterProvider router={router} />
+          <DialogHost>
+            <RouterProvider router={router} />
+          </DialogHost>
         </ToastHost>
       </ApiProvider>
     </QueryClientProvider>,
   )
 }
 
-async function openEditor(): Promise<HTMLTextAreaElement> {
+/** Opens the edit mode and switches it to the JSON view. */
+async function openJsonView(): Promise<HTMLTextAreaElement> {
   await waitFor(() => {
     expect(document.querySelector('[data-part="run-edit"]')).not.toBeNull()
   })
   fireEvent.click(document.querySelector('[data-part="run-edit"]') as HTMLElement)
+  await waitFor(() => {
+    expect(document.querySelector('[data-part="editor-mode-json"]')).not.toBeNull()
+  })
+  fireEvent.click(document.querySelector('[data-part="editor-mode-json"]') as HTMLElement)
   return await waitFor(() => {
     const found = document.querySelector('[data-part="source-editor-text"]')
     expect(found).not.toBeNull()
@@ -121,24 +136,24 @@ async function openEditor(): Promise<HTMLTextAreaElement> {
   })
 }
 
-describe('WorkflowRunPage source editor (F3.2 R3)', () => {
+const saveButton = (): HTMLButtonElement => document.querySelector('[data-part="editor-save"]') as HTMLButtonElement
+
+describe('WorkflowRunPage editor JSON mode (F3.2 R3 / W4 R15)', () => {
   it('labels the editor buttons with localized copy, never a raw i18n key', async () => {
     renderRunPage(editorWorld().handler)
-    await openEditor()
-    const save = document.querySelector('[data-part="source-editor-save"]') as HTMLElement
-    expect(save.textContent).toBe('保存')
-    const close = document.querySelector('[data-part="source-editor-close"]') as HTMLElement
-    expect(close.textContent).toBe('关闭')
+    await openJsonView()
+    expect(saveButton().textContent).toBe('保存')
+    expect(document.querySelector('[data-part="editor-discard"]')?.textContent).toBe('放弃')
   })
 
   it('opens with the serialized graph, rejects non-JSON locally without a request', async () => {
     const world = editorWorld()
     renderRunPage(world.handler)
-    const textarea = await openEditor()
+    const textarea = await openJsonView()
     expect(textarea.value).toContain('"read"')
 
     fireEvent.change(textarea, { target: { value: '{bad' } })
-    fireEvent.click(document.querySelector('[data-part="source-editor-save"]') as HTMLElement)
+    fireEvent.click(saveButton())
     await waitFor(() => {
       expect(document.querySelector('[data-part="source-editor-parse-error"]')).not.toBeNull()
     })
@@ -150,11 +165,11 @@ describe('WorkflowRunPage source editor (F3.2 R3)', () => {
   it('lists the 422 diagnostics (code + message) and keeps the editor open', async () => {
     const world = editorWorld()
     renderRunPage(world.handler)
-    const textarea = await openEditor()
+    const textarea = await openJsonView()
     const broken = JSON.parse(JSON.stringify(WORKFLOW.graph)) as { nodes: Array<{ tool?: string }> }
     broken.nodes[1]!.tool = 'ghost-tool'
     fireEvent.change(textarea, { target: { value: JSON.stringify(broken) } })
-    fireEvent.click(document.querySelector('[data-part="source-editor-save"]') as HTMLElement)
+    fireEvent.click(saveButton())
     await waitFor(() => {
       const list = document.querySelector('[data-part="source-editor-diagnostics"]')
       expect(list).not.toBeNull()
@@ -166,22 +181,24 @@ describe('WorkflowRunPage source editor (F3.2 R3)', () => {
     expect(put?.pathname).toBe('/api/v1/workflows/w_1')
   })
 
-  it('saves a valid graph through PUT {name, graph} and closes the editor', async () => {
+  it('saves a valid graph through PUT {name, graph}, toasts, and re-disables 保存', async () => {
     const world = editorWorld()
     renderRunPage(world.handler)
-    const textarea = await openEditor()
+    const textarea = await openJsonView()
     const graph = JSON.parse(JSON.stringify(WORKFLOW.graph))
     fireEvent.change(textarea, { target: { value: JSON.stringify(graph) } })
-    fireEvent.click(document.querySelector('[data-part="source-editor-save"]') as HTMLElement)
+    fireEvent.click(saveButton())
     expect(await screen.findByText('已保存')).toBeTruthy()
-    await waitFor(() => {
-      expect(document.querySelector('[data-part="source-editor-text"]')).toBeNull()
-    })
     // The PUT body carries the workflow name next to the parsed graph.
     const puts = world.requests.filter((request) => request.method === 'PUT')
     expect(puts.length).toBe(1)
     const body = JSON.parse(puts[0]?.bodyText ?? '{}') as { name?: string; graph?: unknown }
     expect(body.name).toBe('发布前检查')
     expect(body.graph).toEqual(WORKFLOW.graph)
+    // R15: the edit mode stays; the saved snapshot re-disables 保存.
+    expect(document.querySelector('[data-part="source-editor-text"]')).not.toBeNull()
+    await waitFor(() => {
+      expect(saveButton().disabled).toBe(true)
+    })
   })
 })

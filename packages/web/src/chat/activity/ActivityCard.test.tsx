@@ -1,7 +1,8 @@
 /*
  * Card F2.6 acceptance, revised for card U9 / specs/web R97 (Cherry tool
- * cards): the seven states each render once (derived from real activity +
- * approval shapes produced by the client reducer) with their status-pill
+ * cards) and card U-D (plain status text in the GenericTools tones): the
+ * seven states each render once (derived from real activity +
+ * approval shapes produced by the client reducer) with their status text
  * tones, every call renders as its own compact bordered card (no ledger
  * header, no concise/detailed toggle), clicking a card fires onLoadDetail
  * and shows a loading state, the arriving detail renders, and the R11/R23
@@ -215,7 +216,7 @@ describe('ActivityCard tool cards (specs/web R97)', () => {
     expect(pill.className).not.toContain('--danger')
   })
 
-  it('colors a running card with the primary pill and the 进行中 label', () => {
+  it('colors a running card with the accent status text and the 进行中 label', () => {
     const { container } = renderCard([runningCall()])
     const pill = pillOf(container, 'c_run')
     expect(pill.getAttribute('data-state')).toBe('running')
@@ -223,7 +224,9 @@ describe('ActivityCard tool cards (specs/web R97)', () => {
     expect(pill.textContent).toBe('进行中')
   })
 
-  it('renders an awaiting card with the warning pill and the 等待批准 label', () => {
+  // Our tokens have no --warning, so the awaiting state falls back to the
+  // accent tone (card U-D; Cherry GenericTools maps awaiting to --warning).
+  it('renders an awaiting card with the accent fallback for the warning tone and the 等待批准 label', () => {
     const { container } = renderCard([awaitingCall()])
     const pill = pillOf(container, 'c_wait')
     expect(pill.getAttribute('data-state')).toBe('awaiting-approval')
@@ -232,23 +235,41 @@ describe('ActivityCard tool cards (specs/web R97)', () => {
     expect(rowOf(container, 'c_wait').getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('renders a failed card with the danger pill, its triangle and duration', () => {
+  // Card U-D (Cherry GenericTools' StatusIndicator): failures read as plain
+  // muted text with the small triangle — the danger pill is gone.
+  it('renders a failed card with the muted status text, its triangle and duration', () => {
     const { container } = renderCard([failedCall()])
     const pill = pillOf(container, 'c_fail')
     expect(pill.getAttribute('data-state')).toBe('failed')
-    expect(pill.className).toContain('--danger')
+    expect(pill.className).toContain('--text-3')
+    expect(pill.className).not.toContain('--danger')
     expect(pill.querySelector('svg')).not.toBeNull()
     expect(cardOf(container, 'c_fail').textContent).toContain('0.3 秒')
     expect(cardOf(container, 'c_fail').textContent).toContain('运行')
   })
 
-  it('renders a denied card with the neutral pill', () => {
+  it('renders a denied card with the neutral status text', () => {
     const { container } = renderCard([deniedCall()])
     const pill = pillOf(container, 'c_deny')
     expect(pill.getAttribute('data-state')).toBe('denied')
     expect(pill.className).toContain('--text-2')
     expect(pill.className).not.toContain('--danger')
     expect(pill.textContent).toBe('已拒绝')
+  })
+
+  // Card U-D (Cherry GenericTools): the indicator is plain coloured text —
+  // no pill background, padding or rounding.
+  it('renders the status indicator without pill chrome (card U-D)', () => {
+    const { container } = renderCard([succeededCall(), runningCall()])
+    for (const callId of ['c_ok', 'c_run']) {
+      const pill = pillOf(container, callId)
+      expect(pill.className).not.toContain('rounded-full')
+      expect(pill.className).not.toContain('px-2')
+      expect(pill.className).not.toContain('py-0.5')
+      expect(pill.className).not.toContain('--soft')
+      expect(pill.className).not.toContain('bg-[')
+      expect(pill.className).toContain('text-[length:var(--fs-12)]')
+    }
   })
 
   it('renders a cancelled card', () => {

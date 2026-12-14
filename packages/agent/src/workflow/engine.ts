@@ -9,11 +9,11 @@ import { trimPortsFor } from '../tools/sandbox-ports.js'
 import type { ToolContext } from '../tools/types.js'
 
 import { evaluateCondition } from './expr.js'
-import { isPlainObject } from './model.js'
-import type { CompiledStep, TemplateContext } from './model.js'
+import type { CompiledStep } from './model.js'
 import { approvalRequestedFrame, approvalResolvedFrame, FrameEmitter, runUpdatedFrame, runUsageFrame, stepUpdatedFrame } from './engine-frames.js'
-import { isStepReady, newExecution, pendingView, finalizeCancelledOffline, toJsonValue } from './engine-execution.js'
-import type { Execution, PendingRunApproval, PreparedStep } from './engine-execution.js'
+import { isStepReady, newExecution, pendingView, finalizeCancelledOffline, toJsonValue, templateContextOf, finalizeCancelledRun, finishRun } from './engine-execution.js'
+import type { ApprovalWait, Execution, PendingRunApproval, PreparedStep, RunTransitionSeam } from './engine-execution.js'
+import { ApprovalTimeouts, DEFAULT_APPROVAL_TIMEOUT_MS } from './engine-approval-timeout.js'
 import { isTerminalRunStatus, WorkflowError } from './run-store.js'
 import type { WorkflowRunRecord, WorkflowRunStore } from './run-store.js'
 import { renderTemplate } from './template.js'
@@ -51,12 +51,16 @@ export interface WorkflowEngineDeps {
   onFrame?: (frame: Event) => void
   /** Approval seam: called with the `approval.requested` frame as it lands. */
   onApprovalRequired?: (frame: Event) => void
+  /** R23 approval-timeout budget in ms; default 120 000 (S-10 R23). Injectable for tests. */
+  approvalTimeoutMs?: number
 }
 
 export class WorkflowEngine {
   private readonly deps: WorkflowEngineDeps
   private readonly live = new Map<string, Execution>()
   private readonly emitter: FrameEmitter
+  private readonly approvalTimeouts: ApprovalTimeouts
+  private readonly transitions: RunTransitionSeam
 
   constructor(deps: WorkflowEngineDeps) {
     this.deps = deps
@@ -65,6 +69,22 @@ export class WorkflowEngine {
       onFrame: deps.onFrame,
       onApprovalRequired: deps.onApprovalRequired,
     })
+    this.approvalTimeouts = new ApprovalTimeouts(
+      deps.clock,
+      deps.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS,
+      {
+        emit: (exec, frame) => this.emit(exec, frame),
+        base: (exec) => this.base(exec),
+        failStep: (exec, step, error) => this.failStep(exec, step, error),
+        ensureLoop: (exec) => this.ensureLoop(exec),
+        wake: (exec) => this.wake(exec),
+      },
+    )
+    this.transitions = {
+      store: deps.store,
+      emit: (exec, frame) => this.emit(exec, frame),
+      base: (exec) => this.base(exec),
+    }
   }
 
   /**
@@ -97,18 +117,19 @@ export class WorkflowEngine {
     const exec = this.live.get(runId)
     if (exec === undefined) {
       // No live execution (crashed process before recovery): finalize from the log.
-      await this.finalizeCancelledOffline(record)
+      await finalizeCancelledOffline(this.deps.store, record, () => this.nowIso())
       return
     }
     exec.cancelled = true
     exec.controller.abort()
+    this.approvalTimeouts.disarmAll(exec) // R23: no timer survives a cancel.
     for (const wait of exec.approvals.values()) {
       await this.emit(exec, approvalResolvedFrame(this.base(exec), wait.approvalId, 'deny', 'cancel'))
     }
     exec.approvals.clear()
     this.wake(exec)
     if (exec.loopPromise !== null) await exec.loopPromise
-    else await this.finalizeCancelled(exec)
+    else await finalizeCancelledRun(this.transitions, exec)
     this.live.delete(runId)
   }
 
@@ -131,6 +152,7 @@ export class WorkflowEngine {
       throw new WorkflowError('APPROVAL_NOT_FOUND', `step "${stepId}" of run "${runId}" has no pending approval`)
     }
     exec.approvals.delete(stepId)
+    this.approvalTimeouts.disarm(exec, stepId) // R23: a user decision ends the wait now.
     await this.emit(exec, approvalResolvedFrame(this.base(exec), wait.approvalId, decision, 'user'))
     await this.emit(exec, runUpdatedFrame(this.base(exec), runId, 'running'))
     if (decision === 'deny') {
@@ -185,8 +207,11 @@ export class WorkflowEngine {
           exec.wake = resolve
         })
       }
-      if (exec.cancelled) await this.finalizeCancelled(exec)
-      else if (exec.approvals.size === 0) await this.finish(exec)
+      if (exec.cancelled) await finalizeCancelledRun(this.transitions, exec)
+      else if (exec.approvals.size === 0) {
+        await finishRun(this.transitions, exec)
+        this.live.delete(exec.record.id)
+      }
       // Pending approvals + nothing in flight: suspended in awaiting-approval
       // until resumeAfterApproval re-enters the loop.
     } finally {
@@ -235,18 +260,14 @@ export class WorkflowEngine {
   private async runStep(exec: Execution, step: CompiledStep): Promise<void> {
     if (exec.cancelled) return
     exec.states.set(step.stepId, 'running')
-    await this.emit(exec, stepUpdatedFrame(this.base(exec), exec.record.id, step.stepId, 'running'))
+    const base = this.base(exec)
+    // R24: entering `running` writes the step's startedAt (ISO, from the clock).
+    await this.emit(exec, stepUpdatedFrame(base, exec.record.id, step.stepId, 'running', { startedAt: base.ts }))
     if (step.kind === 'condition') await this.runConditionStep(exec, step)
     else await this.runToolPhase(exec, step)
   }
 
   // --- step bodies ----------------------------------------------------------
-
-  private contextOf(exec: Execution): TemplateContext {
-    const raw = exec.record.input
-    const input = isPlainObject(raw) ? (raw as Record<string, JsonValue>) : {}
-    return { input, nodes: exec.outputs }
-  }
 
   private async runConditionStep(exec: Execution, step: CompiledStep): Promise<void> {
     const expr = step.expr
@@ -254,7 +275,7 @@ export class WorkflowEngine {
       this.failStep(exec, step, { code: 'BAD_EXPR', message: `condition "${step.stepId}" has no expression` })
       return
     }
-    const context = this.contextOf(exec)
+    const context = templateContextOf(exec)
     const left = renderTemplate(expr.left, context)
     if (!left.ok) {
       this.failStep(exec, step, { code: left.code, message: `step "${step.stepId}": ${left.message}` })
@@ -288,7 +309,7 @@ export class WorkflowEngine {
 
   /** Template render + schema validation + permission decision (S-10 R6). */
   private async prepareToolStep(exec: Execution, step: CompiledStep): Promise<PreparedStep | null> {
-    const rendered = renderTemplate(step.params ?? {}, this.contextOf(exec))
+    const rendered = renderTemplate(step.params ?? {}, templateContextOf(exec))
     if (!rendered.ok) {
       this.failStep(exec, step, { code: rendered.code, message: `step "${step.stepId}": ${rendered.message}` })
       return null
@@ -347,13 +368,15 @@ export class WorkflowEngine {
       reason: `${prepared.effect}/${prepared.tool.capability.scope} requires approval under ${exec.record.sandbox}`,
       ...(command !== undefined ? { command } : {}),
     }
-    exec.approvals.set(step.stepId, { ...prepared, approvalId, request })
+    const wait: ApprovalWait = { ...prepared, approvalId, request }
+    exec.approvals.set(step.stepId, wait)
     // allow-always is only offered when a workspace root exists to hold the
     // rule (S-03 R14; the composition root passes '' when unbound).
     const options: ApprovalDecision[] =
       this.deps.workspaceRoot === '' ? ['allow-once', 'deny'] : ['allow-once', 'allow-always', 'deny']
     await this.emit(exec, approvalRequestedFrame(this.base(exec), { approvalId, callId: prepared.callId, ...request, options }))
     await this.emit(exec, runUpdatedFrame(this.base(exec), exec.record.id, 'awaiting-approval', step.stepId))
+    this.approvalTimeouts.arm(exec, wait) // R23: the wait self-resolves deny/timeout.
   }
 
   /** Runs the approved/allowed tool call under a timeout (S-10 R13). */
@@ -418,8 +441,13 @@ export class WorkflowEngine {
     exec.outputs[step.stepId] = output
     exec.record.outputs[step.stepId] = output
     await this.deps.store.save(exec.record)
+    const base = this.base(exec)
     const visible = toJsonValue(trimToolOutput(output))
-    await this.emit(exec, stepUpdatedFrame(this.base(exec), exec.record.id, step.stepId, 'completed', visible))
+    // R24: reaching a terminal state writes the step's finishedAt.
+    await this.emit(
+      exec,
+      stepUpdatedFrame(base, exec.record.id, step.stepId, 'completed', { output: visible, finishedAt: base.ts }),
+    )
   }
 
   /** Marks a step failed and applies its failure strategy (S-10 §失败策略). */
@@ -427,50 +455,15 @@ export class WorkflowEngine {
     if (exec.cancelled || exec.states.get(step.stepId) !== 'running') return
     exec.states.set(step.stepId, 'failed')
     void this.deps.store.save(exec.record)
-    void this.emit(exec, stepUpdatedFrame(this.base(exec), exec.record.id, step.stepId, 'failed'))
+    void this.emit(
+      exec,
+      stepUpdatedFrame(this.base(exec), exec.record.id, step.stepId, 'failed', { finishedAt: this.nowIso() }),
+    )
     if (step.onFailure === 'stop') {
       if (exec.stopped === null) exec.stopped = { stepId: step.stepId, message: error.message }
     }
     // `goto` needs no bookkeeping: its error edge resolves through the failed state in `isStepReady` (S-10 激活).
     this.wake(exec)
-  }
-
-  /** Terminal transition (S-10 状态机 + §失败策略 stop). */
-  private async finish(exec: Execution): Promise<void> {
-    await this.sweepPending(exec)
-    exec.readState.clear() // R21: the map dies with the run (runs are isolated).
-    if (exec.stopped !== null) {
-      exec.record.error = {
-        code: 'STEP_FAILED',
-        message: `step ${exec.stopped.stepId}: ${exec.stopped.message}`,
-      }
-      await this.deps.store.save(exec.record)
-      await this.emit(exec, runUpdatedFrame(this.base(exec), exec.record.id, 'failed'))
-    } else {
-      await this.emit(exec, runUpdatedFrame(this.base(exec), exec.record.id, 'completed'))
-    }
-    this.live.delete(exec.record.id)
-  }
-
-  private async finalizeCancelled(exec: Execution): Promise<void> {
-    await this.sweepPending(exec)
-    exec.readState.clear() // R21: cancelled runs drop their map too.
-    await this.emit(exec, runUpdatedFrame(this.base(exec), exec.record.id, 'cancelled'))
-  }
-
-  /** Marks every non-terminal step skipped (S-10 级联跳过/收尾规则). */
-  private async sweepPending(exec: Execution): Promise<void> {
-    for (const step of exec.record.plan.steps) {
-      const state = exec.states.get(step.stepId)
-      if (state === 'completed' || state === 'failed' || state === 'skipped') continue
-      exec.states.set(step.stepId, 'skipped')
-      await this.emit(exec, stepUpdatedFrame(this.base(exec), exec.record.id, step.stepId, 'skipped'))
-    }
-  }
-
-  /** Cancel path with no live execution (crashed process before recovery). */
-  private finalizeCancelledOffline(record: WorkflowRunRecord): Promise<void> {
-    return finalizeCancelledOffline(this.deps.store, record, () => this.nowIso())
   }
 
   // --- frame plumbing -------------------------------------------------------

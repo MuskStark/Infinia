@@ -120,4 +120,49 @@ describe('QuestionCard', () => {
     fireEvent.click(submitButton())
     expect(onAnswer).not.toHaveBeenCalled()
   })
+
+  // Card U-D (Cherry AskUserQuestionComposer option rows): full-width row
+  // buttons — 44px minimum height, 12px radius, --bg-hover hover, a 32px
+  // numbered circle and the 14px semibold label; the native input stays
+  // visually hidden inside the row.
+  it('renders the options as numbered full-width rows (card U-D)', () => {
+    const { container } = render(<QuestionCard question={question()} onAnswer={vi.fn()} />)
+    const rows = container.querySelectorAll('[data-part="question-option"]')
+    expect(rows).toHaveLength(2)
+    const first = rows[0] as HTMLElement
+    expect(first.getAttribute('data-choice-id')).toBe('c_1')
+    expect(first.getAttribute('data-selected')).toBe('false')
+    expect(first.className).toContain('min-h-[44px]')
+    expect(first.className).toContain('rounded-[12px]')
+    expect(first.className).toContain('w-full')
+    expect(first.className).toContain('hover:bg-[color:var(--bg-hover)]')
+    // The numbered circle: 32px, muted ground, 13px medium number.
+    const circle = first.querySelector('span[aria-hidden="true"]')
+    expect(circle?.textContent).toBe('1')
+    expect(circle?.className).toContain('size-8')
+    expect(circle?.className).toContain('rounded-full')
+    expect(circle?.className).toContain('bg-[color:var(--bg-muted)]')
+    expect(circle?.className).toContain('text-[13px]')
+    expect(circle?.className).toContain('font-medium')
+    // Second row numbered 2; the label text is 14px semibold.
+    expect(rows[1]?.querySelector('span[aria-hidden="true"]')?.textContent).toBe('2')
+    expect(first.querySelector('span:not([aria-hidden])')?.className).toContain('text-[length:var(--fs-14)]')
+    expect(first.querySelector('span:not([aria-hidden])')?.className).toContain('font-semibold')
+    // The semantic input is visually hidden but still in the row.
+    expect(first.querySelector('input.sr-only')).not.toBeNull()
+  })
+
+  it('the selected row takes the accent treatment (card U-D)', () => {
+    const { container } = render(<QuestionCard question={question()} onAnswer={vi.fn()} />)
+    const first = container.querySelector('[data-part="question-option"][data-choice-id="c_1"]') as HTMLElement
+    fireEvent.click(radioButton('引用主题变量（推荐）'))
+    expect(first.getAttribute('data-selected')).toBe('true')
+    expect(first.className).toContain('bg-[color:var(--accent-soft)]')
+    expect(first.className).toContain('border-[color:var(--accent-line)]')
+    const circle = first.querySelector('span[aria-hidden="true"]')
+    expect(circle?.className).toContain('bg-[color:var(--accent)]')
+    const second = container.querySelector('[data-part="question-option"][data-choice-id="c_2"]') as HTMLElement
+    expect(second.getAttribute('data-selected')).toBe('false')
+    expect(second.className).not.toContain('bg-[color:var(--accent-soft)]')
+  })
 })

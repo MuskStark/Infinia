@@ -4,10 +4,17 @@ import {
   createNodeHttpPort,
   WORKFLOW_TEMPLATE_CATALOG,
 } from '@infinia/v2-adapters'
-import { WorkflowService, createBudgetCheck, createWorkflowTool, loadRules } from '@infinia/v2-agent'
+import {
+  WorkflowService,
+  createBudgetCheck,
+  createWorkflowTool,
+  loadRules,
+  validateWorkflow,
+  workflowToolCatalog,
+} from '@infinia/v2-agent'
 import type { ToolRegistry, UserRule, WorkflowDiagnostic } from '@infinia/v2-agent'
-import type { Clock, Event, Logger, RunTrigger, SandboxLevel, StorePort } from '@infinia/v2-protocol'
-import type { InMemoryEventBus, RouteDeps } from '@infinia/v2-server'
+import type { Clock, Event, Logger, RunTrigger, SandboxLevel, StorePort, WorkflowValidation } from '@infinia/v2-protocol'
+import type { InMemoryEventBus, RouteDeps, ToolCatalogRouteDeps } from '@infinia/v2-server'
 import type { WorkflowBudgetSources } from './workflow-budget.js'
 
 /**
@@ -59,6 +66,12 @@ export interface WorkflowWiring {
 export interface WiredWorkflows {
   service: WorkflowService
   routeDeps: WorkflowRouteDeps
+  /**
+   * The tool catalog route source (specs/http 工具〔2026-12-15 补 · 卡 W6〕):
+   * GET /api/v1/tools/catalog over the shared registry — exactly the tools a
+   * workflow `tool` node may call.
+   */
+  toolCatalogRouteDeps: ToolCatalogRouteDeps
   /** Boot recovery: interrupted runs become failed/INTERRUPTED (E17). */
   recover: () => Promise<string[]>
   /** The live project rules table the engine consults (allow-always target). */
@@ -156,11 +169,38 @@ export function wireWorkflows(wiring: WorkflowWiring): WiredWorkflows {
     deleteWorkflow: (workflowId) => service.deleteWorkflow(workflowId),
     listWorkflowTemplates: (query) => service.listWorkflowTemplates(query),
     importWorkflow: async (body) => compileResult(await service.importWorkflow(body)),
+    // POST /workflows/validate (ui-workflow R19, card W2): the save-path
+    // validation over the same registry catalog the compiler sees, answered
+    // as data — the agent's pure `validateWorkflow` is exactly the diagnostics
+    // list `WorkflowService.compileErrors` (the PUT path) produces.
+    validateWorkflow: async (graph): Promise<WorkflowValidation> => {
+      const catalog = wiring.registry
+        .snapshot()
+        .map((entry) => ({ name: entry.name, parameters: entry.parameters }))
+      const { errors } = validateWorkflow(graph, catalog)
+      return {
+        valid: errors.length === 0,
+        errors: errors.map((error) => ({
+          code: error.code,
+          message: error.message,
+          ...(error.node !== undefined ? { nodeId: error.node } : {}),
+        })),
+      }
+    },
     startRun: async (workflowId, body) => compileResult(await service.startRun(workflowId, body)),
     listRuns: (workflowId, query) => service.listRuns(workflowId, query),
     getRun: (runId) => service.getRun(runId),
     cancelRun: (runId) => service.cancelRun(runId),
     resumeRun: (runId, body) => service.resumeRun(runId, body),
   }
-  return { service, routeDeps, recover: () => service.recover(), projectRules, budgetCheck }
+  return {
+    service,
+    routeDeps,
+    // Card W6: the catalog reads the registry live, so the answer reflects the
+    // current built-ins and MCP projections on every request.
+    toolCatalogRouteDeps: { catalog: () => workflowToolCatalog(wiring.registry) },
+    recover: () => service.recover(),
+    projectRules,
+    budgetCheck,
+  }
 }

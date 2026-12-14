@@ -9,8 +9,18 @@ import { WorkflowError } from '../workflow/run-store.js'
  * service file stays a CRUD/delivery orchestration surface.
  */
 
-/** Coded schedule-domain errors; `details` carries `path` and cron `problems`. */
-export type ScheduleErrorCode = 'INVALID_BODY' | 'SCHEDULE_NOT_FOUND' | 'UNPROCESSABLE_SCHEDULE_EXPIRED'
+/**
+ * Coded schedule-domain errors; `details` carries `path` and cron `problems`.
+ * `UNPROCESSABLE_SCHEDULE_INVALID` is the R19 partial-update code for a
+ * patched `once` trigger whose `at` already passed (422); `INVALID_WORKFLOW_ID`
+ * is R16/R19's unknown-reference code (400).
+ */
+export type ScheduleErrorCode =
+  | 'INVALID_BODY'
+  | 'SCHEDULE_NOT_FOUND'
+  | 'UNPROCESSABLE_SCHEDULE_EXPIRED'
+  | 'UNPROCESSABLE_SCHEDULE_INVALID'
+  | 'INVALID_WORKFLOW_ID'
 
 export class ScheduleError extends Error {
   readonly code: ScheduleErrorCode

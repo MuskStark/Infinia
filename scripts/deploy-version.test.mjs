@@ -48,6 +48,27 @@ test('a developer preview release maps onto the site platforms under /downloads/
   });
 });
 
+test('a universal macOS build is offered to Intel Macs as well (first release, 2026-12-14)', () => {
+  // The release ships ONE universal dmg and ONE universal zip; without this
+  // rule the site listed "macOS · Intel" with nothing to download.
+  const document = releasesDocument(
+    {
+      version: '0.1.0-preview.1',
+      assets: ['Infinia-0.1.0-preview.1-universal.dmg', 'Infinia-0.1.0-preview.1-universal-mac.zip', 'Infinia.Setup.0.1.0-preview.1.exe'],
+    },
+    ORIGIN,
+  );
+  assert.equal(document.assets['macos-arm64'], `${ORIGIN}/downloads/0.1.0-preview.1/Infinia-0.1.0-preview.1-universal.dmg`);
+  assert.equal(document.assets['macos-x64'], `${ORIGIN}/downloads/0.1.0-preview.1/Infinia-0.1.0-preview.1-universal.dmg`);
+  // An Intel-specific installer still wins over the universal one.
+  const split = releasesDocument(
+    { version: '0.2.0', assets: ['Infinia-0.2.0-universal.dmg', 'Infinia-0.2.0-x64.dmg'] },
+    ORIGIN,
+  );
+  assert.equal(split.assets['macos-x64'], `${ORIGIN}/downloads/0.2.0/Infinia-0.2.0-x64.dmg`);
+  assert.equal(split.assets['macos-arm64'], `${ORIGIN}/downloads/0.2.0/Infinia-0.2.0-universal.dmg`);
+});
+
 test('update-metadata asset names never map to a platform, in previews too', () => {
   assert.equal(platformOf('releases.json'), null);
   assert.equal(platformOf('SHA256SUMS.txt'), null);

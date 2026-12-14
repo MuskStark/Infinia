@@ -425,6 +425,16 @@ export function releasesDocument(release, origin) {
   const unservable = []
   for (const platform of SITE_PLATFORMS) {
     const candidates = release.assets.filter((asset) => platformOf(asset) === platform)
+    // A universal macOS build runs on Intel Macs too (the filename pattern
+    // files it under arm64 only): offer it for macos-x64 behind any
+    // Intel-specific installer.
+    if (platform === 'macos-x64') {
+      candidates.push(
+        ...release.assets.filter(
+          (asset) => platformOf(asset) === 'macos-arm64' && /universal/.test(asset.toLowerCase()) && !candidates.includes(asset),
+        ),
+      )
+    }
     if (candidates.length === 0) continue
     candidates.sort((left, right) => preferenceOf(left) - preferenceOf(right))
     const chosen = candidates.find((asset) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(asset))

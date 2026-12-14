@@ -71,9 +71,12 @@ function renderRow(): HTMLElement {
 }
 
 describe('session row menu style (U21 · R151)', () => {
+  // Card U-A (Cherry TopicListBody/ConversationRowStatus): an idle row renders
+  // NO status marker, so the row's accessible name is just its title — the
+  // 空闲 suffix the old green dot contributed is gone.
   it('cherry (default): a right click opens the custom context menu', async () => {
     renderRow()
-    const row = screen.getByRole('button', { name: '菜单样式会话空闲' })
+    const row = screen.getByRole('button', { name: '菜单样式会话' })
     await act(async () => {
       fireEvent.contextMenu(row, { button: 2 })
     })
@@ -90,7 +93,7 @@ describe('session row menu style (U21 · R151)', () => {
       useChatPrefsStore.getState().setPrefs({ menuStyle: 'native' })
     })
     renderRow()
-    const row = screen.getByRole('button', { name: '菜单样式会话空闲' })
+    const row = screen.getByRole('button', { name: '菜单样式会话' })
     await act(async () => {
       fireEvent.contextMenu(row, { button: 2 })
     })

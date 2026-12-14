@@ -56,10 +56,13 @@ export function AssistantFrameHeader({
         {name}
       </span>
       {model !== undefined && model !== '' ? (
-        <span className="flex min-w-0 shrink items-center gap-1 text-[length:var(--fs-13)] leading-5 text-[color:var(--text-3)]">
+        // Card U-C (Cherry MessageHeader.tsx:241-248): the model label is 12px
+        // plain text beside a bare 16px round provider mark — no chip border,
+        // no fill.
+        <span className="flex min-w-0 shrink items-center gap-1 text-[length:var(--fs-12)] leading-5 text-[color:var(--text-3)]">
           {/* No provider logos in this repo: the app mark stands in for the
               model's round logo badge (reported deviation, specs/web R95). */}
-          <span className="flex size-4 flex-none items-center justify-center overflow-hidden rounded-full border border-[color:var(--border)] bg-[color:var(--bg-subtle)]">
+          <span className="flex size-4 flex-none items-center justify-center overflow-hidden rounded-full">
             <AppLogo className="h-3 w-3" />
           </span>
           <span className="truncate" data-part="assistant-model">
@@ -96,8 +99,11 @@ export interface AssistantMessageProps {
 export function AssistantMessage({ body, streaming = false }: AssistantMessageProps): ReactNode {
   const reducedMotion = useReducedMotion()
   return (
-    <div data-part="assistant-message" className="mb-4">
-      <div className="ml-10 text-[length:var(--fs-14)] leading-relaxed text-[color:var(--text)]">
+    // Card U-C (Cherry MessagePartsRenderer.tsx:2273): the frame's rows stack
+    // in a 4px-apart flex column (`gap-1`), so the segment carries no margin
+    // of its own; the body's line height is Cherry markdown.css's 1.65.
+    <div data-part="assistant-message">
+      <div className="ml-10 text-[length:var(--fs-14)] leading-[1.65] text-[color:var(--text)]">
         {body}
         {streaming ? (
           <span

@@ -4,231 +4,34 @@
  * R9 summary formats, silently refetches on the 15-second tick, toggles
  * through PATCH /schedules/:id, fires through POST /schedules/:id/fire,
  * deletes only after the danger confirm dialog, and surfaces the server's
- * cron problems next to the cron field during creation. Fake fetch Api —
+ * cron problems next to the cron field during creation. The card-W5 edit /
+ * delivery acceptance lives in SchedulesPageEdit.test.tsx; the fixtures and
+ * the fake server are shared through schedulesHarness.tsx. Fake fetch Api —
  * no network.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor, type RenderResult } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { ReactNode } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { Schedule, Workflow } from '@infinia/v2-protocol'
-import { DialogHost, ToastHost } from '@infinia/v2-ui'
 
-import { initI18n } from '../../i18n/index.js'
-import { ApiProvider } from '../../chat/session/api.js'
-import { createFakeApi, jsonResponse, noContentResponse, type FetchHandler } from '../../test/chatHarness.js'
-import { SchedulesPage } from './SchedulesPage.js'
+import { jsonResponse, type FetchHandler } from '../../test/chatHarness.js'
+import {
+  SCHEDULES,
+  WORKFLOWS,
+  atTime,
+  cleanupScheduleTests,
+  renderSchedules,
+  scheduleWorld,
+  setupScheduleTests,
+} from './schedulesHarness.js'
 
 beforeAll(async () => {
-  // jsdom lacks ResizeObserver; the create dialog's Radix Switch measures its
-  // trigger through one.
-  class ResizeObserverStub {
-    observe(): void {}
-    unobserve(): void {}
-    disconnect(): void {}
-  }
-  ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = ResizeObserverStub
-  await initI18n()
+  await setupScheduleTests()
 })
 
 afterEach(() => {
-  cleanup()
+  cleanupScheduleTests()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
-
-const WORKFLOW_BASE = { createdAt: '2026-12-01T08:00:00Z', updatedAt: '2026-12-01T08:00:00Z' } as const
-
-const WORKFLOWS: Workflow[] = [
-  { id: 'w_1', name: '清理临时分支', graph: { nodes: [], edges: [] }, ...WORKFLOW_BASE },
-  { id: 'w_2', name: '客户反馈归类', graph: { nodes: [], edges: [] }, ...WORKFLOW_BASE },
-]
-
-/** Local-time helpers so the relative summary assertions stay date-independent. */
-const NOW = new Date()
-const atTime = (dayOffset: number, hour: number, minute: number): string => {
-  const date = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + dayOffset, hour, minute)
-  return date.toISOString()
-}
-
-const SCHEDULES: Schedule[] = [
-  {
-    id: 'sc_interval',
-    name: '清理临时分支',
-    trigger: { kind: 'interval', intervalSeconds: 3600 },
-    workflowId: 'w_1',
-    sandbox: 'read-only',
-    enabled: true,
-    nextFireAt: atTime(0, 18, 0),
-  },
-  {
-    id: 'sc_cron',
-    name: '每日报表',
-    trigger: { kind: 'cron', cronExpr: '30 9 * * *' },
-    workflowId: 'w_1',
-    enabled: true,
-    nextFireAt: atTime(1, 9, 30),
-  },
-  {
-    id: 'sc_daily',
-    name: '客户反馈归类',
-    trigger: { kind: 'daily', time: '09:00' },
-    workflowId: 'w_2',
-    sandbox: 'workspace-write',
-    enabled: true,
-    nextFireAt: atTime(1, 9, 0),
-  },
-  {
-    id: 'sc_weekly',
-    name: '发布前检查',
-    trigger: { kind: 'weekly', time: '08:30', weekday: 1 },
-    workflowId: 'w_1',
-    enabled: true,
-    nextFireAt: atTime(2, 8, 30),
-  },
-  {
-    id: 'sc_once',
-    name: '发周报',
-    trigger: { kind: 'once', at: atTime(30, 17, 0) },
-    workflowId: 'w_2',
-    enabled: true,
-    nextFireAt: atTime(30, 17, 0),
-  },
-  {
-    id: 'sc_disabled',
-    name: '旧任务',
-    trigger: { kind: 'interval', intervalSeconds: 600 },
-    workflowId: 'w_1',
-    enabled: false,
-  },
-]
-
-interface RecordedRequest {
-  method: string
-  pathname: string
-  bodyText: string | null
-}
-
-interface ScheduleWorld {
-  handler: FetchHandler
-  requests: RecordedRequest[]
-  schedules: Schedule[]
-  /** When > 0, the next GET answers 500 (first-load failure); each attempt consumes one. */
-  failGets: () => void
-  failCount: () => number
-}
-
-function scheduleWorld(): ScheduleWorld {
-  const requests: RecordedRequest[] = []
-  const schedules = [...SCHEDULES]
-  let failures = 0
-  const handler: FetchHandler = (request) => {
-    const recorded: RecordedRequest = {
-      method: request.method,
-      pathname: request.url.pathname,
-      bodyText: request.bodyText,
-    }
-    requests.push(recorded)
-    const { pathname } = request.url
-    if (request.method === 'GET' && pathname === '/api/v1/schedules') {
-      if (failures > 0) {
-        failures -= 1
-        return jsonResponse(500, { error: { code: 'INTERNAL', message: 'boom' } })
-      }
-      return jsonResponse(200, { items: schedules, nextCursor: null })
-    }
-    if (request.method === 'GET' && pathname === '/api/v1/workflows') {
-      return jsonResponse(200, { items: WORKFLOWS, nextCursor: null })
-    }
-    if (request.method === 'PATCH' && pathname.startsWith('/api/v1/schedules/')) {
-      const id = pathname.split('/')[4]
-      const body = JSON.parse(request.bodyText ?? '{}') as { enabled?: boolean }
-      const current = schedules.find((schedule) => schedule.id === id) ?? schedules[0]!
-      return jsonResponse(200, { ...current, enabled: body.enabled ?? current.enabled })
-    }
-    if (request.method === 'POST' && pathname.startsWith('/api/v1/schedules/') && pathname.endsWith('/fire')) {
-      const id = pathname.split('/')[4]
-      const schedule = schedules.find((item) => item.id === id) ?? schedules[0]!
-      return jsonResponse(202, {
-        id: 'r_fired',
-        workflowId: schedule.workflowId,
-        status: 'running',
-        steps: [],
-        startedAt: new Date().toISOString(),
-      })
-    }
-    if (request.method === 'DELETE' && pathname.startsWith('/api/v1/schedules/')) {
-      const id = pathname.split('/')[4]
-      const at = schedules.findIndex((schedule) => schedule.id === id)
-      if (at >= 0) schedules.splice(at, 1)
-      return noContentResponse()
-    }
-    if (request.method === 'POST' && pathname === '/api/v1/schedules') {
-      const body = JSON.parse(request.bodyText ?? '{}') as {
-        name: string
-        trigger: Schedule['trigger']
-        workflowId: string
-        sandbox?: Schedule['sandbox']
-        enabled?: boolean
-        input?: unknown
-      }
-      if (body.trigger?.kind === 'cron' && body.trigger.cronExpr === '61 9 * * *') {
-        return jsonResponse(400, {
-          error: {
-            code: 'INVALID_BODY',
-            message: 'invalid trigger',
-            details: {
-              path: 'trigger.cronExpr',
-              problems: [
-                { field: 0, message: 'minute must be 0-59' },
-                { field: 1, message: 'hour must be 0-23' },
-              ],
-            },
-          },
-        })
-      }
-      const created: Schedule = {
-        id: 'sc_new',
-        name: body.name,
-        trigger: body.trigger,
-        workflowId: body.workflowId,
-        ...(body.sandbox !== undefined ? { sandbox: body.sandbox } : {}),
-        enabled: body.enabled ?? true,
-      }
-      schedules.push(created)
-      return jsonResponse(201, created)
-    }
-    return jsonResponse(404, { error: { code: 'NOT_FOUND', message: 'no such route' } })
-  }
-  return {
-    handler,
-    requests,
-    schedules,
-    failGets: () => {
-      failures = Math.max(failures, 1)
-    },
-    failCount: () => failures,
-  }
-}
-
-function renderSchedules(handler: FetchHandler): RenderResult {
-  const fake = createFakeApi(handler)
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
-  const tree: ReactNode = (
-    <QueryClientProvider client={queryClient}>
-      <ApiProvider api={fake.api}>
-        <ToastHost labels={{ close: '关闭' }}>
-          <DialogHost>
-            <SchedulesPage />
-          </DialogHost>
-        </ToastHost>
-      </ApiProvider>
-    </QueryClientProvider>
-  )
-  return render(tree)
-}
 
 describe('SchedulesPage (F3.4)', () => {
   it('shows the loading state first, then the empty state (R14)', async () => {
@@ -245,7 +48,9 @@ describe('SchedulesPage (F3.4)', () => {
       return jsonResponse(404, { error: { code: 'NOT_FOUND', message: 'no such route' } })
     }
     renderSchedules(handler)
-    expect(screen.getByText('正在加载…')).toBeTruthy()
+    // RouterProvider mounts the route asynchronously; the loading state stays
+    // up because the probe promise is held in flight.
+    expect(await screen.findByText('正在加载…')).toBeTruthy()
     expect(screen.queryByText('还没有定时任务')).toBeNull()
     await act(async () => {
       resolveGet(jsonResponse(200, { items: [], nextCursor: null }))
@@ -330,9 +135,7 @@ describe('SchedulesPage (F3.4)', () => {
     fireEvent.click(screen.getAllByRole('button', { name: '立即触发' })[0]!)
     await waitFor(() => {
       expect(
-        world.requests.some(
-          (request) => request.method === 'POST' && request.pathname === '/api/v1/schedules/sc_interval/fire',
-        ),
+        world.requests.some((request) => request.method === 'POST' && request.pathname === '/api/v1/schedules/sc_interval/fire'),
       ).toBe(true)
     })
     expect(await screen.findByText('已触发「清理临时分支」')).toBeTruthy()

@@ -16,18 +16,27 @@ export interface ApiErrorOptions {
   message: string
   /** Structured detail, typically `{ path: '<field>' }` for 400s (S-15 R6). */
   details?: unknown
+  /**
+   * Route-specific status override when one code maps to different statuses
+   * per route (S-15 R4 + the 2026-12-14 hook row: the inbound hook answers
+   * 409 for `WORKFLOW_NOT_FOUND` while the workflow routes answer 404).
+   */
+  status?: number
 }
 
 /** Coded failure thrown by route handlers and server-side services. */
 export class ApiError extends Error {
   readonly code: string
   readonly details: unknown
+  /** When set, wins over the code→status table (see {@link ApiErrorOptions.status}). */
+  readonly status: number | undefined
 
   constructor(options: ApiErrorOptions) {
     super(options.message)
     this.name = 'ApiError'
     this.code = options.code
     this.details = options.details
+    this.status = options.status
   }
 }
 
@@ -127,7 +136,8 @@ function messageOf(error: unknown, status: number): string {
  */
 export function toErrorResponse(error: unknown): { status: number; envelope: ErrorEnvelope } {
   const code = codeOf(error)
-  let status = httpStatusOf(code)
+  const statusOverride = error instanceof ApiError ? error.status : undefined
+  let status = statusOverride ?? httpStatusOf(code)
   if (status >= 500) {
     const statusCode = (error as StatusCarrier).statusCode
     if (typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500) {

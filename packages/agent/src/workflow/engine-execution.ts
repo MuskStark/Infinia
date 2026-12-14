@@ -1,9 +1,10 @@
 import { JsonValueSchema } from '@infinia/v2-protocol'
-import type { Effect, JsonValue } from '@infinia/v2-protocol'
+import type { ClockTimer, Effect, JsonValue, SessionEventInput } from '@infinia/v2-protocol'
 
 import { isPlainObject } from './model.js'
-import type { CompiledStep } from './model.js'
+import type { CompiledStep, TemplateContext } from './model.js'
 import { stepUpdatedFrame, runUpdatedFrame } from './engine-frames.js'
+import type { FrameBase } from './engine-frames.js'
 import { WorkflowRunStore } from './run-store.js'
 import type { WorkflowRunRecord } from './run-store.js'
 import { createReadFileStateMap } from '../tools/internal/read-state.js'
@@ -97,6 +98,12 @@ export interface Execution {
    * runs are isolated, a later run never sees an earlier run's reads.
    */
   readState: ReadFileStateMap
+  /**
+   * The R23 approval-timeout timers by stepId (S-10 R23〔2026-12-14 补〕,
+   * `engine-approval-timeout.ts`): armed while the approval is pending,
+   * cancelled the moment it settles — allow/deny/cancel leave no timer behind.
+   */
+  approvalTimers: Map<string, ClockTimer>
 }
 
 /** Fresh execution state: every plan step pending, resume seeds completed. */
@@ -120,7 +127,19 @@ export function newExecution(record: WorkflowRunRecord, now: () => number = () =
     loopPromise: null,
     emitQueue: Promise.resolve(),
     readState: createReadFileStateMap(now),
+    approvalTimers: new Map(),
   }
+}
+
+/**
+ * The template context of one execution (S-10 §参数模板语法): the run input's
+ * object form (a non-object input reads as `{}`) over the settled node
+ * outputs.
+ */
+export function templateContextOf(exec: Execution): TemplateContext {
+  const raw = exec.record.input
+  const input = isPlainObject(raw) ? (raw as Record<string, JsonValue>) : {}
+  return { input, nodes: exec.outputs }
 }
 
 /** The `then`/`else` outcome of a completed condition step, if it is one. */
@@ -190,4 +209,52 @@ export async function finalizeCancelledOffline(
     await store.appendFrame(record.id, stepUpdatedFrame(baseOf(), record.id, step.stepId, 'skipped'))
   }
   await store.appendFrame(record.id, runUpdatedFrame(baseOf(), record.id, 'cancelled'))
+}
+
+/**
+ * The terminal-transition seam (S-10 §状态机/§失败策略): what the closing
+ * transitions need from the engine — the record store and its frame plumbing.
+ */
+export interface RunTransitionSeam {
+  store: WorkflowRunStore
+  emit: (exec: Execution, frame: SessionEventInput) => Promise<void>
+  base: (exec: Execution) => FrameBase
+}
+
+/** Marks every non-terminal step skipped (S-10 级联跳过/收尾规则). */
+export async function sweepPendingSteps(seam: RunTransitionSeam, exec: Execution): Promise<void> {
+  for (const step of exec.record.plan.steps) {
+    const state = exec.states.get(step.stepId)
+    if (state === 'completed' || state === 'failed' || state === 'skipped') continue
+    exec.states.set(step.stepId, 'skipped')
+    await seam.emit(exec, stepUpdatedFrame(seam.base(exec), exec.record.id, step.stepId, 'skipped'))
+  }
+}
+
+/**
+ * Terminal transition on success or stop-failure (S-10 状态机 + §失败策略
+ * stop): sweeps the pending steps, records `STEP_FAILED` when a `stop` failure
+ * halted the run and closes it `failed`/`completed`. The engine drops the
+ * execution from its live map afterwards.
+ */
+export async function finishRun(seam: RunTransitionSeam, exec: Execution): Promise<void> {
+  await sweepPendingSteps(seam, exec)
+  exec.readState.clear() // R21: the map dies with the run (runs are isolated).
+  if (exec.stopped !== null) {
+    exec.record.error = {
+      code: 'STEP_FAILED',
+      message: `step ${exec.stopped.stepId}: ${exec.stopped.message}`,
+    }
+    await seam.store.save(exec.record)
+    await seam.emit(exec, runUpdatedFrame(seam.base(exec), exec.record.id, 'failed'))
+  } else {
+    await seam.emit(exec, runUpdatedFrame(seam.base(exec), exec.record.id, 'completed'))
+  }
+}
+
+/** Terminal transition on cancel (S-10 状态机): sweep, drop the read map, close `cancelled`. */
+export async function finalizeCancelledRun(seam: RunTransitionSeam, exec: Execution): Promise<void> {
+  await sweepPendingSteps(seam, exec)
+  exec.readState.clear() // R21: cancelled runs drop their map too.
+  await seam.emit(exec, runUpdatedFrame(seam.base(exec), exec.record.id, 'cancelled'))
 }

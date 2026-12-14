@@ -44,3 +44,103 @@
   max-height: 12rem !important;
   overflow: hidden !important;
 }
+
+/*
+ * Card U-D — code block chrome aligned to Cherry Studio's CodeBlockView
+ * (components/CodeBlockView/CodeBlockView.tsx, AGPL-3.0 read-only reference,
+ * measurements only): a flush 32px header band on `--bg-subtle` with a 0.5px
+ * bottom border, 10px horizontal padding, the language label UPPERCASE at
+ * 12px medium, and the action toolbar (upstream copy/download plus the
+ * per-block wrap/collapse toggles) as ONE group in the header's right side,
+ * revealed on block hover/focus. Pure CSS over the upstream DOM — no
+ * component change beyond the `infinia-code-toolbar-*` class hooks.
+ */
+
+/* The block drops its own padding/gap so the header band reaches the edges;
+   the rounded corners clip it. */
+.infinia-chat-markdown [data-streamdown='code-block'] {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.infinia-chat-markdown [data-streamdown='code-block-header'] {
+  flex: none;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--bg-subtle);
+  border-bottom: 0.5px solid var(--border);
+}
+
+.infinia-chat-markdown [data-streamdown='code-block-header'] > span {
+  margin-left: 0;
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+/* The upstream copy/download group joins the header row: right edge 10px,
+   full header height, pill chrome removed. */
+.infinia-chat-markdown [data-streamdown='code-block'] > .pointer-events-none.absolute {
+  top: 0;
+  right: 10px;
+  height: 32px;
+}
+
+.infinia-chat-markdown [data-streamdown='code-block-actions'] {
+  gap: 0;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* Fixed 28px buttons make the group width deterministic for the offsets
+   below (copy + download = 56px). */
+.infinia-chat-markdown [data-streamdown='code-block-actions'] > button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+/* The per-block wrap/collapse toggles stop being children of a positioned
+   wrapper so they anchor to the code block and share the header row. */
+.infinia-chat-markdown [data-infinia-code-wrap] {
+  position: static;
+}
+
+.infinia-chat-markdown .infinia-code-toolbar-item {
+  position: absolute;
+  top: 0;
+  width: 28px;
+  height: 32px;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  opacity: 0;
+  transition: opacity 150ms ease-in-out;
+}
+
+/* Slot order in the header row: [copy download] [wrap] [collapse]. */
+.infinia-chat-markdown .infinia-code-toolbar-wrap {
+  right: 66px;
+}
+
+.infinia-chat-markdown .infinia-code-toolbar-collapse {
+  right: 94px;
+}
+
+.infinia-chat-markdown [data-streamdown='code-block-actions'] {
+  opacity: 0;
+  transition: opacity 150ms ease-in-out;
+}
+
+/* One hover-revealed group: the whole toolbar fades in while the block is
+   hovered or anything inside it holds focus. */
+.infinia-chat-markdown [data-streamdown='code-block']:hover [data-streamdown='code-block-actions'],
+.infinia-chat-markdown [data-streamdown='code-block']:focus-within [data-streamdown='code-block-actions'],
+.infinia-chat-markdown [data-streamdown='code-block']:hover .infinia-code-toolbar-item,
+.infinia-chat-markdown [data-streamdown='code-block']:focus-within .infinia-code-toolbar-item {
+  opacity: 1;
+}

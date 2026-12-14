@@ -116,6 +116,11 @@ export function WorkflowsPage({ api: apiProp }: WorkflowsPageProps): ReactNode {
     void navigate({ to: '/workflows/$id', params: { id: workflowId } })
   }
 
+  /** R22: the row's 编辑 enters the canvas editor mode (`?edit=1`). */
+  const editWorkflow = (workflowId: string): void => {
+    void navigate({ to: '/workflows/$id', params: { id: workflowId }, search: { edit: '1' } })
+  }
+
   const refreshList = (): void => {
     void queryClient.invalidateQueries({ queryKey: WORKFLOWS_QUERY_KEY })
   }
@@ -211,6 +216,7 @@ export function WorkflowsPage({ api: apiProp }: WorkflowsPageProps): ReactNode {
         onNew={() => {
           setCreating({})
         }}
+        onEdit={editWorkflow}
       />
       {/* R129 (E247): the content area is the shared content column — the
           same padding, unbounded beside the list bar. */}

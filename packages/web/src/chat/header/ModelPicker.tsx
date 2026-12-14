@@ -1,33 +1,36 @@
 /*
- * Model picker (card F2.12): a header pill opening a dropdown grouped by
- * provider (group label = provider name, i18n default-provider label when
- * the name is missing or empty), the default model marked 默认 and
- * the current selection pinned above every group. `value: null` means the
- * session follows the default model — the pill then reads 跟随默认 and the
- * pinned row carries the same label. Presentation follows design/ui-v1
- * (screens/chat-light.png, .pill rules in app.css); all copy is i18n. The
- * controlled value and its update live with the caller. Card U3
- * (specs/web R79) adds the `field` variant: Cherry's DefaultModelSelector
- * trigger (provider brand icon · model name · provider name · chevron in an
- * outline button) over the same dropdown, for the 默认模型 page.
+ * Model picker (card F2.12 → card U-E): a header pill opening Cherry's
+ * searchable model panel — a search field on top, provider groups under
+ * 28px sticky headers, 36px rows with a 24px provider avatar, the
+ * `model | provider` label and 9px capability pills (Cherry ModelSelector
+ * measurements; upstream reference is read-only, the code is ours). The
+ * duplicated pinned "current" row of the old radio menu is gone: the
+ * current model's own row is selected (accent-soft ground + 3px accent
+ * bar), and the follow-default entry heads a small ungrouped block only
+ * while a default model is configured. `value: null` means the session
+ * follows the default model — the pill then reads 跟随默认. The controlled
+ * value and its update live with the caller. Card U3 (specs/web R79) adds
+ * the `field` variant: Cherry's DefaultModelSelector trigger over the same
+ * panel, for the 默认模型 page. Card U-B (2026-12-14) retoned the trigger
+ * after Cherry's SelectedModelsTrigger (20px provider avatar, truncated
+ * `model name | provider name`, 28px entry geometry).
  */
+import { useEffect, useId, useRef, useState } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNavigate } from '@tanstack/react-router'
 import type { Model, Provider } from '@infinia/v2-protocol'
-import { ProviderIcon } from '@infinia/v2-ui'
+import { Popover, PopoverContent, PopoverTrigger, ProviderIcon } from '@infinia/v2-ui'
 
+import { ChevronDownIcon } from './icons.js'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@infinia/v2-ui'
-
-import { ChevronDownIcon, ModelIcon } from './icons.js'
+  capabilityTagsOf,
+  FOLLOW_ROW_KEY,
+  groupHasMatches,
+  rowMatchesSearch,
+  type PickerRow,
+} from './model-picker/data.js'
+import { PickerPanel } from './model-picker/panel.js'
 
 export interface ModelPickerProps {
   models: Model[]
@@ -51,22 +54,33 @@ export interface ModelPickerProps {
    */
   variant?: 'pill' | 'field'
   placeholder?: string
-  /** R79: the rendered-not-wired rows pass `disabled` — no menu, no requests. */
+  /** R79: the rendered-not-wired rows pass `disabled` — no panel, no requests. */
   disabled?: boolean
 }
 
 interface ModelGroup {
   providerId: string
   label: string
-  models: Model[]
+  rows: PickerRow[]
 }
 
 // Card U4 (specs/web R83): the top-bar entries are ghost buttons now — the
 // Cherry reference shows borderless icon+label+chevron triggers, not pills.
+// Card U-B retones them after ConversationTopBarPortal (h-7 / px-1.5) and
+// ComposerControlScaffolding (`text-xs font-medium text-foreground`, muted
+// icons): 28px high, 6px side padding, medium-weight foreground label; the
+// chevron sits one muted step below it.
 const PILL_CLASS =
-  'inline-flex h-[30px] max-w-[240px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] border-0 bg-transparent px-2 ' +
-  'text-[length:var(--fs-12)] text-[color:var(--text-2)] transition-colors hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text)] ' +
+  'inline-flex h-[28px] max-w-[240px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] border-0 bg-transparent px-1.5 ' +
+  'text-[length:var(--fs-12)] font-medium text-[color:var(--text)] transition-colors hover:bg-[color:var(--bg-hover)] ' +
   'focus-visible:shadow-[var(--focus)] focus-visible:outline-none [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0'
+const PILL_CHEVRON_CLASS = 'inline-flex shrink-0 text-[color:var(--text-2)]'
+// Card U-B (Cherry SelectedModelsTrigger: ModelAvatar size 20 + max-w-52
+// label): the pill leads with the model's 20px provider avatar and truncates
+// the label at 208px.
+const PILL_LABEL_CLASS = 'max-w-[208px] truncate'
+const PILL_AVATAR_FALLBACK_CLASS =
+  'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[color:var(--bg-subtle)] text-[length:var(--fs-12)] text-[color:var(--text-2)]'
 
 // R79: Cherry's ModelSelectorTriggerButton — an outline field-height button
 // carrying the model's provider brand icon, the model name, the muted
@@ -78,18 +92,10 @@ const FIELD_CLASS =
   'focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50'
 const FIELD_PROVIDER_CLASS = 'max-w-[32%] shrink-0 truncate text-[length:var(--fs-12)] text-[color:var(--text-3)]'
 
-/** The 默认 / 当前 chip at the row's trailing edge. */
-function Marker({ kind }: { kind: string }) {
-  return (
-    <span
-      data-part="picker-marker"
-      data-kind={kind}
-      className="ml-auto rounded-[var(--r-pill)] border border-[color:var(--border)] px-1.5 text-[length:var(--fs-12)] leading-4 text-[color:var(--text-3)]"
-    >
-      {kind}
-    </span>
-  )
-}
+// Card U-E (Cherry MODEL_SELECTOR_WIDTH + the popover surface): the panel is
+// 400px wide, anchored under the trigger, and clips its own rounded corners.
+const PANEL_CONTENT_CLASS =
+  'w-[400px] max-h-[var(--radix-popover-content-available-height)] overflow-hidden p-0'
 
 export function ModelPicker({
   models,
@@ -103,6 +109,12 @@ export function ModelPicker({
   disabled = false,
 }: ModelPickerProps) {
   const { t } = useTranslation()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [activeKey, setActiveKey] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const listboxId = useId()
 
   const labelOf = (modelId: string): string =>
     models.find((candidate) => candidate.id === modelId)?.label ?? modelId
@@ -113,38 +125,142 @@ export function ModelPicker({
   const providerLabel = (provider: Provider): string =>
     provider.name !== '' ? provider.name : t('app.chat.picker.model.defaultProvider')
 
-  // Provider-ordered groups; the current model is pinned to the top instead
-  // of its group, and models whose provider vanished share a trailing
-  // unknown-provider group so they never disappear from the menu.
+  // Provider-ordered groups; models whose provider vanished share a trailing
+  // unknown-provider group so they never disappear from the panel. Card U-E
+  // keeps today's order and drops the old pinned-current row: the current
+  // model is simply selected inside its group.
   const groups: ModelGroup[] = []
   const groupOf = (providerId: string, label: string): ModelGroup => {
     const found = groups.find((candidate) => candidate.providerId === providerId)
     if (found !== undefined) return found
-    const created: ModelGroup = { providerId, label, models: [] }
+    const created: ModelGroup = { providerId, label, rows: [] }
     groups.push(created)
     return created
   }
   for (const provider of providers) groupOf(provider.id, providerLabel(provider))
   for (const model of models) {
-    if (model.id === value) continue
     const provider = providers.find((candidate) => candidate.id === model.providerId)
-    groupOf(
-      model.providerId,
-      provider !== undefined ? providerLabel(provider) : t('app.chat.picker.model.unknownProvider'),
-    ).models.push(model)
+    const providerName =
+      provider !== undefined ? providerLabel(provider) : t('app.chat.picker.model.unknownProvider')
+    groupOf(model.providerId, providerName).rows.push({
+      key: model.id,
+      modelId: model.id,
+      title: model.label,
+      mutedTitle: `| ${providerName}`,
+      provider: provider ?? null,
+      providerLabel: providerName,
+      selected: model.id === value,
+      tags: capabilityTagsOf(model, provider ?? null),
+      searchText: `${model.label} ${providerName}`,
+    })
   }
 
+  // Card U-E: the follow-default entry heads a small ungrouped block at the
+  // top, only while a default model is configured — the label plus the
+  // followed model's name in the muted second slot (未设置 replaces both,
+  // specs/web R28). Selecting it pins the default model id, which is the
+  // closest the string-valued onChange can express "use the default".
+  const followedModel =
+    defaultModelId !== null ? (models.find((candidate) => candidate.id === defaultModelId) ?? null) : null
+  const followedProvider =
+    followedModel !== null ? (providers.find((candidate) => candidate.id === followedModel.providerId) ?? null) : null
+  const followedProviderLabel =
+    followedProvider !== null
+      ? providerLabel(followedProvider)
+      : followedModel !== null
+        ? t('app.chat.picker.model.unknownProvider')
+        : ''
   const followDefaultLabel =
     unsetLabel ??
     (defaultModelId !== null
       ? t('app.chat.picker.model.followDefaultWith', { model: labelOf(defaultModelId) })
       : t('app.chat.picker.model.followDefault'))
-
-  const triggerLabel = value !== null ? labelOf(value) : followDefaultLabel
-  const visibleGroups = groups.filter((group) => group.models.length > 0)
+  const followRow: PickerRow | null =
+    defaultModelId === null
+      ? null
+      : {
+          key: FOLLOW_ROW_KEY,
+          modelId: null,
+          title: unsetLabel ?? t('app.chat.picker.model.followDefault'),
+          mutedTitle: unsetLabel === undefined ? labelOf(defaultModelId) : null,
+          provider: followedProvider,
+          providerLabel: followedProviderLabel,
+          selected: value === null,
+          tags: [],
+          searchText: `${followDefaultLabel} ${followedModel !== null ? `${followedModel.label} ` : ''}${followedProviderLabel}`,
+        }
 
   const select = (modelId: string): void => {
     if (modelId !== value) onChange(modelId)
+  }
+  const choose = (row: PickerRow): void => {
+    // Card U-E: every selection closes the panel; the change handler fires
+    // only when the value actually moves (the old menu's discipline).
+    if (row.modelId !== null) select(row.modelId)
+    else if (value !== null && defaultModelId !== null) select(defaultModelId)
+    setOpen(false)
+  }
+
+  // Search (card U-E): case-insensitive across model and provider names, in
+  // every group; a group with no match disappears whole.
+  const visibleFollow = followRow !== null && rowMatchesSearch(followRow, query) ? followRow : null
+  const visibleGroups = groups
+    .filter((group) => groupHasMatches(group, query))
+    .map((group) => ({ ...group, rows: group.rows.filter((row) => rowMatchesSearch(row, query)) }))
+  const visibleRows: PickerRow[] = [
+    ...(visibleFollow !== null ? [visibleFollow] : []),
+    ...visibleGroups.flatMap((group) => group.rows),
+  ]
+
+  // Keyboard highlight (card U-E): it opens on the selected row, moves with
+  // ArrowUp/ArrowDown (wrapping, like Cherry's useModelListKeyboardNav),
+  // scrolls into view, and Enter picks without leaving the search field.
+  const moveHighlight = (delta: 1 | -1): void => {
+    if (visibleRows.length === 0) return
+    setActiveKey((current) => {
+      const index = visibleRows.findIndex((row) => row.key === current)
+      const nextIndex = index < 0 ? 0 : (index + delta + visibleRows.length) % visibleRows.length
+      return visibleRows[nextIndex]?.key ?? null
+    })
+  }
+  const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      moveHighlight(event.key === 'ArrowDown' ? 1 : -1)
+      return
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      const row = visibleRows.find((candidate) => candidate.key === activeKey)
+      if (row !== undefined) choose(row)
+    }
+  }
+  useEffect(() => {
+    if (activeKey === null) return
+    document.getElementById(`${listboxId}-option-${activeKey}`)?.scrollIntoView({ block: 'nearest' })
+  }, [activeKey, listboxId])
+  // A closed panel loses its transient state; reopening starts from the
+  // selected row (Cherry's reset-on-close discipline).
+  useEffect(() => {
+    if (open) return
+    setQuery('')
+    setActiveKey(null)
+  }, [open])
+
+  const handleOpenChange = (nextOpen: boolean): void => {
+    setOpen(nextOpen)
+    if (nextOpen) {
+      setQuery('')
+      const selected = visibleRows.find((row) => row.selected)
+      setActiveKey(selected?.key ?? visibleRows[0]?.key ?? null)
+    }
+  }
+
+  const handleConfigure = (): void => {
+    // Card U-E: the footer row opens the providers settings page — the same
+    // route the existing settings entry for providers uses.
+    setOpen(false)
+    void navigate({ to: '/settings/$section', params: { section: 'providers' } })
   }
 
   // R79 (field variant): the selected model's provider drives the brand
@@ -154,6 +270,36 @@ export function ModelPicker({
     selectedModel !== null ? (providers.find((candidate) => candidate.id === selectedModel.providerId) ?? null) : null
   const fieldIconPresetId = selectedProvider?.presetId ?? null
   const fieldProviderName = selectedProvider?.name ?? ''
+
+  // Card U-B (Cherry SelectedModelsTrigger): the header pill shows the
+  // 20px provider avatar and a `model | provider` label — the avatar
+  // resolves from the selected model's provider, and while the session
+  // follows the default model the followed model lends its own avatar
+  // (the 跟随默认 wording stays). Unknown providers fall back to the
+  // letter avatar the panel rows render too.
+  const pillModel = selectedModel ?? followedModel
+  const pillProvider = pillModel !== null ? (providers.find((candidate) => candidate.id === pillModel.providerId) ?? null) : null
+  const pillIconPresetId = pillProvider?.presetId ?? null
+  const pillProviderName =
+    pillProvider !== null
+      ? providerLabel(pillProvider)
+      : pillModel !== null
+        ? t('app.chat.picker.model.unknownProvider')
+        : ''
+  const pillAvatar: ReactNode =
+    pillModel === null ? null : pillIconPresetId !== null ? (
+      <ProviderIcon presetId={pillIconPresetId} name={pillProviderName} className="h-5 w-5 shrink-0" />
+    ) : (
+      <span role="img" aria-label={pillProviderName} className={PILL_AVATAR_FALLBACK_CLASS}>
+        {pillProviderName.charAt(0).toUpperCase() || pillModel.label.charAt(0).toUpperCase()}
+      </span>
+    )
+  const pillLabel =
+    selectedModel !== null
+      ? `${selectedModel.label} | ${pillProviderName}`
+      : value !== null
+        ? labelOf(value)
+        : followDefaultLabel
 
   const trigger =
     variant === 'field' ? (
@@ -199,60 +345,47 @@ export function ModelPicker({
         data-value={value ?? ''}
         className={PILL_CLASS}
       >
-        <ModelIcon />
-        <span data-part="model-picker-label" className="truncate">
-          {triggerLabel}
+        {pillAvatar}
+        <span data-part="model-picker-label" className={PILL_LABEL_CLASS} title={pillLabel}>
+          {pillLabel}
         </span>
-        <ChevronDownIcon />
+        <span className={PILL_CHEVRON_CLASS}>
+          <ChevronDownIcon />
+        </span>
       </button>
     )
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        <DropdownMenuRadioGroup value={value ?? ''}>
-          {value === null ? (
-            <DropdownMenuRadioItem value="" data-part="model-picker-current">
-              <span data-part="model-picker-current-label" className="truncate">
-                {followDefaultLabel}
-              </span>
-              <Marker kind={t('app.chat.picker.model.current')} />
-            </DropdownMenuRadioItem>
-          ) : (
-            <DropdownMenuRadioItem value={value} data-part="model-picker-current">
-              <span className="truncate">{labelOf(value)}</span>
-              {value === defaultModelId && <Marker kind={t('app.chat.picker.model.default')} />}
-            </DropdownMenuRadioItem>
-          )}
-        </DropdownMenuRadioGroup>
-        {models.length === 0 ? (
-          <DropdownMenuItem disabled data-part="model-picker-empty">
-            {t('app.chat.picker.model.empty')}
-          </DropdownMenuItem>
-        ) : null}
-        {visibleGroups.length > 0 && <DropdownMenuSeparator />}
-        {visibleGroups.map((group) => (
-          <DropdownMenuGroup key={group.providerId}>
-            <DropdownMenuLabel data-part="model-picker-group" data-provider={group.providerId}>
-              {group.label}
-            </DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={value ?? ''}>
-              {group.models.map((model) => (
-                <DropdownMenuRadioItem
-                  key={model.id}
-                  value={model.id}
-                  onSelect={() => select(model.id)}
-                  data-model-id={model.id}
-                >
-                  <span className="truncate">{model.label}</span>
-                  {model.id === defaultModelId && <Marker kind={t('app.chat.picker.model.default')} />}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    // Card U-E: the panel is a modal popover (Radix traps focus inside,
+    // closes on Escape / outside pointerdown / selection) anchored under the
+    // trigger; the trigger's aria moves to haspopup="dialog".
+    <Popover open={open} onOpenChange={handleOpenChange} modal>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent
+        align="start"
+        sideOffset={4}
+        className={PANEL_CONTENT_CLASS}
+        onOpenAutoFocus={(event) => {
+          // The search field takes focus the moment the panel opens.
+          event.preventDefault()
+          inputRef.current?.focus()
+        }}
+        data-part="model-picker-content"
+      >
+        <PickerPanel
+          activeKey={activeKey}
+          defaultModelId={defaultModelId}
+          followRow={visibleFollow}
+          groups={visibleGroups}
+          inputRef={inputRef}
+          listboxId={listboxId}
+          query={query}
+          onChoose={choose}
+          onConfigure={handleConfigure}
+          onQueryChange={setQuery}
+          onSearchKeyDown={handleSearchKeyDown}
+        />
+      </PopoverContent>
+    </Popover>
   )
 }

@@ -4,6 +4,7 @@ import {
   WorkflowListSchema,
   WorkflowSchema,
   WorkflowTemplateListSchema,
+  WorkflowValidationSchema,
   type CreateWorkflowBody,
   type ResumeRunBody,
   type Run,
@@ -12,8 +13,10 @@ import {
   type UpdateWorkflowBody,
   type Workflow,
   type WorkflowDocument,
+  type WorkflowGraph,
   type WorkflowList,
   type WorkflowTemplateList,
+  type WorkflowValidation,
 } from '@infinia/v2-protocol'
 
 import {
@@ -108,6 +111,17 @@ export function createWorkflowsApi(ctx: ApiContext) {
     /** POST /workflows/import — body is the exported `.ipk` document envelope (R21). */
     importWorkflow(document: WorkflowDocument, options: RequestOptions = {}): Promise<Workflow> {
       return fetchResource(ctx, WorkflowSchema, 'POST', '/api/v1/workflows/import', { body: document }, options.signal)
+    },
+
+    /**
+     * POST /workflows/validate — the same validation the save routes answer
+     * 422 with, reported as data (specs/http 路由表补记, ui-workflow R19):
+     * `{valid, errors}` where each error carries its compile diagnostic code
+     * and the offending `nodeId` when one exists. The workflow does not need
+     * to exist; the route itself never answers 422.
+     */
+    validate(graph: WorkflowGraph, options: RequestOptions = {}): Promise<WorkflowValidation> {
+      return fetchResource(ctx, WorkflowValidationSchema, 'POST', '/api/v1/workflows/validate', { body: { graph } }, options.signal)
     },
 
     /** POST /workflows/:id/runs — 202 accepted, runs async (R22). */

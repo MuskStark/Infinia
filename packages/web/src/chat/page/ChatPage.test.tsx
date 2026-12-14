@@ -166,8 +166,9 @@ describe('ChatPage status dots from the event stream', () => {
     const harness = renderChatRoute('/sessions/s_01', { handler: world.handler })
     await screen.findByRole('heading', { name: '修复登录页暗色对比度' })
 
-    // Server truth first: the protocol session is idle.
-    expect(screen.getByRole('img', { name: '空闲' }).getAttribute('data-tone')).toBe('ok')
+    // Server truth first: the protocol session is idle — an idle row shows no
+    // status marker (2026-12-14 Cherry alignment, card U-A).
+    expect(screen.queryByRole('img', { name: '空闲' })).toBeNull()
 
     act(() => {
       harness.emit(turnStartedEvent('s_01', 1))
@@ -264,8 +265,11 @@ describe('ChatPage approval and question wiring', () => {  const TS = '2026-12-0
 
     emitApproval(harness)
     expect(await screen.findByText('ls -la')).toBeTruthy()
-    // The blocked hint rides above the composer placeholder while unresolved.
-    expect(document.querySelector('[data-part="composer-blocked-hint"]')).not.toBeNull()
+    // The pending approval replaces the composer box (2026-12-14 Cherry alignment, card U-F):
+    // the card sits in the composer slot and the slot holds no text field.
+    const slot = document.querySelector('[data-part="pending-request-slot"]')
+    expect(slot).not.toBeNull()
+    expect(document.querySelector('[data-part="chat-composer"] textarea')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: '仅此一次' }))
     await waitFor(() => {

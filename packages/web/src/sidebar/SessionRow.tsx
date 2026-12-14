@@ -14,10 +14,17 @@
  * rename). The delete action only invokes the caller's callback;
  * confirmation stays with the shell.
  * Modified again (card U4, R82): the row is single-line like the reference —
- * a pastel avatar square (hue derived from the session id, standing in for
- * Cherry's agent emoji) + the title + the status dot; the model/status
- * subtitle line is gone. Archived rows stay listed at reduced opacity so
+ * a leading slot + the title + the status marker; the model/status subtitle
+ * line is gone. Archived rows stay listed at reduced opacity so
  * un-archiving keeps its entry point.
+ * Modified again (card U-A, Cherry `TopicListBody` / `ConversationRowStatus`
+ * / `resourceListLayout.ts`): the leading slot is an EMPTY 24px block (the
+ * pastel id square is gone), an idle row renders NO status marker, running
+ * spins a 12px arc, awaiting approval wears a small accent pill,
+ * cancelled/error a 12px alert glyph in `--danger`, the selected row fills
+ * with the `--bg-hover` neutral and sets its title in font-medium, and the
+ * inline rename editor is a borderless transparent 24px input in the row's
+ * text style.
  * Modified again (card U21, specs/web R151): the appearance page's 右键菜单
  *样式 preference acts here — 原生 skips the ContextMenu wrapper entirely so a
  * right click reaches the host's native menu; Cherry (default) keeps the
@@ -26,18 +33,19 @@
 import { useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger, StatusDot, type SessionStatusTone } from '@infinia/v2-ui'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger, type SessionStatusTone } from '@infinia/v2-ui'
 import type { Session } from '@infinia/v2-protocol'
 
 import { useChatPrefsStore } from '../state/chatPrefs.js'
+import { AlertCircleIcon, SpinnerIcon } from './icons.js'
 
 export interface SessionRowProps {
   session: Session
   /** Active session gets aria-current="page" and the selected tone. */
   active: boolean
-  /** Status dot color projection (running/awaiting-approval/ok/neutral). */
+  /** Status marker projection (running spinner / accent pill / danger glyph / none). */
   tone: SessionStatusTone
-  /** Localized status text; names the dot for assistive tech. */
+  /** Localized status text; names the marker for assistive tech. */
   statusLabel: string
   onSelect: (sessionId: string) => void
   onPin: (sessionId: string) => void
@@ -58,30 +66,53 @@ const ROW_CLASS =
   'text-[length:var(--fs-13)] text-[color:var(--text)] transition-colors focus-visible:shadow-[var(--focus)] focus-visible:outline-none'
 
 /**
- * Deterministic pastel hue for the row's avatar square (0–360). The id is
- * stable, so a session keeps its colour across renders — the same implicit
- * contract as Cherry's per-agent emoji avatar, minus the emoji data we do
- * not have.
+ * Card U-A (Cherry `resourceListLayout.ts` leading-slot base): an EMPTY 24px
+ * slot keeps every title aligned on the same leading edge — the pastel id
+ * square is gone.
  */
-export function sessionHueOf(sessionId: string): number {
-  let hash = 0
-  for (let index = 0; index < sessionId.length; index += 1) {
-    hash = (hash * 31 + sessionId.charCodeAt(index)) | 0
-  }
-  return ((hash % 360) + 360) % 360
-}
-
-/** The pastel avatar square standing in for the upstream emoji avatar. */
-function SessionAvatar({ sessionId }: { sessionId: string }): ReactNode {
-  const hue = sessionHueOf(sessionId)
+function SessionLeadingSlot(): ReactNode {
   return (
     <span
       aria-hidden="true"
       data-part="session-avatar"
-      className="flex h-[18px] w-[18px] flex-none items-center justify-center rounded-[6px]"
-      style={{ backgroundColor: `hsl(${hue} 65% 88%)` }}
+      className="flex h-6 w-6 shrink-0 items-center justify-center"
+    />
+  )
+}
+
+/**
+ * Card U-A (Cherry `ConversationRowStatus.tsx` / `TopicListBody.tsx`): an
+ * idle row renders NOTHING (the green dot is gone); running spins a 12px
+ * arc, awaiting approval wears a small accent pill, cancelled/error a 12px
+ * alert glyph in `--danger`. The marker keeps `role="img"` +
+ * `aria-label={label}`, exactly the accessible name the dot had.
+ */
+function SessionRowStatus({ tone, label }: { tone: SessionStatusTone; label: string }): ReactNode {
+  if (tone === 'ok') return null
+  if (tone === 'awaiting-approval') {
+    return (
+      <span
+        role="img"
+        aria-label={label}
+        data-tone={tone}
+        className="max-w-full shrink-0 truncate rounded-full bg-[color:var(--accent-soft)] px-1.5 text-[10px] font-medium leading-4 text-[color:var(--accent)]"
+      >
+        {label}
+      </span>
+    )
+  }
+  const danger = tone === 'neutral'
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      data-tone={tone}
+      className={
+        'flex h-3 w-3 shrink-0 items-center justify-center [&_svg]:h-3 [&_svg]:w-3 ' +
+        (danger ? 'text-[color:var(--danger)]' : 'text-[color:var(--text-3)] animate-spin')
+      }
     >
-      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: `hsl(${hue} 55% 62%)` }} />
+      {danger ? <AlertCircleIcon /> : <SpinnerIcon />}
     </span>
   )
 }
@@ -123,8 +154,10 @@ export function SessionRow({
   const cancelRename = () => setRenaming(false)
 
   if (renaming) {
+    // Card U-A (Cherry `ResourceList.tsx` RenameField): a borderless,
+    // transparent 24px input in the row's own text style — no bordered box.
     return (
-      <div data-renaming="true" className="flex items-center gap-2 px-1 py-0.5">
+      <div data-renaming="true" className="flex h-8 items-center gap-2 px-2">
         <input
           type="text"
           autoFocus
@@ -139,9 +172,9 @@ export function SessionRow({
             } else if (event.key === 'Escape') cancelRename()
           }}
           onBlur={commitRename}
-          className="h-8 min-w-0 flex-1 rounded-[var(--r-sm)] border border-[color:var(--border)] bg-[color:var(--bg)] px-2 text-[length:var(--fs-13)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none"
+          className="h-6 min-w-0 flex-1 border-0 bg-transparent px-0 text-[length:var(--fs-13)] text-[color:var(--text)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none"
         />
-        <StatusDot tone={tone} label={statusLabel} />
+        <SessionRowStatus tone={tone} label={statusLabel} />
       </div>
     )
   }
@@ -189,13 +222,19 @@ export function SessionRow({
       onKeyDown={menuStyle === 'native' ? undefined : openMenuFromKeyboard}
       className={[
         ROW_CLASS,
-        active ? 'bg-[color:var(--bg-muted)]' : 'hover:bg-[color:var(--bg-hover)]',
+        // Card U-A (Cherry `resourceListLayout.ts` selected row): the
+        // selected fill is the `--bg-hover`-strength neutral — the closer of
+        // --bg-muted/--bg-hover to Cherry's black 8% light / white 14% dark
+        // in the light theme, and the same fill hover already uses (Cherry
+        // pairs row-hover with row-selected) — plus font-medium on the
+        // title, the only emphasis selection adds.
+        active ? 'bg-[color:var(--bg-hover)] hover:bg-[color:var(--bg-hover)]' : 'hover:bg-[color:var(--bg-hover)]',
         session.archived ? 'opacity-55' : '',
       ].join(' ')}
     >
-      <SessionAvatar sessionId={session.id} />
-      <span className="min-w-0 flex-1 truncate">{title}</span>
-      <StatusDot tone={tone} label={statusLabel} />
+      <SessionLeadingSlot />
+      <span className={active ? 'min-w-0 flex-1 truncate font-medium' : 'min-w-0 flex-1 truncate'}>{title}</span>
+      <SessionRowStatus tone={tone} label={statusLabel} />
     </button>
   )
 

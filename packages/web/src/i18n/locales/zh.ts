@@ -20,7 +20,9 @@ import connectionZh from './segments/connection-zh.js'
 import webSearchZh from './segments/webSearch-zh.js'
 import generalExtZh from './segments/generalExt-zh.js'; import dataZh from './segments/data-zh.js'; import notificationsExtZh from './segments/notificationsExt-zh.js'; import shortcutsExtZh from './segments/shortcutsExt-zh.js'
 // 〔2026-12-13 · 卡 U21〕外观偏好接线的新键（specs/web R151）。
-import appearanceExtZh from '../../settings/segments/appearanceExt-zh.js'
+import appearanceExtZh from '../../settings/segments/appearanceExt-zh.js'; import chatSidebarZh from './segments/chatSidebar-zh.js'; import chatHeaderZh from './segments/chatHeader-zh.js'; import chatMessagesZh from './segments/chatMessages-zh.js'; import chatComposerZh from './segments/chatComposer-zh.js'
+// 〔2026-12-14 · 卡 W4〕画布编辑器（ui-workflow R15–R22）。
+import workflowEditorZh from './segments/workflowEditor-zh.js'
 
 const zh = {
   'app.name': 'Infinia',
@@ -109,7 +111,7 @@ const zh = {
   'app.chat.status.awaitingApproval': '等待你的批准',
   'app.chat.status.awaitingAnswer': '等待你的回答',
   'app.chat.reasoning.title': '已深度思考',
-  'app.chat.reasoning.thinking': '思考中',
+  'app.chat.reasoning.thinking': '让我认真想一想',
   'app.chat.reasoning.thought': '已深度思考（用时 {{seconds}} 秒）',
   'app.chat.user.avatar': '用户头像',
 
@@ -141,7 +143,6 @@ const zh = {
   'app.chat.approval.resolvedBy.timeout': '超时未处理，已按拒绝关闭',
   'app.chat.approval.resolvedBy.cancel': '回合已取消，审批随之关闭',
   'app.chat.approval.resolvedBy.hook': '由钩子处理',
-  'app.chat.approval.composerBlocked': '有等待你批准的操作，处理后再继续发送。',
   'app.chat.approval.resolveFailed': '审批提交失败，请重试。',
   'app.chat.approval.reason.read': '读取工作区内容在当前沙箱级别下需要你的批准。',
   'app.chat.approval.reason.write': '写入工作区内容在当前沙箱级别下需要你的批准。',
@@ -219,6 +220,7 @@ const zh = {
   'app.chat.tool.name.fetch': '抓取网页',
   'app.chat.tool.name.search-web': '网页搜索',
   'app.chat.tool.name.ask-user': '向用户提问',
+  'app.chat.tool.name.computer': '电脑操作',
   'app.chat.tool.truncated': '已截断',
   'app.chat.tool.copy': '复制',
   'app.chat.tool.copied': '已复制',
@@ -482,14 +484,16 @@ const merged: typeof zh &
   typeof appearanceZh &
   typeof mcpAppsZh & typeof storeZh & typeof accountZh & typeof storeConfigZh &
   typeof budgetZh &
-  typeof dataZh & typeof generalExtZh & typeof notificationsExtZh & typeof shortcutsExtZh & typeof appearanceExtZh = {
+  typeof dataZh & typeof generalExtZh & typeof notificationsExtZh & typeof shortcutsExtZh & typeof appearanceExtZh &
+  typeof workflowEditorZh = {
   ...zh,
   ...toolsZh, ...workflowZh,
   ...settingsZh, ...providersZh,
   ...setupZh, ...pagesZh,
   ...appearanceZh,
   ...mcpAppsZh,
-  ...storeZh, ...accountZh, ...storeConfigZh, ...budgetZh, ...connectionZh, ...webSearchZh, ...generalExtZh, ...dataZh, ...notificationsExtZh, ...shortcutsExtZh, ...appearanceExtZh,
+  ...storeZh, ...accountZh, ...storeConfigZh, ...budgetZh, ...connectionZh, ...webSearchZh, ...generalExtZh, ...dataZh, ...notificationsExtZh, ...shortcutsExtZh, ...appearanceExtZh, ...chatSidebarZh, ...chatHeaderZh, ...chatMessagesZh, ...chatComposerZh,
+  ...workflowEditorZh,
 }
 
 export default merged

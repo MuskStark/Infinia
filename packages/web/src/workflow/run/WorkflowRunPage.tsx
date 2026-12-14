@@ -15,9 +15,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { ApiError, type Api, type ApprovalOption } from '@infinia/v2-client'
-import type { Run, RunList, Workflow, WorkflowList } from '@infinia/v2-protocol'
+import type { Run, Workflow } from '@infinia/v2-protocol'
 import { useToast } from '@infinia/v2-ui'
 
 import { ApprovalCard } from '../../chat/cards/ApprovalCard.js'
@@ -31,22 +31,23 @@ import {
   isRunActive,
   runBadgeClass,
   runStatusLabelKey,
+  stepWallMs,
   summarizeStepOutput,
-  workflowDiagnostics,
-  type WorkflowDiagnostic,
 } from '../list/runStatus.js'
 import {
   requireWorkflowApi,
   useWorkflowListData,
+  useWorkflowRunsPages,
   workflowRunsKey,
   WORKFLOW_LATEST_RUN_KEY,
   WORKFLOWS_QUERY_KEY,
 } from '../list/useWorkflowList.js'
 import { WorkflowListBar } from '../list/WorkflowListBar.js'
+import { WorkflowEditor } from '../editor/WorkflowEditor.js'
 import { useRunStream, type RunStreamConnect } from './runStream.js'
 import { RunHistory } from './RunHistory.js'
 import { RunSteps, type RunStepDisplay } from './RunSteps.js'
-import { SourceEditor } from './SourceEditor.js'
+import { WebhookCard } from './WebhookCard.js'
 import { applyRunEvent, runLiveFromSnapshot, useElapsedTick, type RunLiveState } from './useRunLive.js'
 
 /**
@@ -77,10 +78,11 @@ export interface WorkflowRunPageProps {
   onRun?: (() => void) | undefined
 }
 
-const TRIGGER_KEYS: Record<NonNullable<Run['trigger']>, 'app.workflow.trigger.manual' | 'app.workflow.trigger.schedule' | 'app.workflow.trigger.tool'> = {
+const TRIGGER_KEYS: Record<NonNullable<Run['trigger']>, 'app.workflow.trigger.manual' | 'app.workflow.trigger.schedule' | 'app.workflow.trigger.tool' | 'app.workflow.trigger.webhook'> = {
   manual: 'app.workflow.trigger.manual',
   schedule: 'app.workflow.trigger.schedule',
   tool: 'app.workflow.trigger.tool',
+  webhook: 'app.workflow.trigger.webhook',
 }
 
 const PILL_CLASS =
@@ -123,12 +125,9 @@ export function WorkflowRunPage({
     enabled: api !== null,
     queryFn: ({ signal }) => requireWorkflowApi(api).workflows.getWorkflow(workflowId, { signal }),
   })
-  const historyQuery = useQuery<RunList, ApiError>({
-    queryKey: workflowRunsKey(workflowId),
-    enabled: api !== null,
-    queryFn: ({ signal }) => requireWorkflowApi(api).workflows.listRuns(workflowId, { limit: 20 }, { signal }),
-  })
-  const history = useMemo(() => historyQuery.data?.items ?? [], [historyQuery.data])
+  // R26: the history loads as cursor pages (first page 20, 加载更多 appends).
+  const runsPages = useWorkflowRunsPages(api, workflowId)
+  const history = runsPages.runs
   const latestRun = history[0]
   const latestRunId = latestRun?.id ?? null
 
@@ -145,7 +144,14 @@ export function WorkflowRunPage({
     setLive((prev) => (prev === null || latestRunId === null ? prev : applyRunEvent(prev, latestRunId, event)))
   })
 
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
+  // The `?edit=1` list entry and the delivery ledger's `?run=<runId>` deep
+  // link both arrive through the query string.
+  const search = useSearch({ strict: false })
+  // A delivery row deep-links into the panel with `?run=<runId>` (the webhook
+  // card's delivery ledger); the entry must be among the loaded history pages.
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(() =>
+    typeof search.run === 'string' && search.run !== '' ? search.run : null,
+  )
   const viewingLive = selectedRunId === null || selectedRunId === latestRunId
   const viewedRun: Run | null = (viewingLive ? latestRun : history.find((run) => run.id === selectedRunId)) ?? null
 
@@ -176,8 +182,12 @@ export function WorkflowRunPage({
       let durationLabel = ''
       if (status === 'running' && liveStep?.startedAtMs != null) {
         durationLabel = formatDuration(t, Math.max(0, now - liveStep.startedAtMs))
-      } else if ((status === 'completed' || status === 'failed') && liveStep?.durationMs != null) {
-        durationLabel = formatDuration(t, liveStep.durationMs)
+      } else if (status === 'completed' || status === 'failed') {
+        // R27: the live frames freeze a measured duration; when they are not
+        // available (a viewed snapshot, a replayed log) the step snapshot's
+        // own timestamps are the source — shown only when both exist.
+        const measured = liveStep?.durationMs ?? stepWallMs(step)
+        if (measured !== null) durationLabel = formatDuration(t, measured)
       }
       const pausedStep = awaiting && currentStepId === step.stepId
       return {
@@ -259,49 +269,11 @@ export function WorkflowRunPage({
     })
   }
 
-  const [editorOpen, setEditorOpen] = useState(false)
-  const [editorParseError, setEditorParseError] = useState('')
-  const [editorDiagnostics, setEditorDiagnostics] = useState<WorkflowDiagnostic[]>([])
-  const [saving, setSaving] = useState(false)
-  const saveSource = (text: string): void => {
-    if (api === null || workflow === undefined) return
-    let graph: unknown
-    try {
-      graph = JSON.parse(text) as unknown
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      setEditorParseError(t('app.workflow.run.editorParseError', { message }))
-      return
-    }
-    setEditorParseError('')
-    setSaving(true)
-    // The server owns graph validation (R3); the assertion narrows the parsed
-    // JSON to the passthrough type the protocol declares for the wire body.
-    api.workflows
-      .updateWorkflow(workflowId, { name: workflow.name, graph: graph as Workflow['graph'] })
-      .then(
-        (updated) => {
-          setSaving(false)
-          setEditorOpen(false)
-          queryClient.setQueryData<WorkflowList>(WORKFLOWS_QUERY_KEY, (current) =>
-            current === undefined
-              ? current
-              : { ...current, items: current.items.map((item) => (item.id === updated.id ? updated : item)) },
-          )
-          queryClient.setQueryData(['workflow', workflowId], updated)
-          toast.success(t('app.workflow.run.saved'))
-        },
-        (error: unknown) => {
-          setSaving(false)
-          if (error instanceof ApiError && error.status === 422) {
-            const diagnostics = workflowDiagnostics(error.details)
-            setEditorDiagnostics(diagnostics.length > 0 ? diagnostics : [{ code: error.code, message: error.message }])
-          } else {
-            toast.error(t('app.workflow.run.saveFailed'))
-          }
-        },
-      )
-  }
+  // — edit mode (ui-workflow R15/R22, card W4) —
+  // The list row's 编辑 lands here with `?edit=1`; the panel's 编辑 button
+  // opens the same editor. The JSON view lives inside the editor as the
+  // second mode of the same document (the first-tier SourceEditor is gone).
+  const [editorOpen, setEditorOpen] = useState(() => search.edit === '1')
 
   const [resumeBusyRunId, setResumeBusyRunId] = useState<string | null>(null)
   const resumeRun = (runId: string): void => {
@@ -358,28 +330,28 @@ export function WorkflowRunPage({
               {t(runStatusLabelKey(displayStatus))}
             </span>
           ) : null}
-          <div className="ml-auto flex items-center gap-2">
-            <button type="button" data-part="run-start" onClick={clickRun} className={PRIMARY_BUTTON}>
-              {t('app.workflow.run.run')}
-            </button>
-            <button
-              type="button"
-              data-part="run-edit"
-              onClick={() => {
-                setEditorParseError('')
-                setEditorDiagnostics([])
-                setEditorOpen(true)
-              }}
-              className={SECONDARY_BUTTON}
-            >
-              {t('app.workflow.run.edit')}
-            </button>
-            {viewedRun !== null && isRunActive(displayStatus) ? (
-              <button type="button" data-part="run-cancel" onClick={cancelRun} className={DANGER_BUTTON}>
-                {t('app.workflow.run.cancel')}
+          {editorOpen ? null : (
+            <div className="ml-auto flex items-center gap-2">
+              <button type="button" data-part="run-start" onClick={clickRun} className={PRIMARY_BUTTON}>
+                {t('app.workflow.run.run')}
               </button>
-            ) : null}
-          </div>
+              <button
+                type="button"
+                data-part="run-edit"
+                onClick={() => {
+                  setEditorOpen(true)
+                }}
+                className={SECONDARY_BUTTON}
+              >
+                {t('app.workflow.run.edit')}
+              </button>
+              {viewedRun !== null && isRunActive(displayStatus) ? (
+                <button type="button" data-part="run-cancel" onClick={cancelRun} className={DANGER_BUTTON}>
+                  {t('app.workflow.run.cancel')}
+                </button>
+              ) : null}
+            </div>
+          )}
         </header>
 
         {workflowQuery.error !== null ? (
@@ -393,7 +365,7 @@ export function WorkflowRunPage({
               data-part="panel-retry"
               onClick={() => {
                 void workflowQuery.refetch()
-                void historyQuery.refetch()
+                runsPages.reload()
               }}
               className="ml-2 h-6 cursor-pointer rounded-[var(--r-sm)] border border-[color:var(--border-strong)] bg-[color:var(--bg)] px-2 text-[length:var(--fs-12)] text-[color:var(--text)]"
             >
@@ -403,19 +375,12 @@ export function WorkflowRunPage({
         ) : null}
 
         {editorOpen && workflow !== undefined ? (
-          <SourceEditor
-            initialText={JSON.stringify(workflow.graph, null, 2)}
-            saving={saving}
-            parseError={editorParseError}
-            diagnostics={editorDiagnostics}
-            onSave={saveSource}
-            onClose={() => {
-              setEditorOpen(false)
-            }}
-          />
+          <div data-part="editor-host" className="flex min-h-0 flex-1 flex-col">
+            <WorkflowEditor workflow={workflow} api={api} onExit={() => setEditorOpen(false)} />
+          </div>
         ) : null}
 
-        {viewedRun !== null ? (
+        {!editorOpen && viewedRun !== null ? (
           <div data-part="run-record">
             <div className="mt-6 flex items-center gap-2">
               <h2 className="text-[length:var(--fs-15)] font-semibold text-[color:var(--text)]">
@@ -444,23 +409,31 @@ export function WorkflowRunPage({
               </p>
             ) : null}
           </div>
-        ) : historyQuery.error === null && !historyQuery.isPending && history.length === 0 ? (
+        ) : !editorOpen && runsPages.error === null && !runsPages.loading && history.length === 0 ? (
           <p data-part="run-empty" className="mt-6 text-[length:var(--fs-13)] text-[color:var(--text-3)]">
             {t('app.workflow.run.empty')}
           </p>
         ) : null}
 
-        <RunHistory
-          runs={history}
-          viewedRunId={viewedRun?.id ?? null}
-          onSelect={(runId) => {
-            setSelectedRunId(runId)
-          }}
-          onResume={resumeRun}
-          resumeBusyRunId={resumeBusyRunId}
-        />
+        {!editorOpen ? (
+          <RunHistory
+            runs={history}
+            viewedRunId={viewedRun?.id ?? null}
+            onSelect={(runId) => {
+              setSelectedRunId(runId)
+            }}
+            onResume={resumeRun}
+            resumeBusyRunId={resumeBusyRunId}
+            nextCursor={runsPages.nextCursor}
+            onLoadMore={runsPages.loadMore}
+            loadingMore={runsPages.loadingMore}
+          />
+        ) : null}
 
-        {workflow !== undefined && renderRunForm !== undefined && runFormOpen ? (
+        {/* R23: the webhook triggers card sits below 运行历史. */}
+        {!editorOpen ? <WebhookCard workflowId={workflowId} api={api} onOpenRun={setSelectedRunId} /> : null}
+
+        {!editorOpen && workflow !== undefined && renderRunForm !== undefined && runFormOpen ? (
           <div data-part="run-form-slot">{renderRunForm({ workflow, onStarted, onClose: closeRunForm })}</div>
         ) : null}
       </ContentColumn>

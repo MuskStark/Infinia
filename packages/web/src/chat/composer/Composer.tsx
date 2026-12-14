@@ -3,7 +3,8 @@
  * visual source Cherry Studio's ComposerSurface.tsx + SendMessageButton.tsx
  * + tools/toolbarManifests.tsx — AGPL-3.0 read-only reference, structure
  * only): a 20px rounded card with a 0.5px border, the auto-growing textarea
- * (`6px 15px 0` padding, 1.4 line height, capped at `maxLines`), Enter sends
+ * (`6px 15px 0` padding, 1.4 line height, two-line minimum height per Cherry
+ * composerSizing, capped at `maxLines`), Enter sends
  * / Shift+Enter newline / Esc stops (only while a turn is running), and the
  * bottom toolbar — Cherry's h-10 row with the tool slots on the left and
  * the mic + round send button on the right. Wired slots: the paperclip and
@@ -12,9 +13,9 @@
  * Slots without a feature render disabled where Cherry shows them: the
  * web-search globe (R33) and the dictation mic. With no model available
  * (`disabledReason: 'no-model'`) the field grays out and the hint offers a
- * settings entry; with an approval outstanding (`disabledReason:
- * 'awaiting-approval'`) it shows the `blockedHint` the shell passes — e.g.
- * ApprovalCard's `ComposerBlockedHint` from F2.8.
+ * settings entry; since card U-F an outstanding approval or question never
+ * reaches this component — the shell swaps the box for the pending card
+ * (PendingRequestSlot); the `blockedHint` slot stays with the type member.
  *
  * Controlled by design: the shell owns the draft string so later cards can
  * overwrite it (queue insert, F2.13). Submitting calls `onSubmit(text)` and
@@ -51,7 +52,7 @@ export interface ComposerToolbar {
    * 〔2026-12-13 补 · 代码审查; specs/settings R34 / specs/web R149〕the
    * web-search globe: wired only when a provider is configured (SearXNG base
    * URL in the settings); the toggle persists `client.webSearch.enabled` and
-   * applies live (the search adapter route reads the settings per request).
+   * applies live (the route reads the settings per request).
    */
   webSearch?: {
     configured: boolean
@@ -82,9 +83,14 @@ export interface ComposerProps {
   /** Chips/panels the shell renders between the hints and the field (F2.11). */
   topSlot?: ReactNode | undefined
   /**
+   * The context-usage ring, rendered in the right-hand button group ahead of
+   * dictation and send (Cherry's composer order: context usage, dictation, send).
+   */
+  contextUsage?: ReactNode | undefined
+  /**
    * Which key sends (§9.4 遗留, general.sendKey): 'enter' (default) sends on
    * Enter and keeps Shift+Enter for a newline; 'modEnter' sends on
-   * Ctrl/⌘+Enter and leaves plain Enter (and Shift+Enter) as newlines.
+   * Ctrl/⌘+Enter and leaves plain/Shift+Enter as newlines.
    */
   sendKey?: 'enter' | 'modEnter' | null | undefined
   /**
@@ -118,10 +124,12 @@ const TOOLBAR_CLASS = 'relative z-2 flex h-10 shrink-0 flex-row justify-between 
 
 const TOOL_ICON_CLASS = 'h-[18px] w-[18px]'
 
+// Hover background is Cherry's accent tint (ComposerControlScaffolding's
+// `hover:bg-accent`, card U-D): the accent tint token, not --bg-hover.
 const TOOL_BUTTON_CLASS =
   'flex size-[30px] flex-none cursor-pointer items-center justify-center rounded-full border-0 ' +
   'bg-transparent p-0 text-[color:var(--text-2)] transition-colors duration-150 ' +
-  'hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text)] focus-visible:shadow-[var(--focus)] ' +
+  'hover:bg-[color:var(--accent-soft)] hover:text-[color:var(--text)] focus-visible:shadow-[var(--focus)] ' +
   'focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent'
 
 const SEND_CLASS =
@@ -147,9 +155,8 @@ function lineCountOf(value: string): number {
 }
 
 /** The「＋」menu: the two trigger slots this repo can actually open (R99).
- * 〔2026-12-13 补 · 代码审查〕: it also closes on a pointerdown outside and
- * on Escape — previously only the button itself or picking an item closed
- * it, so it stuck open over the transcript. */
+ * 〔2026-12-13 补 · 代码审查〕: it also closes on a pointerdown outside and on
+ * Escape — previously only the button or picking an item closed it. */
 function MoreMenu({
   onTrigger,
   apps,
@@ -250,6 +257,7 @@ export function Composer({
   maxLines = 12,
   onOpenSettings,
   topSlot,
+  contextUsage,
   sendKey = 'enter',
   interceptKeyDown,
   toolbar,
@@ -265,8 +273,9 @@ export function Composer({
   const lineCount = lineCountOf(value)
   const clamped = lineCount > lineLimit
 
-  // Auto-grow: measure once per draft change, clamp to the line limit; past it
-  // the textarea scrolls internally (overflow class follows the clamp).
+  // Auto-grow: measure once per draft change, clamp to the line limit; past
+  // it the textarea scrolls internally. Card U-D (Cherry composerSizing): the
+  // minimum is ceil(lineHeight × 2 + 6) — two lines of the measured height.
   useLayoutEffect(() => {
     const el = textAreaRef.current
     if (el === null) return
@@ -275,6 +284,7 @@ export function Composer({
       Number.isFinite(lineHeight) && lineHeight > 0 ? lineHeight : LINE_HEIGHT_FALLBACK_PX
     const maxHeight = Math.round(perLine * lineLimit)
     el.style.maxHeight = `${maxHeight}px`
+    el.style.minHeight = `${Math.ceil(perLine * 2 + 6)}px`
     el.style.height = 'auto'
     const measured = el.scrollHeight
     if (measured > 0) el.style.height = `${Math.min(measured, maxHeight)}px`
@@ -287,9 +297,8 @@ export function Composer({
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
-    // IME composition: the keys belong to the input method until the
-    // candidate is confirmed — neither the panel interceptor nor the send
-    // path may take an Enter that confirms pinyin.
+    // IME composition: keys belong to the input method until the candidate is
+    // confirmed — neither the interceptor nor the send path may take that Enter.
     const composing = composingRef.current || event.nativeEvent.isComposing
     if (composing) return
     if (interceptKeyDown?.(event) === true) return
@@ -369,11 +378,7 @@ export function Composer({
           composingRef.current = false
         }}
         style={{ padding: '6px 15px 0', lineHeight: 1.4 }}
-        className={
-          TEXTAREA_CLASS +
-          (clamped ? 'overflow-y-auto' : 'overflow-y-hidden') +
-          ' min-h-[26px]'
-        }
+        className={TEXTAREA_CLASS + (clamped ? 'overflow-y-auto' : 'overflow-y-hidden')}
       />
       <div className={TOOLBAR_CLASS}>
         {/* No `overflow-hidden` here: the 「＋」 menu is absolutely positioned
@@ -406,9 +411,8 @@ export function Composer({
             <ImageIcon className={TOOL_ICON_CLASS} />
           </button>
           {/* specs/settings R34 / specs/web R149: the globe is live when a
-              provider is configured — pressed = enabled, clicking persists the
-              toggle (the adapter route applies it per request). Unconfigured,
-              it renders disabled with the pointer to the settings page. */}
+              provider is configured — pressed = enabled, clicking persists
+              the toggle. Unconfigured, it renders disabled, settings-bound. */}
           <button
             type="button"
             data-part="composer-web-search"
@@ -422,7 +426,14 @@ export function Composer({
             }
             aria-pressed={toolbar?.webSearch?.configured === true ? toolbar.webSearch.enabled : undefined}
             disabled={toolbar?.webSearch === undefined || !toolbar.webSearch.configured}
-            className={TOOL_BUTTON_CLASS + (toolbar?.webSearch?.configured === true && toolbar.webSearch.enabled ? ' !text-[color:var(--accent)]' : '')}
+            className={
+              TOOL_BUTTON_CLASS +
+              // Card U-D (Cherry `aria-pressed:bg-accent`): the active toggle
+              // takes the accent tint background + accent text.
+              (toolbar?.webSearch?.configured === true && toolbar.webSearch.enabled
+                ? ' !bg-[color:var(--accent-soft)] !text-[color:var(--accent)]'
+                : '')
+            }
             onClick={() => {
               toolbar?.webSearch?.onToggle(!(toolbar.webSearch.enabled))
             }}
@@ -438,6 +449,7 @@ export function Composer({
           ) : null}
         </div>
         <div className="flex flex-row items-center gap-1.5">
+          {contextUsage}
           <button
             type="button"
             data-part="composer-dictation"

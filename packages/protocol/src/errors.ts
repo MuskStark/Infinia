@@ -69,6 +69,10 @@ const STATUS_RULES: readonly StatusRule[] = [
   { exact: 'PACKAGE_SUSPENDED', status: 409 },
   { exact: 'PAYLOAD_TOO_LARGE', status: 413 },
   { exact: 'STORE_SIGNATURE_INVALID', status: 502 },
+  // Webhook triggers (specs/runs R17〔2026-12-14 补〕, card W1): the inbound
+  // hook's signature refusal is an auth failure (401, no UNAUTHORIZED alias);
+  // an unknown or disabled trigger rides the `_NOT_FOUND` suffix rule above.
+  { exact: 'WEBHOOK_SIGNATURE_INVALID', status: 401 },
 ]
 
 /** Map an error code to its HTTP status; anything outside the table gets 500. */

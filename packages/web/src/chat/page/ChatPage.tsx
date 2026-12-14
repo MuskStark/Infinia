@@ -382,7 +382,7 @@ export function ChatPage({ sessionId }: ChatPageProps) {
         // already-hydrated session opens at its latest message too.
         key={sessionId}
         view={view}
-        renderMarkdown={(text) => <Markdown text={text} platform={platform} />}
+        renderMarkdown={(text, streaming) => <Markdown text={text} platform={platform} streaming={streaming ?? false} />}
         model={modelLabel ?? undefined}
         sessionId={sessionId}
         onLoadDetail={loadDetail}

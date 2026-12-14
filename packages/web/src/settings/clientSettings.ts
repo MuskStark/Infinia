@@ -35,6 +35,11 @@ export const CLIENT_KEYS = {
   lastBackupFile: 'dataUsage.lastBackupFile',
   /** Web search provider (specs/settings R34): SearXNG base URL + toggle. */
   webSearch: 'webSearch',
+  /**
+   * Card W5 (specs/http 路由表补记): the public base URL the webhook trigger
+   * addresses are built from; empty/absent = the inbound request's Origin.
+   */
+  webhookBaseUrl: 'webhookBaseUrl',
 } as const
 
 export type LaunchBehavior = 'reopen' | 'home'
@@ -55,6 +60,8 @@ export interface ClientPreferences {
   lastBackupFile: string | null
   /** specs/settings R34: the configured web-search provider; `null` = none. */
   webSearch: WebSearchSettings | null
+  /** Card W5: the webhook public base URL; `null` = unset (request Origin). */
+  webhookBaseUrl: string | null
 }
 
 /** specs/settings R34: the search provider config (a SearXNG instance). */
@@ -139,6 +146,9 @@ export function parseClientPreferences(client: Record<string, unknown>): ClientP
     backupDir: parseDir(client[CLIENT_KEYS.backupDir]),
     lastBackupFile: parseDir(client[CLIENT_KEYS.lastBackupFile]),
     webSearch: parseWebSearch(client[CLIENT_KEYS.webSearch]),
+    // Card W5: any non-empty string stands (the server trims and falls back
+    // to the request Origin when unset); a malformed value reads as unset.
+    webhookBaseUrl: parseDir(client[CLIENT_KEYS.webhookBaseUrl]),
   }
 }
 

@@ -1,11 +1,12 @@
 /*
- * Question card (card F2.9; visual source the ui-v1 mockup (archived outside the repository) screen
- * "s-question" — it reuses the approval card frame with a help icon and a
- * bold question line): question text, one selectable row per choice (radios
- * for `single`, checkboxes for `multiple`), an optional free-text box when
- * `allowFreeText`, and a submit button. Submitting needs at least one of
- * `choiceIds` / `text` (R15); after submit — or when the refetched Question
- * already carries `answer` — everything disables and a "已提交" badge shows.
+ * Question card (card F2.9; card U-D realigns the options to Cherry Studio's
+ * AskUserQuestionComposer rows — AGPL-3.0 read-only reference,
+ * measurements only): question text, one full-width option row per choice
+ * (radios for `single`, checkboxes for `multiple`, numbered circles, 44px
+ * minimum height), an optional free-text box when `allowFreeText`, and a
+ * submit button. Submitting needs at least one of `choiceIds` / `text`
+ * (R15); after submit — or when the refetched Question already carries
+ * `answer` — everything disables and a "已提交" badge shows.
  *
  * Props-driven: `onAnswer` hands `{choiceIds, text}` to the shell, which owns
  * `POST /api/v1/questions/:id`; the card itself never calls HTTP.
@@ -13,6 +14,8 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Question, QuestionAnswer } from '@infinia/v2-protocol'
+
+import { QuestionOptionRow } from './QuestionOptionRow.js'
 
 export interface QuestionCardProps {
   /** The Question resource (protocol `QuestionSchema`). */
@@ -26,10 +29,6 @@ const BUTTON_PRIMARY =
   'border-[color:var(--accent)] bg-[color:var(--accent)] px-3.5 text-[length:var(--fs-13)] ' +
   'font-semibold text-[color:var(--text-on-accent)] transition-colors hover:brightness-95 ' +
   'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100'
-
-const INPUT_CLASS =
-  'h-4 w-4 flex-none cursor-pointer accent-[color:var(--accent)] ' +
-  'disabled:cursor-not-allowed disabled:opacity-50'
 
 const TEXTAREA_CLASS =
   'mx-3.5 mt-2 block resize-y rounded-lg border border-[color:var(--border)] ' +
@@ -124,29 +123,24 @@ export function QuestionCard({ question, onAnswer }: QuestionCardProps): ReactNo
           data-part="question-choices"
           role="group"
           aria-label={t('app.chat.question.choices.aria')}
-          className="grid gap-1.5 px-3.5 pt-2"
+          className="grid gap-1.5 pt-2"
         >
-          {question.choices.map((choice) => {
+          {question.choices.map((choice, index) => {
             const checked = settled?.choiceIds.includes(choice.id) ?? selected.includes(choice.id)
             return (
-              <label
+              <QuestionOptionRow
                 key={choice.id}
-                data-choice-id={choice.id}
-                className="flex cursor-pointer items-center gap-2 text-[length:var(--fs-14)] text-[color:var(--text)]"
-              >
-                <input
-                  type={multiple ? 'checkbox' : 'radio'}
-                  name={`question-${question.id}`}
-                  value={choice.id}
-                  checked={checked}
-                  disabled={answered}
-                  onChange={() => {
-                    toggle(choice.id)
-                  }}
-                  className={INPUT_CLASS}
-                />
-                <span>{choice.label}</span>
-              </label>
+                name={`question-${question.id}`}
+                multiple={multiple}
+                choiceId={choice.id}
+                index={index}
+                label={choice.label}
+                checked={checked}
+                disabled={answered}
+                onToggle={() => {
+                  toggle(choice.id)
+                }}
+              />
             )
           })}
         </div>

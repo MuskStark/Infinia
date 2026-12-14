@@ -50,8 +50,21 @@ describe('Composer toolbar (specs/web R99)', () => {
     const globe = screen.getByRole('button', { name: '网络搜索' }) as HTMLButtonElement
     expect(globe.disabled).toBe(false)
     expect(globe.getAttribute('aria-pressed')).toBe('true')
+    // Card U-D (Cherry ComposerControlScaffolding `aria-pressed:bg-accent`):
+    // the pressed toggle takes the accent tint background + accent text.
+    expect(globe.className).toContain('!bg-[color:var(--accent-soft)]')
+    expect(globe.className).toContain('!text-[color:var(--accent)]')
     fireEvent.click(globe)
     expect(onToggle).toHaveBeenCalledWith(false)
+  })
+
+  // Card U-D (Cherry ComposerControlScaffolding `hover:bg-accent`): every
+  // tool button hovers on the accent tint, not the neutral --bg-hover.
+  it('tool buttons hover on the accent tint (card U-D)', () => {
+    render(<Composer {...base} toolbar={{ onPickFiles: vi.fn() }} />)
+    const paperclip = screen.getByRole('button', { name: '添加附件' })
+    expect(paperclip.className).toContain('hover:bg-[color:var(--accent-soft)]')
+    expect(paperclip.className).not.toContain('hover:bg-[color:var(--bg-hover)]')
   })
 
   it('the ＋ menu inserts the trigger char and closes', () => {

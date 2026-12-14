@@ -17,12 +17,14 @@
  * chat (「工作」), workflows ("Flow"), the reserved Agent placeholder
  * (rendered not wired, disabled, tooltip 即将推出), the store (「插件」) and
  * the tools page (「工具」, R124, card U21).
- * Bottom: the footer avatar (macOS reserve only), help, the theme quick
- * switch, the F1.6 notification bell and the settings gear, always last.
- * 定时任务 is not in the rail any more (R105): the page is reached from the
- * workflows header and the command palette. The current destination gets
- * the honey background via the --accent-soft/--accent tokens; no color
- * literal appears here.
+ * Bottom: help, the theme quick switch, the F1.6 notification bell and the
+ * settings gear, with the footer avatar (macOS reserve only) LAST in the
+ * group (card U-A, Cherry's SidebarFooter order). 定时任务 is not in the
+ * rail any more (R105): the page is reached from the workflows header and
+ * the command palette. Card U-A (Cherry `ShellNavigation.css`): entries are
+ * 36px circles with 18px glyphs, and the current destination wears a
+ * NEUTRAL surface (--bg-muted fill, --text foreground) — the honey accent
+ * stays for list rows elsewhere, not for the rail; no color literal here.
  *
  * Every real destination is a TanStack Router link, keyboard-reachable by
  * default focus order, activated with Enter or Space, and marked with
@@ -45,11 +47,21 @@ import { NAV_ITEMS, type NavItemData } from './items.js'
 // sidebar colour; flex-1 stretches it below the rail top row to the bottom.
 const RAIL_LAYOUT = 'flex w-[50px] min-h-0 flex-1 shrink-0 flex-col items-center gap-1 py-2'
 
-/** Shared rail-entry anatomy: also the rail top row avatar's shape (R126 ②). */
+/**
+ * Shared rail-entry anatomy: also the rail top row avatar's shape (R126 ②).
+ * Card U-A (Cherry `SidebarList.tsx` `shell-navigation-item`): 36px circles
+ * (`h-9 w-9 rounded-full`) with 18px glyphs — was 32px / radius 10 / 16px.
+ */
 export const ITEM_SHAPE =
-  'relative inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border-0 p-0 transition-colors focus-visible:shadow-[var(--focus)] focus-visible:outline-none [&_svg]:h-4 [&_svg]:w-4'
+  'relative inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 p-0 transition-colors focus-visible:shadow-[var(--focus)] focus-visible:outline-none [&_svg]:h-[18px] [&_svg]:w-[18px]'
 
-const ITEM_TONE_CURRENT = 'bg-[color:var(--accent-soft)] text-[color:var(--accent)]'
+/**
+ * Card U-A (Cherry `ShellNavigation.css` `[data-active='true']`): the current
+ * item wears a NEUTRAL surface — `--bg-muted` fill, `--text` foreground — not
+ * the honey accent pair. Hovering stays on the idle tone below; the honey
+ * accent remains for list rows elsewhere, never for the rail.
+ */
+const ITEM_TONE_CURRENT = 'bg-[color:var(--bg-muted)] text-[color:var(--text)]'
 export const ITEM_TONE_IDLE = 'bg-transparent text-[color:var(--text-2)] hover:bg-[color:var(--bg-hover)]'
 /** Rendered-not-wired placeholder tone: dimmed, never interactive (R105). */
 const ITEM_TONE_DISABLED =
@@ -107,7 +119,8 @@ export function NavRail() {
   // and no expand handles any more — the rail has exactly one form.)
   const updateAvailable = updateAvailableOf(useUpdatePush())
   // R122 ③ (Cherry `showUserInFooter`): on a macOS desktop with a leading
-  // traffic-light reserve the avatar leads the bottom group.
+  // traffic-light reserve the avatar rides the bottom group — last in it
+  // (card U-A, Cherry's SidebarFooter user-after-actions order).
   const { avatarInRailFooter } = useDesktopChrome()
 
   const renderNavItem = (item: NavItemData): ReactNode => {
@@ -160,17 +173,18 @@ export function NavRail() {
     <nav aria-label={t('app.nav.label')} className={RAIL_LAYOUT}>
       {/* R106 band order (U14, superseding R105's leading fold handle): the
           four main entries first; bottom group 帮助 → theme → bell →
-          settings (settings last). */}
+          settings → avatar (card U-A: the avatar closes the group, Cherry's
+          `SidebarFooter.tsx` renders the user button after the actions). */}
       {RAIL_ITEMS('main').map(renderNavItem)}
       <div data-part="rail-bottom" className="mt-auto flex flex-col items-center gap-1">
-        {/* R122 ③: with a leading reserve the top-left corner belongs to the
-            traffic lights — the avatar lives here, before 帮助 → theme →
-            bell → settings. R135 (card R10.24): the shared AccountAvatar. */}
-        {avatarInRailFooter ? <AccountAvatar dataPart="rail-avatar" /> : null}
+        {/* 帮助 → theme → bell → settings keep their relative order; with a
+            leading macOS reserve the AccountAvatar (R135, card R10.24) comes
+            LAST — after settings (card U-A). */}
         {RAIL_ITEMS('bottom').filter((item) => item.id !== 'settings').map(renderNavItem)}
         <ThemeToggleButton />
         <NotificationBellGate />
         {NAV_ITEMS.filter((item) => item.id === 'settings').map(renderNavItem)}
+        {avatarInRailFooter ? <AccountAvatar dataPart="rail-avatar" /> : null}
       </div>
     </nav>
   )

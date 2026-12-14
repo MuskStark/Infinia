@@ -1,9 +1,11 @@
-import type { NotificationService, ScheduleService, ToolRegistry } from '@infinia/v2-agent'
+import type { NotificationService, ScheduleService, SettingsService, ToolRegistry } from '@infinia/v2-agent'
 import type { Clock, Logger, SandboxLevel, StorePort } from '@infinia/v2-protocol'
-import type { InMemoryEventBus } from '@infinia/v2-server'
+import type { InMemoryEventBus, ScheduleRoutesDeps } from '@infinia/v2-server'
 import type { WorkflowBudgetSources } from './workflow-budget.js'
 
 import { wireSchedules } from './schedules.js'
+import { wireWebhooks } from './webhooks.js'
+import type { WiredWebhooks } from './webhooks.js'
 import { wireWorkflows } from './workflows.js'
 import type { WiredWorkflows } from './workflows.js'
 
@@ -14,6 +16,10 @@ import type { WiredWorkflows } from './workflows.js'
  * unattended schedule monitor through the holder below, so the schedule
  * service is built right after the engine and assigned into it.
  * Behaviour-preserving move out of `compose.ts` (same construction order).
+ * Card W2 adds the webhook triggers (S-11 R17/R18〔2026-12-14 补〕) and the
+ * schedule-route facet: the R20 delivery read lives on `ScheduleService`
+ * (`listScheduleDeliveries`), whose signature differs from the ledger-reader
+ * the scheduler-facing service already exposes.
  */
 
 export interface AutomationWiring {
@@ -32,13 +38,19 @@ export interface AutomationWiring {
   notificationsRef?: { current: import('@infinia/v2-protocol').NotificationPolicy }
   /** Budget policy and window usage behind the run gate (specs/workflow R20). */
   budget: WorkflowBudgetSources
+  /** The settings document service behind `client.webhookBaseUrl` (card W2). */
+  settings: SettingsService
 }
 
 export interface WiredAutomation {
   /** The wireWorkflows result: `.service`, `.routeDeps`, `.recover`. */
   workflows: WiredWorkflows
-  /** The schedule service; structurally `RouteDeps['schedules']`. */
+  /** The schedule service (the tick loop's seam and the delivery pipeline). */
   schedules: ScheduleService
+  /** The route seam over `schedules` (adds the R20 delivery read, card W2). */
+  scheduleRoutes: ScheduleRoutesDeps
+  /** The wireWebhooks result (card W2): `.service`, `.routeDeps`. */
+  webhooks: WiredWebhooks
   /** Stops the 15 s tick loop (compose teardown); an in-flight beat finishes. */
   stop(): void
 }
@@ -63,8 +75,7 @@ export function wireAutomation(wiring: AutomationWiring): WiredAutomation {
   })
 
   // Schedules (R2.9, S-11): CRUD/delivery over the shared store with the
-  // engine as delivery port, the 15 s tick loop and unattended notifications;
-  // structurally RouteDeps['schedules'], passed straight to createApp below.
+  // engine as delivery port, the 15 s tick loop and unattended notifications.
   const scheduleWiring = wireSchedules({
     store: wiring.store,
     clock: wiring.clock,
@@ -77,5 +88,33 @@ export function wireAutomation(wiring: AutomationWiring): WiredAutomation {
   scheduleRef.current = scheduleWiring.schedules
   scheduleWiring.start()
 
-  return { workflows, schedules: scheduleWiring.schedules, stop: () => scheduleWiring.stop() }
+  // Card W2 (S-11 R17/R18): the webhook triggers over the same engine.
+  const webhooks = wireWebhooks({
+    store: wiring.store,
+    clock: wiring.clock,
+    workflows: workflows.service,
+    settings: wiring.settings,
+    ...(wiring.logger === undefined ? {} : { logger: wiring.logger }),
+  })
+
+  // The route facet for the schedule domain: straight delegation plus the R20
+  // delivery read (the service's own `listDeliveries` ledger-reader keeps its
+  // scheduler-facing keyset shape, so the route name maps across here).
+  const schedules = scheduleWiring.schedules
+  const scheduleRoutes: ScheduleRoutesDeps = {
+    listSchedules: (query) => schedules.listSchedules(query),
+    createSchedule: (body) => schedules.createSchedule(body),
+    updateSchedule: (scheduleId, body) => schedules.updateSchedule(scheduleId, body),
+    fireSchedule: (scheduleId) => schedules.fireSchedule(scheduleId),
+    deleteSchedule: (scheduleId) => schedules.deleteSchedule(scheduleId),
+    listDeliveries: (scheduleId, query) => schedules.listScheduleDeliveries(scheduleId, query),
+  }
+
+  return {
+    workflows,
+    schedules,
+    scheduleRoutes,
+    webhooks,
+    stop: () => scheduleWiring.stop(),
+  }
 }

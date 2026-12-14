@@ -77,8 +77,14 @@ mac:
   # helper binaries (esbuild, rolldown/oxc/lightningcss/oxide/yuku .node
   # bindings) that yarn installs identically into both arch trees of a
   # universal build; the merger refuses them without this whitelist (unused
-  # at app runtime — bundler helpers).
-  x64ArchFiles: "{**/*.node,**/node_modules/@esbuild/**}"
+  # at app runtime — bundler helpers). 〔2026-12-15 补〕the host closure carries
+  # two more per-arch pairs that ARE used at runtime: the computer-use helper
+  # apps (`@cherrystudio/computer-use-darwin-*`, executables without a
+  # `.node` suffix) and sharp's libvips (`@img/sharp-libvips-darwin-*`). Each
+  # pair ships a thin binary for its own arch, identical in both build trees;
+  # whitelisted files are kept as they are and the host picks the package
+  # matching `process.arch`.
+  x64ArchFiles: "{**/*.node,**/node_modules/@esbuild/**,**/node_modules/@cherrystudio/computer-use-darwin-*/**,**/node_modules/@img/sharp-libvips-darwin-*/**}"
 
 # 〔2026-12-13 改 · 发布卡〕the Windows target is NSIS: the repo has no
 # Authenticode certificate, and an unsigned NSIS installer still installs

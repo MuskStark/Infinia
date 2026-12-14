@@ -42,7 +42,9 @@ describe('createApi', () => {
       'store',
       'system',
       'tasks',
+      'tools',
       'uploads',
+      'webhooks',
       'workflows',
       'workspace',
     ])

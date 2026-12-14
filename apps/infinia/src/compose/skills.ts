@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { createNodeFsPort } from '@infinia/v2-adapters'
 import { MemoryService, SkillService, SkillTransferService } from '@infinia/v2-agent'
 import type { TaskRegistrySource, ToolRegistry } from '@infinia/v2-agent'
-import type { Clock, Logger, StorePort } from '@infinia/v2-protocol'
+import type { Clock, ComputerPort, Logger, StorePort } from '@infinia/v2-protocol'
 
 import { resolveBuiltinSkillsRoot } from './skills-builtin.js'
 import { createLiveSearchEndpoint } from './search.js'
@@ -37,6 +37,11 @@ export interface SkillsMemoryWiring {
    * settings document (`client.webSearch`) and is read live by the route.
    */
   searchOrigin?: string
+  /**
+   * specs/computer S-26 R1: the computer-use port, built by the caller only
+   * on a platform with a runtime; absent → the registry has no `computer` tool.
+   */
+  computer?: ComputerPort
 }
 
 export interface SkillsMemoryWired {
@@ -105,6 +110,7 @@ export function wireSkillsMemoryRegistry(wiring: SkillsMemoryWiring): SkillsMemo
     ...(wiring.searchOrigin === undefined
       ? {}
       : { search: createLiveSearchEndpoint(wiring.store, wiring.searchOrigin).current }),
+    ...(wiring.computer === undefined ? {} : { computer: wiring.computer }),
   })
 
   // The settings page's import / discover / export (specs/skills R14–R17):

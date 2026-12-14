@@ -142,6 +142,34 @@ export interface PageQuery {
   limit: number
 }
 
+/**
+ * The delivery-ledger pagination (S-11 R18/R20〔2026-12-14 补〕): `limit`
+ * clamps into 1–100 (default 20) and the cursor is the opaque next-page key.
+ * Both delivery routes (webhooks + schedules) parse their query with
+ * {@link parseDeliveryQuery}.
+ */
+export interface DeliveryPageQuery {
+  cursor?: string
+  limit?: number
+}
+
+/** `?cursor=&limit=` for the delivery lists (1–100, default 20); malformed values are INVALID_QUERY. */
+export function parseDeliveryQuery(query: Record<string, unknown>): DeliveryPageQuery {
+  const rawLimit = query['limit']
+  let limit: number | undefined
+  if (rawLimit !== undefined) {
+    if (typeof rawLimit !== 'string' || !/^\d+$/.test(rawLimit)) throw invalidQuery('limit')
+    limit = Math.min(100, Math.max(1, Number(rawLimit)))
+  }
+  const rawCursor = query['cursor']
+  let cursor: string | undefined
+  if (rawCursor !== undefined) {
+    if (typeof rawCursor !== 'string' || rawCursor === '') throw invalidQuery('cursor')
+    cursor = rawCursor
+  }
+  return { ...(cursor === undefined ? {} : { cursor }), ...(limit === undefined ? {} : { limit }) }
+}
+
 /** Tree listing adds the optional sub-directory filter. */
 export interface TreeQuery extends PageQuery {
   path?: string

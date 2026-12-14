@@ -164,6 +164,39 @@ describe('WorkflowService — workflow CRUD over StorePort', () => {
     expect(await service.getWorkflow(result.resource.id)).toMatchObject({ name: 'Blank' })
   })
 
+  it('persists the description; empty string stores as absent; PUT replaces it (ui-workflow R18, card W6)', async () => {
+    const { service } = newServiceRig()
+    const created = await service.createWorkflow({ name: 'W', description: '每周生成周报', graph: TWO_STEP })
+    expect(created.ok).toBe(true)
+    if (!created.ok) return
+    expect(created.resource.description).toBe('每周生成周报')
+    // Round-trips through the store and the list rendering.
+    await expect(service.getWorkflow(created.resource.id)).resolves.toMatchObject({ description: '每周生成周报' })
+    const listed = await service.listWorkflows({ limit: 50 })
+    expect(listed.items[0]?.description).toBe('每周生成周报')
+
+    // Empty string stores as absent (R1 「—」placeholder).
+    const blank = await service.createWorkflow({ name: 'No blurb', description: '' })
+    expect(blank.ok).toBe(true)
+    if (!blank.ok) return
+    expect(blank.resource).not.toHaveProperty('description')
+    await expect(service.getWorkflow(blank.resource.id)).resolves.not.toHaveProperty('description')
+
+    // PUT is a whole replace: absent clears the saved blurb, a new text writes it.
+    const cleared = await service.updateWorkflow(created.resource.id, { name: 'W', graph: TWO_STEP })
+    expect(cleared.ok).toBe(true)
+    if (!cleared.ok) return
+    expect(cleared.resource).not.toHaveProperty('description')
+    const rewritten = await service.updateWorkflow(created.resource.id, {
+      name: 'W',
+      graph: TWO_STEP,
+      description: '新的说明',
+    })
+    expect(rewritten.ok).toBe(true)
+    if (!rewritten.ok) return
+    expect(rewritten.resource.description).toBe('新的说明')
+  })
+
   it('compiles the graph on create and answers diagnostics on failure (UNKNOWN_TOOL)', async () => {
     const { service } = newServiceRig()
     const bad = await service.createWorkflow({

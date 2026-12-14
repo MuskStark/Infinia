@@ -4,8 +4,8 @@
 // regenerate (only when it can act)), the copy action writes through the
 // injected seam and flashes the check for 2s, read aloud speaks through the
 // system voice, translate shows its answer under the bar, and
-// the meta line shows the R39 state phrases while live and the timestamp ·
-// tokens · duration readout once settled.
+// the meta line shows the R39 state phrases while live and — settled, after
+// card U-C — the Cherry `N Tokens · M Token/秒` readout only.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -174,26 +174,30 @@ describe('AssistantMeta (specs/web R95)', () => {
     expect(container.querySelector('[data-part="assistant-status-text"]')?.textContent).toBe('等待你的回答')
   })
 
-  it('settled: timestamp · tokens · duration segments, tokens omitted when unknown', () => {
+  // Card U-C (Cherry MessageTokens.tsx:199-206): the settled line reads
+  // `N Tokens · M Token/秒` only — the stamp moved to the header's hover
+  // info and the 用时 duration term is gone; an unknown speed leaves
+  // `N Tokens` alone.
+  it('settled: tokens · tokens/s segments, no stamp and no duration term', () => {
     const { container } = render(
-      <AssistantMeta
-        outcome="completed"
-        activePart={null}
-        durationMs={12000}
-        timestampText="12/05 09:30"
-        tokensText="1.2k Tokens"
-      />,
+      <AssistantMeta outcome="completed" activePart={null} tokensText="1.2k Tokens" tokensPerSecond={4.2} />,
     )
     expect(screen.queryByText(/正在/)).toBeNull()
-    expect(container.querySelector('[data-part="assistant-meta-timestamp"]')?.textContent).toBe('12/05 09:30')
+    expect(container.querySelector('[data-part="assistant-meta-timestamp"]')).toBeNull()
+    expect(container.querySelector('[data-part="assistant-meta-duration"]')).toBeNull()
     expect(container.querySelector('[data-part="assistant-meta-tokens"]')?.textContent).toBe('1.2k Tokens')
-    expect(container.querySelector('[data-part="assistant-meta-duration"]')?.textContent).toBe('12 秒')
+    expect(container.querySelector('[data-part="assistant-meta-speed"]')?.textContent).toBe('4.2 Token/秒')
+    cleanup()
+    // Unknown speed (no settled duration): `N Tokens` alone, no separator.
+    const { container: slow } = render(
+      <AssistantMeta outcome="completed" activePart={null} tokensText="1.2k Tokens" />,
+    )
+    expect(slow.querySelector('[data-part="assistant-meta-tokens"]')?.textContent).toBe('1.2k Tokens')
+    expect(slow.querySelector('[data-part="assistant-meta-speed"]')).toBeNull()
     cleanup()
     // A cancelled/failed turn carries no usage: the token segment drops out.
-    const { container: bare } = render(
-      <AssistantMeta outcome="stopped" activePart={null} durationMs={4000} timestampText="12/05 09:31" />,
-    )
+    const { container: bare } = render(<AssistantMeta outcome="stopped" activePart={null} />)
     expect(bare.querySelector('[data-part="assistant-meta-tokens"]')).toBeNull()
-    expect(bare.querySelector('[data-part="assistant-meta-duration"]')?.textContent).toBe('4 秒')
+    expect(bare.querySelector('[data-part="assistant-meta-speed"]')).toBeNull()
   })
 })

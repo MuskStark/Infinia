@@ -3,7 +3,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { createFileUploadStore, createSqliteStore } from '@infinia/v2-adapters'
+import { createComputerPort, createFileUploadStore, createSqliteStore } from '@infinia/v2-adapters'
 import { UploadService } from '@infinia/v2-agent'
 import type { ProjectService, SessionService, StoreAccountPort, TaskRegistrySource } from '@infinia/v2-agent'
 import type { Workspace } from '@infinia/v2-protocol'
@@ -58,6 +58,9 @@ import { createSystemClock } from './ports/clock.js'
 
 export const DEFAULT_PORT = 24058
 export const DEFAULT_HOST = '127.0.0.1'
+
+/** specs/computer S-26 R1: the platforms the upstream computer-use runtime ships for. */
+export const COMPUTER_USE_PLATFORMS: ReadonlySet<NodeJS.Platform> = new Set<NodeJS.Platform>(['darwin', 'win32', 'linux'])
 
 export function compose(options: ComposeOptions = {}): ComposedApp {
   const env = options.env ?? process.env
@@ -123,6 +126,10 @@ export function compose(options: ComposeOptions = {}): ComposedApp {
   const taskRegistries: TaskRegistrySource = {
     registryFor: (sessionId) => sessionsRef.current?.taskHub?.registryFor(sessionId),
   }
+  // specs/computer S-26 (card C3): the computer-use port over the upstream
+  // runtime, started lazily on the model's first `computer` call and closed
+  // with the rest of the stack below.
+  const computer = COMPUTER_USE_PLATFORMS.has(process.platform) ? createComputerPort({ logger }) : undefined
   // Skills + memory + the shared tool registry (宿主接线卡, S-08/S-09): see `compose/skills.ts`.
   const { skills, skillTransfer, memory, registry, refreshSkills, markSkillsScanned } = wireSkillsMemoryRegistry({
     store,
@@ -133,6 +140,9 @@ export function compose(options: ComposeOptions = {}): ComposedApp {
     execEnv: execEnvFrom(env),
     memoryWorkspaceRoot: async () => (await workspaceService.get()).rootPath,
     tasks: taskRegistries, searchOrigin: `http://127.0.0.1:${port}`, // specs/settings R34
+    // specs/computer S-26 R1: the computer-use port exists only where the
+    // upstream runtime has a package (macOS 14+, Windows, Linux).
+    ...(computer === undefined ? {} : { computer }),
   })
   // specs/projects R4 (card P2): the late-bound project holder feeds the
   // per-session root resolvers; the service is built a few blocks below and
@@ -245,6 +255,7 @@ export function compose(options: ComposeOptions = {}): ComposedApp {
     notifications,
     notificationsRef: extensionRefs.notifications,
     budget: budgetSources,
+    settings,
   })
   // The message entries consult the very same check (R20 同一策略、同一用量来源).
   sessionBudgetRef.current = automation.workflows.budgetCheck
@@ -392,6 +403,7 @@ export function compose(options: ComposeOptions = {}): ComposedApp {
       automation.stop()
       updateChecks?.stop()
       void mcpClient.dispose().catch(() => undefined)
+      void computer?.close().catch(() => undefined)
       store.close()
     },
   }

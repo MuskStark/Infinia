@@ -20,9 +20,14 @@ export interface PlanToggleProps {
   disabled?: boolean
 }
 
+// Card U-B (2026-12-14): the toggle is a top-bar entry like its siblings —
+// ConversationTopBarPortal h-7/px-1.5 geometry, 12px medium label. Inactive
+// is a borderless ghost (transparent, --bg-hover on hover, --text-2 label
+// rising to --text); active keeps the --accent-soft wash with accent text
+// and no border (the old border classes drew nothing under `border-0`).
 const PILL_CLASS =
-  'inline-flex h-[30px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] border-0 bg-transparent px-2 ' +
-  'text-[length:var(--fs-12)] transition-colors focus-visible:shadow-[var(--focus)] focus-visible:outline-none ' +
+  'inline-flex h-[28px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] border-0 bg-transparent px-1.5 ' +
+  'text-[length:var(--fs-12)] font-medium transition-colors focus-visible:shadow-[var(--focus)] focus-visible:outline-none ' +
   'disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0'
 
 export function PlanToggle({ value, onChange, disabled = false }: PlanToggleProps) {
@@ -42,8 +47,8 @@ export function PlanToggle({ value, onChange, disabled = false }: PlanToggleProp
       className={[
         PILL_CLASS,
         active
-          ? 'border-[color:var(--accent)] bg-[color:var(--accent-soft)] font-medium text-[color:var(--text)]'
-          : 'border-[color:var(--border)] bg-[color:var(--bg)] text-[color:var(--text-2)] hover:bg-[color:var(--bg-subtle)] hover:text-[color:var(--text)]',
+          ? 'bg-[color:var(--accent-soft)] text-[color:var(--accent)]'
+          : 'text-[color:var(--text-2)] hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text)]',
       ].join(' ')}
     >
       <PlanIcon />

@@ -1,7 +1,9 @@
 /*
- * Message footer (card U9; specs/web R95/R96〔2026-12-13 修订 · 灰色设置〕):
- * Cherry Studio's MessageFooter — a hover action bar on the left (copy ·
- * read-aloud · regenerate · translate) and the meta readout on the right.
+ * Message footer (card U9; specs/web R95/R96〔2026-12-13 修订 · 灰色设置〕;
+ * settled meta line re-aligned by card U-C to Cherry's MessageTokens —
+ * `N Tokens · M tokens/s` only): Cherry Studio's MessageFooter — a hover
+ * action bar on the left (copy · read-aloud · regenerate · translate) and
+ * the meta readout on the right.
  * Structure ported from components/chat/messages/frame/MessageFrame.tsx
  * (AGPL-3.0, read-only reference; not copied). Every button acts: copy
  * writes the clipboard, read-aloud speaks through the system voice,
@@ -13,8 +15,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { formatSpeed } from './format.js'
 import { CheckIcon, CopyIcon, EditPenIcon, LanguagesIcon, RefreshIcon, VolumeIcon } from './icons.js'
-import { useElapsedSeconds } from './useElapsedSeconds.js'
 
 const COPIED_RESET_MS = 2000
 
@@ -274,37 +276,32 @@ export interface AssistantMetaProps {
   outcome: 'streaming' | 'completed' | 'stopped'
   /** Which part of the turn is currently open ('text' | 'reasoning' | null). */
   activePart: 'text' | 'reasoning' | null
-  /** Settled total duration of the frame's turn in milliseconds, when known. */
-  durationMs?: number | undefined
   /** The turn is parked on an unresolved approval (R39 phrase). */
   awaitingApproval?: boolean | undefined
   /** The turn is live and holds an unanswered question (R39 phrase). */
   awaitingAnswer?: boolean | undefined
-  /** Formatted `MM/DD HH:mm` stamp of the frame's last settled part. */
-  timestampText?: string | undefined
   /** Formatted token count of the turn ("1.2k Tokens"); omitted when unknown. */
   tokensText?: string | undefined
+  /** Output tokens per second over the settled duration; omitted when unknown. */
+  tokensPerSecond?: number | undefined
 }
 
-/** The meta readout on the footer's right (specs/web R95). */
+/**
+ * The meta readout on the footer's right (specs/web R95; card U-C aligns the
+ * settled line to Cherry's MessageTokens.tsx:199-206: `N Tokens · M tokens/s`
+ * only — the stamp lives in the header's hover info and the duration term is
+ * gone; an unknown speed leaves `N Tokens` alone).
+ */
 export function AssistantMeta({
   outcome,
   activePart,
-  durationMs,
   awaitingApproval = false,
   awaitingAnswer = false,
-  timestampText,
   tokensText,
+  tokensPerSecond,
 }: AssistantMetaProps): ReactNode {
   const { t } = useTranslation()
   const streaming = outcome === 'streaming'
-  // Wall-clock fallback (card F2.3 semantics, kept by R95): parts without
-  // settled durations are measured on the client while streaming; the clock
-  // freezes the moment the turn settles, and pauses while the turn is parked
-  // on an approval or a question (waiting for the user is not the model
-  // running). A settled duration from the view always wins.
-  const paused = awaitingApproval || awaitingAnswer
-  const { totalSeconds } = useElapsedSeconds(streaming && !paused)
 
   // R39's state phrases keep their exact wording while the turn is live or
   // parked; settled turns switch to the Cherry meta line.
@@ -314,8 +311,10 @@ export function AssistantMeta({
   else if (streaming)
     live = activePart === 'reasoning' ? t('app.chat.status.thinking') : t('app.chat.status.generating')
 
-  const seconds = durationMs !== undefined ? Math.max(0, Math.round(durationMs / 1000)) : totalSeconds
-  const durationText = seconds === null ? null : t('app.chat.meta.duration', { seconds })
+  const speedText =
+    tokensPerSecond !== undefined
+      ? t('app.chat.meta.tokensPerSecond', { value: formatSpeed(tokensPerSecond) })
+      : undefined
 
   return (
     <span
@@ -327,23 +326,15 @@ export function AssistantMeta({
         <span data-part="assistant-status-text">{live}</span>
       ) : (
         <>
-          {timestampText !== undefined && timestampText !== '' ? (
-            <span data-part="assistant-meta-timestamp">{timestampText}</span>
-          ) : null}
           {tokensText !== undefined && tokensText !== '' ? (
-            <>
-              <span aria-hidden="true" className="px-1">
-                ·
-              </span>
-              <span data-part="assistant-meta-tokens">{tokensText}</span>
-            </>
+            <span data-part="assistant-meta-tokens">{tokensText}</span>
           ) : null}
-          {durationText !== null ? (
+          {speedText !== undefined ? (
             <>
               <span aria-hidden="true" className="px-1">
                 ·
               </span>
-              <span data-part="assistant-meta-duration">{durationText}</span>
+              <span data-part="assistant-meta-speed">{speedText}</span>
             </>
           ) : null}
         </>

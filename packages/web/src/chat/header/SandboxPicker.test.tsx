@@ -99,4 +99,19 @@ describe('SandboxPicker', () => {
     expect(pill.className).not.toContain('--danger')
     expect(screen.getByText('只读')).toBeTruthy()
   })
+
+  // Card U-B (2026-12-14, Cherry ConversationTopBarPortal +
+  // ComposerControlScaffolding): 28px entry, 6px side padding, 12px medium
+  // foreground label; the shield keeps its success state color while the
+  // chevron rides one muted step (--text-2).
+  it('presents the pill as a 28px Cherry entry with a muted chevron (card U-B)', () => {
+    setup('read-only')
+    const pill = screen.getByRole('button', { name: '沙箱级别' })
+    expect(pill.className).toContain('h-[28px]')
+    expect(pill.className).toContain('px-1.5')
+    expect(pill.className).toContain('font-medium')
+    expect(pill.className).toContain('text-[color:var(--text)]')
+    expect(pill.innerHTML).toContain('text-[color:var(--success)]')
+    expect(pill.querySelector('[class*="--text-2"]')).not.toBeNull()
+  })
 })

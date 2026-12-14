@@ -350,9 +350,11 @@ describe('first entry boots into a session (specs/web R109)', () => {
     const harness = renderChatRoute('/', { handler: world.handler, connect: replayPumpConnect(createEventPump()) })
     await screen.findByRole('button', { name: '选择模型' })
 
-    // Open the model picker and pick 模型二 (m_2).
-    fireEvent.keyDown(screen.getByRole('button', { name: '选择模型' }), { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: '模型二' }))
+    // Open the model picker panel (card U-E: a dialog, not the old radio
+    // menu) and pick 模型二 (m_2) by its option row — the accessible name
+    // leads with the provider avatar's label, so the match is not anchored.
+    fireEvent.click(screen.getByRole('button', { name: '选择模型' }))
+    fireEvent.click(await screen.findByRole('option', { name: /模型二/ }))
 
     await waitFor(() => {
       const patches = world.requests.filter(

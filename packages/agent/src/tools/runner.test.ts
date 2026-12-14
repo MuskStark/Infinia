@@ -25,10 +25,11 @@ import {
   makeRunCommandTool,
   makeWriteFileTool,
 } from './testing.js'
+import type { ToolRecorder } from './testing.js'
 import { CANCEL_GRACE_MS, runToolCall } from './runner.js'
 import type { ToolCallRequest, ToolRunBase, ToolRunnerDeps, ToolRunOutcome } from './runner.js'
 import { ToolRegistry } from './registry.js'
-import type { Tool } from './types.js'
+import type { Tool, ToolResult } from './types.js'
 
 const ROOT = '/tmp/ws'
 const SESSION = 's_1'
@@ -373,6 +374,21 @@ describe('runToolCall', () => {
     expect(failed.error).toMatchObject({ code: 'FILE_NOT_FOUND' })
     expect('meta' in failed).toBe(false)
   })
+
+  // Spec S-26 R4: a tool's `approvalLine` rides the approval request's
+  // `command`; the decision key (and therefore an allow-always rule's `match`)
+  // stays the target, and the created frame keeps the target too.
+  it('S-26 R4: approvalLine is the approval command while the rule match stays the target', async () => {
+    const recorder = makeRecorder()
+    const h = makeHarness({ register: (r) => r.register(makeApprovalLineTool(recorder)) })
+    h.fakeBroker.enqueueAutoResolution({ decision: 'allow-always', by: 'user' })
+    const outcome = await h.run({ callId: 'c1', tool: 'line-tool', argumentsText: '{"app":"Notes"}' })
+
+    expect(h.fakeBroker.requests[0]?.command).toBe('act on Notes')
+    expect(outcome.rule).toEqual({ tool: 'line-tool', match: 'Notes', decision: 'allow' })
+    expect(payloadOf(outcome.events[0]).target).toBe('Notes')
+    expect(recorder.calls).toEqual(['Notes'])
+  })
 })
 
 /** A minimal read tool whose ok result carries the given `meta` (S-07 R23). */
@@ -385,6 +401,22 @@ function makeMetaTool(meta: Record<string, unknown> | undefined): Tool<{}> {
     async execute() {
       return meta === undefined ? { ok: true, output: { done: true } } : { ok: true, output: { done: true }, meta }
     },
+  }
+}
+
+/** execute+system stand-in declaring an approval line (S-26 R4). */
+function makeApprovalLineTool(recorder: ToolRecorder): Tool<{ app: string }> {
+  return {
+    name: 'line-tool',
+    description: 'Acts on another app; approval shows a friendly line.',
+    inputSchema: z.object({ app: z.string() }),
+    capability: { effect: 'execute', scope: 'system' },
+    async execute(input: { app: string }): Promise<ToolResult> {
+      recorder.calls.push(input.app)
+      return { ok: true, output: { app: input.app } }
+    },
+    target: (input) => input.app,
+    approvalLine: (input) => `act on ${input.app}`,
   }
 }
 

@@ -19,12 +19,14 @@ import type { ProjectRoutesDeps } from './routes/projects.js'
 import type { ScheduleRoutesDeps } from './routes/schedules.js'
 import type { SettingsRouteDeps } from './routes/settings.js'
 import type { SearchRouteDeps } from './routes/search.js'
+import type { ToolCatalogRouteDeps } from './routes/tools.js'
 import type { DataRouteDeps } from './routes/data.js'
 import type { SkillsRouteDeps } from './routes/skills.js'
 import type { StoreRouteDeps } from './routes/store.js'
 import type { UpdateRouteDeps } from './routes/updates.js'
 import type { UsageRouteDeps } from './routes/usage.js'
 import type { TranslateRouteDeps } from './routes/translate.js'
+import type { WebhookRoutesDeps } from './routes/webhooks.js'
 import type { WorkflowRoutesDeps } from './routes/workflows.js'
 import type { EventReplay, EventReplayTruncated, EventSubscribe } from './sse.js'
 import { isSpaDocumentPath, registerStaticHosting } from './static.js'
@@ -62,6 +64,8 @@ export interface CreateAppOptions {
   settings?: SettingsRouteDeps
   /** Web-search adapter (specs/settings R34); registers when present. */
   search?: SearchRouteDeps
+  /** Tool catalog (specs/http 工具〔2026-12-15 补 · 卡 W6〕); registers when present. */
+  tools?: ToolCatalogRouteDeps
   /** Data maintenance + backup targets (specs/settings R41); registers when present. */
   data?: DataRouteDeps
   /** Notification service (S-14). */
@@ -82,6 +86,8 @@ export interface CreateAppOptions {
   workflows?: WorkflowRoutesDeps
   /** Schedule service (S-11, card R2.9 host wiring): list/create/patch/fire/delete. */
   schedules?: ScheduleRoutesDeps
+  /** Webhook triggers (S-11 R17/R18〔2026-12-14 补〕, card W2); registers when present. */
+  webhooks?: WebhookRoutesDeps
   // --- R2.11b (S-14): logs & updates -------------------------------------------
   /** Log reader service (S-14 R23). */
   logs?: LogRouteDeps
@@ -133,6 +139,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     ...(options.sessions === undefined ? {} : { sessions: options.sessions }),
     ...(options.settings === undefined ? {} : { settings: options.settings }),
     ...(options.search === undefined ? {} : { search: options.search }),
+    ...(options.tools === undefined ? {} : { tools: options.tools }),
     ...(options.data === undefined ? {} : { data: options.data }),
     ...(options.notifications === undefined ? {} : { notifications: options.notifications }),
     ...(options.providers === undefined ? {} : { providers: options.providers }),
@@ -142,6 +149,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     ...(options.mcp === undefined ? {} : { mcp: options.mcp }),
     ...(options.workflows === undefined ? {} : { workflows: options.workflows }),
     ...(options.schedules === undefined ? {} : { schedules: options.schedules }),
+    ...(options.webhooks === undefined ? {} : { webhooks: options.webhooks }),
     ...(options.logs === undefined ? {} : { logs: options.logs }),
     ...(options.updates === undefined ? {} : { updates: options.updates }),
     ...(options.usage === undefined ? {} : { usage: options.usage }),

@@ -40,6 +40,13 @@ export interface UserMessageProps {
   onRegenerate?: (() => void) | undefined
   /** While the edit request is in flight both editor buttons disable. */
   editPending?: boolean | undefined
+  /**
+   * The shared message rhythm (card U-C; Cherry MessageFrame `pt-2.5 pb-0`):
+   * every message carries a 10px top padding and no bottom margin, so the
+   * gap between two messages stacks to 20px. The transcript's first message
+   * skips it and stays flush at the list's own top padding.
+   */
+  firstInList?: boolean | undefined
   /** Hover-bar stamp `MM/DD HH:mm`; omitted when the entry carries no time. */
   timestampText?: string | undefined
   /** Clipboard seam for the copy action; the page injects the Platform port. */
@@ -60,6 +67,7 @@ const EDIT_BUTTON_CLASS =
 
 export function UserMessage({
   text,
+  firstInList = false,
   attachments,
   editable = false,
   regenerable = false,
@@ -105,7 +113,9 @@ export function UserMessage({
       data-part="user-message"
       data-editable={editable ? 'true' : 'false'}
       data-style={messageStyle}
-      className="group/message mt-[18px] mb-[22px] flex w-full flex-col items-end"
+      className={
+        'group/message flex w-full flex-col items-end' + (firstInList ? '' : ' pt-2.5 pb-0')
+      }
     >
       <div className="flex w-full items-start justify-end gap-2.5">
         <div className="flex min-w-0 flex-1 flex-col items-end">

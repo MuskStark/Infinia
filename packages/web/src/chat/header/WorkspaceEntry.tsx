@@ -28,17 +28,19 @@ export interface WorkspaceEntryProps {
 
 const SESSION_WORKSPACE_QUERY_ROOT = ['workspace', 'session'] as const
 
-/** Shared icon-button geometry (chat/layout/ChatHeader.tsx conventions). */
+/** Shared entry geometry/tone (chat/layout/ChatHeader.tsx conventions; card
+    U-B: 28px high, 6px side padding, 12px medium foreground label — Cherry
+    ConversationTopBarPortal h-7/px-1.5 + ComposerControlScaffolding). */
 const ENTRY_CLASS =
-  'inline-flex h-[30px] max-w-[240px] items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] border-0 bg-transparent px-2 ' +
-  'text-[length:var(--fs-12)] text-[color:var(--text-2)]'
+  'inline-flex h-[28px] max-w-[240px] items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] border-0 bg-transparent px-1.5 ' +
+  'text-[length:var(--fs-12)] font-medium text-[color:var(--text)]'
 
 /** The entry as a dropdown trigger (bound state). */
-const TRIGGER_CLASS = `${ENTRY_CLASS} cursor-pointer transition-colors hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none [&_svg]:h-4 [&_svg]:w-4`
+const TRIGGER_CLASS = `${ENTRY_CLASS} cursor-pointer transition-colors hover:bg-[color:var(--bg-hover)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none [&_svg]:h-4 [&_svg]:w-4`
 
 function EntryGlyph({ children }: { children: ReactNode }) {
   return (
-    <span aria-hidden="true" className="text-[color:var(--text-3)] [&_svg]:h-4 [&_svg]:w-4">
+    <span aria-hidden="true" className="text-[color:var(--text-2)] [&_svg]:h-4 [&_svg]:w-4">
       {children}
     </span>
   )
@@ -46,7 +48,7 @@ function EntryGlyph({ children }: { children: ReactNode }) {
 
 function ChevronGlyph(): ReactNode {
   return (
-    <span aria-hidden="true" className="text-[color:var(--text-3)] [&_svg]:h-3.5 [&_svg]:w-3.5">
+    <span aria-hidden="true" className="text-[color:var(--text-2)] [&_svg]:h-3.5 [&_svg]:w-3.5">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
         <path d="m7 10 5 5 5-5" />
       </svg>

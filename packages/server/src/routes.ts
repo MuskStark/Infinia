@@ -22,10 +22,14 @@ import { registerStoreRoutes } from './routes/store.js'
 import type { StoreRouteDeps } from './routes/store.js'
 import type { ScheduleRoutesDeps } from './routes/schedules.js'
 import { registerScheduleRoutes } from './routes/schedules.js'
+import type { WebhookRoutesDeps } from './routes/webhooks.js'
+import { registerWebhookRoutes } from './routes/webhooks.js'
 import type { SettingsRouteDeps } from './routes/settings.js'
 import { registerSettingsRoutes } from './routes/settings.js'
 import type { SearchRouteDeps } from './routes/search.js'
 import { registerSearchRoute } from './routes/search.js'
+import type { ToolCatalogRouteDeps } from './routes/tools.js'
+import { registerToolCatalogRoute } from './routes/tools.js'
 import type { DataRouteDeps } from './routes/data.js'
 import { registerDataRoutes } from './routes/data.js'
 import { registerSessionRoutes } from './routes/sessions.js'
@@ -68,6 +72,9 @@ export interface RouteDeps {
   settings?: SettingsRouteDeps
   /** Web-search adapter (specs/settings R34); registers when present. */
   search?: SearchRouteDeps
+  // --- added by card W6 (tool catalog, specs/http 工具〔2026-12-15 补〕) --------
+  /** Workflow tool-node catalog source; registers when present. */
+  tools?: ToolCatalogRouteDeps
   // --- 数据设置接线卡 (specs/settings R41, 2026-12-13 补) ----------------------
   /** Data maintenance + backup-target services; registers when present. */
   data?: DataRouteDeps
@@ -96,6 +103,9 @@ export interface RouteDeps {
   workflows?: WorkflowRoutesDeps
   /** Schedule service; routes register only when present. */
   schedules?: ScheduleRoutesDeps
+  // --- added by card W2 (webhook triggers, S-11 R17/R18〔2026-12-14 补〕) --------
+  /** Webhook service; routes register only when present. */
+  webhooks?: WebhookRoutesDeps
   // --- added by R2.11b (logs & updates, S-14) ----------------------------------
   /** Log reader service; routes register only when present. */
   logs?: LogRouteDeps
@@ -130,6 +140,9 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   // R2.11a (S-14): settings & notifications (registered when wired).
   if (deps.settings !== undefined) registerSettingsRoutes(app, deps.settings)
   if (deps.search !== undefined) registerSearchRoute(app, deps.search)
+  // Card W6 (specs/http 工具〔2026-12-15 补〕): the workflow tool-node catalog
+  // behind GET /api/v1/tools/catalog (registered when wired).
+  if (deps.tools !== undefined) registerToolCatalogRoute(app, deps.tools)
   // 数据设置接线卡 (specs/settings R41): backup/restore, export/import,
   // maintenance and the WebDAV/坚果云 targets (registered when wired).
   if (deps.data !== undefined) registerDataRoutes(app, deps.data)
@@ -166,6 +179,9 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   // wired; the composition root provides the agent workflow engine).
   if (deps.workflows !== undefined) registerWorkflowRoutes(app, deps.workflows)
   if (deps.schedules !== undefined) registerScheduleRoutes(app, deps.schedules)
+  // Card W2 (S-11 R17/R18): webhook-trigger CRUD, the delivery ledgers and
+  // the unauthenticated inbound hook (registered when wired).
+  if (deps.webhooks !== undefined) registerWebhookRoutes(app, deps.webhooks)
 
   // R2.11b (S-14): log reading (INVALID_QUERY on malformed query, S-14 R24)
   // and the update status/install pair (registered when wired).

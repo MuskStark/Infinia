@@ -27,6 +27,7 @@ import { useTranslation } from 'react-i18next'
 import type { Platform } from '@infinia/v2-client'
 import {
   Markdown as UpstreamMarkdown,
+  StreamingMarkdown as UpstreamStreamingMarkdown,
   createCodeHighlightPlugin,
   defaultMarkdownPlugins,
   withMath,
@@ -34,6 +35,7 @@ import {
   type MarkdownProps as UpstreamMarkdownProps,
 } from '@infinia/v2-ui'
 
+import { useReducedMotion } from '../messages/useReducedMotion.js'
 import { CODE_COLLAPSE_LINES, CODE_THEME_PAIRS, useChatPrefsStore } from '../../state/chatPrefs.js'
 
 export interface MarkdownProps {
@@ -41,6 +43,13 @@ export interface MarkdownProps {
   text: string
   /** Host seam; external links open through it instead of navigating. */
   platform: Platform
+  /**
+   * True while this text is still arriving: the body renders through the
+   * upstream streaming renderer so new words fade in (the typewriter effect,
+   * specs/web R152). Settled text keeps the static renderer, byte-identical to
+   * before. Off under reduced motion.
+   */
+  streaming?: boolean | undefined
 }
 
 // Derived from the upstream props so this layer never imports streamdown
@@ -74,6 +83,18 @@ function isFenceCodeElement(value: ReactNode): value is ReactElement<FenceCodeEl
   return isValidElement(value)
 }
 
+/**
+ * Shared class of the per-block toolbar buttons (card U-D, Cherry
+ * CodeBlockView's hover-revealed code toolbar): the floating pill chrome is
+ * gone — chat-prefs.css positions `.infinia-code-toolbar-item` into the code
+ * block header's right side (next to the upstream copy/download group) and
+ * reveals the group on block hover/focus. The wrap/collapse variants only
+ * fix the horizontal slot.
+ */
+const TOOLBAR_ITEM_CLASS =
+  'infinia-code-toolbar-item z-10 flex cursor-pointer items-center text-xs ' +
+  'text-muted-foreground transition-colors hover:text-foreground'
+
 /** Label + pressed state for one code block's wrap toggle. */
 function WrapToggleButton({ wrap, onToggle }: { wrap: boolean; onToggle: () => void }): ReactElement {
   const { t } = useTranslation()
@@ -85,7 +106,7 @@ function WrapToggleButton({ wrap, onToggle }: { wrap: boolean; onToggle: () => v
       aria-label={label}
       title={label}
       onClick={onToggle}
-      className="absolute top-11 right-2 z-10 flex h-7 cursor-pointer items-center rounded-md border border-sidebar bg-sidebar/80 px-2 text-xs text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground aria-pressed:border-border aria-pressed:bg-background aria-pressed:text-foreground">
+      className={`${TOOLBAR_ITEM_CLASS} infinia-code-toolbar-wrap aria-pressed:text-foreground`}>
       {t('app.chat.markdown.wrap')}
     </button>
   )
@@ -108,7 +129,7 @@ function CollapseToggleButton({
       aria-label={label}
       title={label}
       onClick={onToggle}
-      className="absolute top-20 right-2 z-10 flex h-7 cursor-pointer items-center rounded-md border border-sidebar bg-sidebar/80 px-2 text-xs text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground">
+      className={`${TOOLBAR_ITEM_CLASS} infinia-code-toolbar-collapse`}>
       {collapsed ? t('app.chat.markdown.expand') : t('app.chat.markdown.collapse')}
     </button>
   )
@@ -194,13 +215,21 @@ function buildComponentOverrides(platform: Platform): MarkdownComponentOverrides
  * Chat markdown renderer (F2.4): one message body of markdown with code,
  * Mermaid, math (R151) and platform-routed links. The plugin set rebuilds
  * when the 数学公式/代码块 preferences change; the wrapper class carries the
- * line-number and fancy-block choices to the chat-prefs.css rules.
+ * line-number and fancy-block choices to the chat-prefs.css rules. While the
+ * text is still arriving (`streaming`, specs/web R152) the body renders
+ * through the upstream streaming renderer so new words fade in.
  */
-export const Markdown = memo(function Markdown({ text, platform }: MarkdownProps): ReactElement {
+export const Markdown = memo(function Markdown({
+  text,
+  platform,
+  streaming,
+}: MarkdownProps): ReactElement {
   // Stable per-instance id: upstream uses it to prefix heading ids and to
   // memoize blocks; strip the non-identifier characters React's useId emits.
   const rawId = useId()
   const id = useMemo(() => rawId.replace(/[^a-zA-Z0-9-]/g, ''), [rawId])
+  // R152: the typewriter animation drops out under reduced motion.
+  const reducedMotion = useReducedMotion()
   const mathSingleDollar = useChatPrefsStore((state) => state.prefs.mathSingleDollar)
   const codeStyle = useChatPrefsStore((state) => state.prefs.codeStyle)
   const showLineNumbers = useChatPrefsStore((state) => state.prefs.showLineNumbers)
@@ -220,6 +249,26 @@ export const Markdown = memo(function Markdown({ text, platform }: MarkdownProps
     showLineNumbers ? 'infinia-code-lines-on' : 'infinia-code-lines-off',
     fancyBlock ? 'infinia-fancy-on' : 'infinia-fancy-off',
   ].join(' ')
+  // Streaming (R152): the upstream streaming renderer animates the words that
+  // are still arriving; the blinking caret stays the hand-written
+  // data-part="stream-cursor" span, so Streamdown's own `caret` is NOT set.
+  // Reduced motion turns the animation off; the prop is spread in only then
+  // because the upstream `animated` is optional without `undefined`
+  // (exactOptionalPropertyTypes) — omitting it picks the default animation.
+  const animated = reducedMotion ? { animated: false as const } : {}
+  if (streaming === true) {
+    return (
+      <UpstreamStreamingMarkdown
+        id={id}
+        className={className}
+        components={components}
+        plugins={plugins}
+        {...animated}
+      >
+        {text}
+      </UpstreamStreamingMarkdown>
+    )
+  }
   return (
     <UpstreamMarkdown id={id} className={className} components={components} plugins={plugins}>
       {text}

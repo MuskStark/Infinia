@@ -292,7 +292,9 @@ export async function runToolCall(
       // C28 R15: the validated input rides the PermissionRequest hook's stdin.
       input: input as Record<string, JsonValue>,
     }
-    if (effect === 'execute') negotiateCall.command = target
+    // S-26 R4: a declared approvalLine replaces the target as the command
+    // shown on the approval card; the key above stays the decision input.
+    if (effect === 'execute') negotiateCall.command = tool.approvalLine?.(input) ?? target
     const negotiation = await deps.broker.negotiate(negotiateCall, {
       sessionId: base.sessionId,
       turnId: base.turnId,

@@ -36,6 +36,21 @@ export function formatTokens(count: number): string {
 }
 
 /**
+ * Cherry's throughput (`getMessageModelTokensPerSecond`, card U-C): output
+ * tokens per second over the settled generation duration; undefined unless
+ * both are > 0.
+ */
+export function tokensPerSecondOf(tokens: number, durationMs: number): number | undefined {
+  if (tokens <= 0 || durationMs <= 0) return undefined
+  return tokens / (durationMs / 1000)
+}
+
+/** The speed value with one decimal at most (`4`, `4.3`) — Cherry's decimal formatter. */
+export function formatSpeed(value: number): string {
+  return trim1(value)
+}
+
+/**
  * `MM/DD HH:mm` of the frame's last settled part (`endedAt`, else the
  * `startedAt` of the last part), for the settled meta line.
  */

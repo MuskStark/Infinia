@@ -14,6 +14,14 @@ import { initI18n } from '../../i18n/index.js'
 import { useChatPrefsStore } from '../../state/chatPrefs.js'
 import { Markdown } from './Markdown.js'
 
+// R152: the reduced-motion hook is mocked at module level behind a mutable
+// flag so the streaming typewriter tests can flip it without touching the
+// other suites (the flag resets to the jsdom default `false` around them).
+const reducedMotion = vi.hoisted(() => ({ value: false }))
+vi.mock('../messages/useReducedMotion.js', () => ({
+  useReducedMotion: (): boolean => reducedMotion.value,
+}))
+
 const writeText = vi.fn<(text: string) => Promise<void>>()
 
 beforeAll(async () => {
@@ -100,6 +108,38 @@ describe('Markdown (F2.4)', () => {
     await vi.waitFor(() => {
       expect(writeText).toHaveBeenCalledWith('const answer = 42\n')
     })
+  })
+
+  // Card U-D (Cherry CodeBlockView): the whole action toolbar — the upstream
+  // copy/download group plus the per-block wrap/collapse toggles — is one
+  // hover-revealed group in the header's right side. jsdom has no hover, so
+  // the assertions pin the classes and attributes the chat-prefs.css rules
+  // key on: `.infinia-code-toolbar-*` on our toggles, the upstream
+  // `code-block-actions` group (positioned and faded by the CSS), and the
+  // header band element the styles turn into the 32px flush band.
+  it('hooks the code block header and hover-revealed toolbar (card U-D)', () => {
+    const { platform } = createPlatformStub()
+    const { container } = render(
+      <Markdown text={'```ts\nconst answer = 42\n```'} platform={platform} />,
+    )
+    // The header band element exists with its language label inside.
+    const header = container.querySelector('[data-streamdown="code-block-header"]')
+    expect(header).not.toBeNull()
+    expect(header?.querySelector('span')?.textContent).toBe('ts')
+    // The upstream actions group is the hover/focus reveal target.
+    const actions = container.querySelector('[data-streamdown="code-block-actions"]')
+    expect(actions).not.toBeNull()
+    expect(actions?.querySelector('[data-streamdown="code-block-copy-button"]')).not.toBeNull()
+    expect(actions?.querySelector('[data-streamdown="code-block-download-button"]')).not.toBeNull()
+    // The wrap toggle carries both toolbar hooks: the shared item class the
+    // reveal rules key on and its header-row slot class.
+    const wrap = screen.getByRole('button', { name: '切换代码块自动换行' })
+    expect(wrap.className).toContain('infinia-code-toolbar-item')
+    expect(wrap.className).toContain('infinia-code-toolbar-wrap')
+    // No floating pill chrome left from the old top-11/top-20 buttons.
+    expect(wrap.className).not.toContain('top-11')
+    expect(wrap.className).not.toContain('top-20')
+    expect(wrap.className).not.toContain('border-sidebar')
   })
 
   it('toggles wrapping per code block', () => {
@@ -254,6 +294,8 @@ describe('Markdown preferences (U21 · R151)', () => {
     const toggle = screen.getByRole('button', { name: '展开' })
     expect(container.querySelector('.infinia-code-collapsed')).not.toBeNull()
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(toggle.className).toContain('infinia-code-toolbar-item')
+    expect(toggle.className).toContain('infinia-code-toolbar-collapse')
     fireEvent.click(toggle)
     // Expanded: the collapsed class leaves the wrapper.
     expect(container.querySelector('.infinia-code-collapsed')).toBeNull()
@@ -269,5 +311,56 @@ describe('Markdown preferences (U21 · R151)', () => {
     const { container } = render(<Markdown text={'```text\nonly one\n```'} platform={platform} />)
     expect(container.querySelector('.infinia-code-collapsed')).toBeNull()
     expect(screen.queryByRole('button', { name: '展开' })).toBeNull()
+  })
+})
+
+/*
+ * Card R152: while a message body is still arriving it renders through the
+ * upstream streaming renderer, whose animate plugin stamps the animated words
+ * with `data-sd-animate` (the keyframes come from streamdown/styles.css,
+ * loaded via @infinia/v2-ui/styles.css). Settled text keeps the static
+ * renderer, so the same source must not carry the marker.
+ */
+describe('streaming typewriter (R152)', () => {
+  beforeEach(() => {
+    reducedMotion.value = false
+  })
+
+  afterEach(() => {
+    reducedMotion.value = false
+  })
+
+  it('animates arriving text while streaming', () => {
+    const { platform } = createPlatformStub()
+    const view = render(<Markdown text="Hello wor" platform={platform} streaming />)
+    view.rerender(<Markdown text="Hello wor world, how are you today" platform={platform} streaming />)
+    expect(view.container.querySelectorAll('[data-sd-animate]').length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('renders settled text statically with content identical to the streaming body', () => {
+    const { platform } = createPlatformStub()
+    const streaming = render(<Markdown text="Hello wor" platform={platform} streaming />)
+    streaming.rerender(<Markdown text="Hello wor world, how are you today" platform={platform} streaming />)
+    const streamingText = streaming.container.textContent
+
+    const settled = render(
+      <Markdown text="Hello wor world, how are you today" platform={platform} streaming={false} />,
+    )
+    expect(settled.container.querySelectorAll('[data-sd-animate]')).toHaveLength(0)
+    expect(settled.container.textContent).toBe(streamingText)
+  })
+
+  it('defaults to the static renderer when streaming is not set', () => {
+    const { platform } = createPlatformStub()
+    const { container } = render(<Markdown text="Hello world" platform={platform} />)
+    expect(container.querySelectorAll('[data-sd-animate]')).toHaveLength(0)
+  })
+
+  it('drops the animation under prefers-reduced-motion', () => {
+    reducedMotion.value = true
+    const { platform } = createPlatformStub()
+    const view = render(<Markdown text="Hello wor" platform={platform} streaming />)
+    view.rerender(<Markdown text="Hello wor world, how are you today" platform={platform} streaming />)
+    expect(view.container.querySelectorAll('[data-sd-animate]')).toHaveLength(0)
   })
 })

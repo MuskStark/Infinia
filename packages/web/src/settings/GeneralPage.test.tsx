@@ -379,6 +379,34 @@ describe('GeneralPage Infinia card (U11 · R86 amendment)', () => {
     })
   })
 
+  it('renders a persisted webhookBaseUrl into the field (W5 item 8)', async () => {
+    renderPageWith({
+      ...DOC_WITH_CLIENT,
+      client: { webhookBaseUrl: 'https://hooks.example.com', tabs: { version: 1, tabs: [], activeId: null } },
+    })
+    await waitFor(() => {
+      expect((screen.getByLabelText('Webhook 外网地址') as HTMLInputElement).value).toBe('https://hooks.example.com')
+    })
+    // The placeholder states the empty-value semantics.
+    expect(screen.getByLabelText('Webhook 外网地址').getAttribute('placeholder')).toBe('留空时使用访问本应用所用的地址')
+  })
+
+  it('saves client.webhookBaseUrl on blur without clobbering sibling keys (W5 item 8)', async () => {
+    const { requests } = renderPageWith(DOC_WITH_CLIENT)
+    const input = screen.getByLabelText('Webhook 外网地址')
+    fireEvent.change(input, { target: { value: 'https://hooks.example.com' } })
+    fireEvent.blur(input)
+    await waitFor(() => {
+      const patches = requests.filter((r) => r.method === 'PATCH' && r.url.pathname === '/api/v1/settings')
+      expect(patches).toHaveLength(1)
+      const body = JSON.parse(patches[0]!.bodyText ?? '{}')
+      expect(body.client.webhookBaseUrl).toBe('https://hooks.example.com')
+      // Wholesale `client` merge keeps the sibling keys (S-14 R4).
+      expect(body.client.tabs).toEqual({ version: 1, tabs: [], activeId: null })
+    })
+    expect(await screen.findByText('已保存 Webhook 外网地址')).toBeTruthy()
+  })
+
   it('desktop 更改 picks a directory, saves it and toasts (E196)', async () => {
     const record: RecordedRequest[] = []
     // A stateful fake server: PATCH merges into the served client group so

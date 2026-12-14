@@ -1,6 +1,7 @@
 import type {
   Clock,
   CreateScheduleBody,
+  DeliveryList,
   Event,
   JsonValue,
   Logger,
@@ -17,6 +18,9 @@ import type {
 
 import { UnattendedRunMonitor, type NotificationProducer } from './run-monitor.js'
 import { nextFireAt } from './next-fire.js'
+import { listScheduleDeliveries } from './schedule-deliveries.js'
+import type { ScheduleDeliveryQuery } from './schedule-deliveries.js'
+import { applyScheduleUpdate } from './schedule-update.js'
 import {
   RUNS_AUDIT_PREFIX,
   RUNS_AUDIT_SEQ_KEY,
@@ -192,38 +196,26 @@ export class ScheduleService {
   }
 
   /**
-   * `PATCH /schedules/:id` — enable/disable only (config changes are
-   * delete-and-recreate). Disabling drops `nextFireAt` (R9); re-enabling
-   * recomputes it from now (R3); an expired `once` refuses with
-   * `UNPROCESSABLE_SCHEDULE_EXPIRED` (R8/E4).
+   * `PATCH /schedules/:id` — the R19 partial update (S-11 R19〔2026-12-14
+   * 修订〕; implemented in `schedule-update.ts`): any of
+   * name/trigger/workflowId/input/sandbox/enabled, absent fields keep their
+   * stored values, any change recomputes `nextFireAt`. A patched `once` in
+   * the past answers `UNPROCESSABLE_SCHEDULE_INVALID`; an unknown
+   * `workflowId` answers `INVALID_WORKFLOW_ID`; an expired `once` cannot be
+   * re-enabled (`UNPROCESSABLE_SCHEDULE_EXPIRED`, R8/E4). Enable/disable-only
+   * patches keep their S-11 R3/R9 semantics (drop on disable, recompute from
+   * now on enable).
    */
   async updateSchedule(scheduleId: string, body: UpdateScheduleBody): Promise<Schedule> {
-    const stored = await this.requireStored(scheduleId)
-    if (!body.enabled) {
-      if (!stored.enabled) return projectSchedule(stored)
-      stored.enabled = false
-      delete stored.nextFireAt
-      await this.save(stored)
-      return projectSchedule(stored)
-    }
-    if (stored.expired) {
-      throw new ScheduleError(
-        'UNPROCESSABLE_SCHEDULE_EXPIRED',
-        `schedule "${scheduleId}" fired its one-shot trigger and is expired`,
-      )
-    }
-    if (stored.enabled) return projectSchedule(stored)
-    const next = nextFireAt(stored.trigger, this.deps.clock.now())
-    if (next === null) {
-      throw new ScheduleError(
-        'UNPROCESSABLE_SCHEDULE_EXPIRED',
-        `schedule "${scheduleId}" has a one-shot trigger in the past`,
-      )
-    }
-    stored.enabled = true
-    stored.nextFireAt = new Date(next).toISOString()
-    await this.save(stored)
-    return projectSchedule(stored)
+    return applyScheduleUpdate(
+      {
+        store: this.deps.store,
+        clock: this.deps.clock,
+        workflowExists: (workflowId) => this.deps.workflows.exists(workflowId),
+      },
+      scheduleId,
+      body,
+    )
   }
 
   /**
@@ -250,6 +242,19 @@ export class ScheduleService {
   async deleteSchedule(scheduleId: string): Promise<void> {
     const stored = await this.requireStored(scheduleId)
     await this.deps.store.delete(SCHEDULES_ITEM_PREFIX + stored.id)
+  }
+
+  /**
+   * `GET /schedules/:id/deliveries` (S-11 R20, card W2) — the R10 delivery
+   * ledger of one schedule, newest first, `limit` 1–100 default 20; read-only.
+   * Implemented in `schedule-deliveries.ts` over the same ledger
+   * {@link listDeliveries} reads.
+   */
+  async listScheduleDeliveries(
+    scheduleId: string,
+    query: ScheduleDeliveryQuery = {},
+  ): Promise<DeliveryList> {
+    return listScheduleDeliveries(this.deps.store, scheduleId, query)
   }
 
   // --- Scheduler seam ---------------------------------------------------------

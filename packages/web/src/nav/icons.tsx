@@ -4,6 +4,8 @@
  * icons are provider marks with unverified licences), so the rail ships its
  * own minimal glyphs. Geometry conventions follow the ui-v1 mockup (archived outside the repository):
  * 24x24 viewBox, currentColor stroke, fill none, round joins, no text.
+ * Card U-A (Cherry's lucide glyphs, e.g. `Sidebar.tsx`'s settings icon):
+ * stroke width 1.6 — the 18px rail rendering is set by the rail's item shape.
  * Colors are never set here — the rail's text color drives the stroke.
  * (Card U13 / specs/web R105 dropped the translate/paintings/extensions
  * glyphs with their rail entries and added the reserved Agent glyph.)
@@ -18,7 +20,7 @@ function NavIcon({ children }: { children: ReactNode }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.75}
+      strokeWidth={1.6}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

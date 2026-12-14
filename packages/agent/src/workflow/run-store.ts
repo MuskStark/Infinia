@@ -10,6 +10,7 @@ import type {
   SessionEventInput,
   StorePort,
 } from '@infinia/v2-protocol'
+import { RunTriggerSchema } from '@infinia/v2-protocol'
 
 import { isPlainObject } from './model.js'
 import type { CompiledPlan } from './model.js'
@@ -57,6 +58,10 @@ export interface WorkflowRunRecord {
 export interface RunStepFold {
   status: RunStepStatus
   output?: JsonValue | undefined
+  /** R24: written by the step's `running` frame; `skipped` steps carry none. */
+  startedAt?: string | undefined
+  /** R24: written by the step's terminal frame; `skipped` steps carry none. */
+  finishedAt?: string | undefined
 }
 
 /** The Run resource state folded from the run log (S-10 §事件). */
@@ -120,9 +125,17 @@ export function foldRunLog(frames: readonly Event[], plan: CompiledPlan): RunFol
     }
     if (frame.type === 'run.step.updated') {
       const output = frame.payload.output
+      const status = frame.payload.status as RunStepStatus
+      const previous = steps.get(frame.payload.stepId)
+      // R24〔2026-12-14 补〕: `startedAt` rides the running frame, `finishedAt`
+      // the terminal one; a skipped step carries neither, so a skip clears both.
+      const startedAt = frame.payload.startedAt ?? (status === 'skipped' ? undefined : previous?.startedAt)
+      const finishedAt = frame.payload.finishedAt ?? (status === 'skipped' ? undefined : previous?.finishedAt)
       steps.set(frame.payload.stepId, {
-        status: frame.payload.status as RunStepStatus,
+        status,
         ...(output !== undefined ? { output: output as JsonValue } : {}),
+        ...(startedAt !== undefined ? { startedAt } : {}),
+        ...(finishedAt !== undefined ? { finishedAt } : {}),
       })
     }
   }
@@ -135,10 +148,14 @@ export function runResource(record: WorkflowRunRecord, fold: RunFold): Run {
     const folded = fold.steps.get(step.stepId)
     const status = folded?.status ?? 'pending'
     const output = folded?.output
+    const startedAt = folded?.startedAt
+    const finishedAt = folded?.finishedAt
     return {
       stepId: step.stepId,
       status,
       ...(output !== undefined ? { output } : {}),
+      ...(startedAt !== undefined ? { startedAt } : {}),
+      ...(finishedAt !== undefined ? { finishedAt } : {}),
     }
   })
   const run: Run = {
@@ -176,7 +193,8 @@ function decodeRecord(raw: JsonValue | null): WorkflowRunRecord | null {
     workflowId,
     input: (input ?? null) as JsonValue,
     sandbox: (sandbox === 'read-only' || sandbox === 'full-access' ? sandbox : 'workspace-write') as SandboxLevel,
-    trigger: (trigger === 'schedule' || trigger === 'tool' ? trigger : 'manual') as RunTrigger,
+    // Decoded through the protocol enum so every trigger (webhook included) survives a round trip.
+    trigger: RunTriggerSchema.safeParse(trigger).success ? (trigger as RunTrigger) : 'manual',
     plan: plan as unknown as CompiledPlan,
     startedAt,
     outputs: outputs as Record<string, JsonValue>,

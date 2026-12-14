@@ -11,7 +11,8 @@ import { createNodeFsPort } from '../fs/index.js'
 import { builtinSkillsRoot } from './root.js'
 
 /**
- * The two shipped builtin skills (spec S-08 内置技能 table + R10): exactly two
+ * The shipped builtin skills (spec S-08 内置技能 table + R10, plus the S-26
+ * computer-use guide): exactly three
  * directories, ids and frontmatter verbatim from the spec table, both bodies
  * written to the spec's per-skill requirements — the plugin-authoring one as a
  * six-section outline with the three TODO(S-21) markers, the feature tour as
@@ -24,6 +25,8 @@ const AUTHORING_DESCRIPTION =
   'Step-by-step guide to wrapping an MCP server into an Infinia plugin (.ipk) using the infinia CLI.'
 const TOUR_DESCRIPTION =
   'Tour of Infinia capabilities: sessions, workspace, permissions, workflows, MCP servers, skills, and memory.'
+const COMPUTER_DESCRIPTION =
+  "How to read and operate other apps' windows with the computer tool — observe by accessibility tree first, act by element id, verify with a screenshot."
 
 function readSkill(id: string): Promise<string> {
   return readFile(join(builtinSkillsRoot(), id, 'SKILL.md'), 'utf8')
@@ -37,13 +40,13 @@ function bodySections(body: string): string[] {
 }
 
 describe('builtin skills (S-08 R10)', () => {
-  it('ships exactly the two spec ids as directories with a SKILL.md each', async () => {
+  it('ships exactly the three spec ids as directories with a SKILL.md each', async () => {
     const entries = await readdir(builtinSkillsRoot(), { withFileTypes: true })
     const directories = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)
-    expect(directories.sort()).toEqual(['authoring-mcp-plugins', 'infinia-features'])
+    expect(directories.sort()).toEqual(['authoring-mcp-plugins', 'computer-use', 'infinia-features'])
   })
 
-  it('both manifests parse with the spec-verbatim names and descriptions', async () => {
+  it('all manifests parse with the spec-verbatim names and descriptions', async () => {
     const authoring = parseSkillManifest(await readSkill('authoring-mcp-plugins'))
     expect(authoring.ok).toBe(true)
     if (authoring.ok) {
@@ -56,6 +59,18 @@ describe('builtin skills (S-08 R10)', () => {
       expect(tour.manifest.name).toBe('Infinia feature tour')
       expect(tour.manifest.description).toBe(TOUR_DESCRIPTION)
     }
+  })
+
+  it('computer-use: the S-26 guide carries the loop, the action choices and the safety rules', async () => {
+    const parsed = parseSkillManifest(await readSkill('computer-use'))
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    expect(parsed.manifest.name).toBe('Computer use')
+    expect(parsed.manifest.description).toBe(COMPUTER_DESCRIPTION)
+    expect(parsed.manifest.body).toContain('## Loop')
+    expect(parsed.manifest.body).toContain('## Choosing an action')
+    expect(parsed.manifest.body).toContain('COMPUTER_PERMISSION_REQUIRED')
+    expect(parsed.manifest.body).toContain('do not switch to global input')
   })
 
   it('authoring-mcp-plugins: pending note on top, six-section outline, three TODO(S-21) markers in 4–6', async () => {
@@ -101,7 +116,7 @@ describe('builtin skills (S-08 R10)', () => {
     expect(parsed.manifest.body).not.toContain('TODO')
   })
 
-  it('E11 cold start: a fresh data directory lists exactly the two builtin skills enabled', async () => {
+  it('E11 cold start: a fresh data directory lists exactly the three builtin skills enabled', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'infinia-skills-'))
     try {
       const service = new SkillService({
@@ -114,12 +129,14 @@ describe('builtin skills (S-08 R10)', () => {
       const page = await service.list({ limit: 50 })
       expect(page.items.map((skill) => [skill.id, skill.enabled, skill.source])).toEqual([
         ['authoring-mcp-plugins', true, 'builtin'],
+        ['computer-use', true, 'builtin'],
         ['infinia-features', true, 'builtin'],
       ])
       expect(page.items[0]?.description).toBe(AUTHORING_DESCRIPTION)
-      expect(page.items[1]?.description).toBe(TOUR_DESCRIPTION)
+      expect(page.items[2]?.description).toBe(TOUR_DESCRIPTION)
       expect(service.skillsPromptLines()).toEqual([
         `- authoring-mcp-plugins: ${AUTHORING_DESCRIPTION}`,
+        `- computer-use: ${COMPUTER_DESCRIPTION}`,
         `- infinia-features: ${TOUR_DESCRIPTION}`,
       ])
       // E11: with no write operation performed, the state file does not exist.

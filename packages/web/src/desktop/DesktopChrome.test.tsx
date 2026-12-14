@@ -122,7 +122,8 @@ describe('NavRail titlebar adaptation (F7.2; R126 ②③ for the corner split)',
     expect(band?.querySelector('button[aria-label="用户头像"]')).toBeNull()
     const nav = screen.getByRole('navigation', { name: '主导航' })
     const bottom = nav.querySelector('[data-part="rail-bottom"]')
-    expect(bottom?.firstElementChild?.getAttribute('data-part')).toBe('rail-avatar')
+    // 2026-12-14 Cherry alignment (card U-A): the avatar is the last item of the bottom group.
+    expect(bottom?.lastElementChild?.getAttribute('data-part')).toBe('rail-avatar')
   })
 
   it('keeps the avatar in the rail top row on Windows desktop and in the browser (no footer avatar)', async () => {

@@ -218,6 +218,10 @@ describe('SessionSidebar project groups (R111/E217)', () => {
     renderSidebar([active, archived], { activeSessionId: active.id, onArchive }, [a])
     const activeRow = screen.getByText('打开的会话').closest('button')
     expect(activeRow?.getAttribute('aria-current')).toBe('page')
+    // Card U-A (Cherry resourceListLayout.ts selected row): the selected
+    // fill is the --bg-hover neutral (was --bg-muted).
+    expect(activeRow?.className).toContain('bg-[color:var(--bg-hover)]')
+    expect(activeRow?.className).not.toContain('bg-[color:var(--bg-muted)]')
     const archivedRow = screen.getByText('已归档会话').closest('button')
     expect(archivedRow?.getAttribute('data-archived')).toBe('true')
     expect(archivedRow?.className).toContain('opacity-55')
@@ -331,8 +335,8 @@ describe('empty session title fallback (specs/web R41)', () => {
 
 // E244 (specs/web R127 ④, card R9.3): the list column wears the Cherry
 // resource-list look — 275px default, hairline 0.5px right border on the
-// page background, and 32px rounded rows (the project rows keep their own
-// 28px/12px anatomy, R127 ④ unchanged).
+// page background, and 32px rounded rows (card U-A brought the project
+// rows to the same 32px/13px anatomy).
 describe('chat narrow column (specs/web R127 ④, card R9.3)', () => {
   it('defaults the column width to 275px (E244)', () => {
     expect(DEFAULT_SIDEBAR_WIDTH).toBe(275)
@@ -354,5 +358,132 @@ describe('chat narrow column (specs/web R127 ④, card R9.3)', () => {
     expect(row.className).toContain('h-8')
     expect(row.className).toContain('rounded-lg')
     expect(row.className).not.toContain('py-1.5')
+  })
+})
+
+// Card U-A (2026-12-14, Cherry resource-list alignment: TopicListBody,
+// ConversationRowStatus, ResourceListGroups, resourceListLayout, ResourceList)
+// — group headers at 32px/13px with a hover-revealed chevron, idle rows with
+// NO marker, an empty 24px leading slot, the selected row on --bg-hover with
+// a font-medium title, the 32px header row with a 30px「⋯」trigger, the
+// centred py-10 empty state, and the borderless 24px rename input.
+// Hidden-until-hover is asserted via classes: jsdom has no hover.
+describe('card U-A row anatomy (Cherry resource-list alignment)', () => {
+  it('idle rows render no status marker (Cherry TopicListBody: nothing when idle)', () => {
+    renderSidebar([makeSession({ projectId: 'p_a' })], {}, [PROJECT_A()])
+    const row = document.querySelector('[data-part="session-row"]')
+    expect(row).not.toBeNull()
+    expect(row?.querySelector('[role="img"]')).toBeNull()
+  })
+
+  it('the leading slot is an empty 24px block — the pastel id square is gone', () => {
+    renderSidebar([makeSession({ projectId: 'p_a' })], {}, [PROJECT_A()])
+    const slot = document.querySelector('[data-part="session-avatar"]')
+    expect(slot).not.toBeNull()
+    expect(slot?.className).toContain('h-6')
+    expect(slot?.className).toContain('w-6'); expect(slot?.className).toContain('shrink-0')
+    expect(slot?.getAttribute('style')).toBeNull(); expect(slot?.childElementCount).toBe(0)
+  })
+
+  it('running spins a 12px marker, awaiting approval wears an accent pill, cancelled a danger glyph', () => {
+    const running = makeSession({ title: '运行中的会话', projectId: 'p_a' })
+    const approval = makeSession({ title: '待批准的会话', projectId: 'p_a' })
+    const cancelled = makeSession({ title: '已取消的会话', projectId: 'p_a' })
+    const statuses: Record<string, SessionRuntimeStatus> = {
+      [running.id]: 'running',
+      [approval.id]: 'awaiting-approval',
+      [cancelled.id]: 'cancelled',
+    }
+    renderSidebar([running, approval, cancelled], { statusOf: (id) => statuses[id] ?? 'idle' }, [PROJECT_A()])
+    const markerOf = (title: string): Element | null | undefined =>
+      screen.getByText(title).closest('button')?.querySelector('[role="img"]')
+
+    const spin = markerOf('运行中的会话')
+    expect(spin?.getAttribute('aria-label')).toBe('运行中')
+    expect(spin?.className).toContain('h-3'); expect(spin?.className).toContain('w-3')
+    expect(spin?.className).toContain('animate-spin')
+
+    const pill = markerOf('待批准的会话')
+    expect(pill?.getAttribute('aria-label')).toBe('等待批准'); expect(pill?.textContent).toBe('等待批准')
+    expect(pill?.className).toContain('rounded-full')
+    expect(pill?.className).toContain('bg-[color:var(--accent-soft)]'); expect(pill?.className).toContain('text-[color:var(--accent)]')
+    expect(pill?.className).toContain('text-[10px]')
+
+    const danger = markerOf('已取消的会话')
+    expect(danger?.getAttribute('aria-label')).toBe('已取消')
+    expect(danger?.className).toContain('h-3'); expect(danger?.className).toContain('text-[color:var(--danger)]')
+    expect(danger?.querySelector('svg')).not.toBeNull()
+  })
+
+  it('group header rows are 32px with a 13px normal-weight --text title', () => {
+    renderSidebar([], {}, [PROJECT_A()])
+    const row = document.querySelector('[data-part="project-row"]')
+    expect(row).not.toBeNull()
+    expect(row?.className).toContain('h-8'); expect(row?.className).not.toContain('h-7')
+    expect(row?.className).toContain('text-[length:var(--fs-13)]')
+    expect(row?.className).toContain('font-normal'); expect(row?.className).not.toContain('font-medium')
+    expect(row?.className).toContain('text-[color:var(--text)]'); expect(row?.className).not.toContain('text-[color:var(--text-2)]')
+  })
+
+  it('the group chevron is hidden until hover/focus and rotates 90° while expanded', () => {
+    renderSidebar([], {}, [PROJECT_A()])
+    const chevron = document.querySelector('[data-part="project-chevron"]')
+    expect(chevron).not.toBeNull()
+    expect(chevron?.className).toContain('opacity-0')
+    expect(chevron?.className).toContain('group-hover/project:opacity-100'); expect(chevron?.className).toContain('group-focus-within/project:opacity-100')
+    expect(chevron?.className).toContain('rotate-90'); expect(chevron?.className).toContain('[&_svg]:h-3.5')
+    // Collapsed: the same glyph sits at 0°.
+    fireEvent.click(screen.getByRole('button', { name: /项目 A/ }))
+    const collapsed = document.querySelector('[data-part="project-chevron"]')
+    expect(collapsed?.className).not.toContain('rotate-90'); expect(collapsed?.className).toContain('opacity-0')
+  })
+
+  it('the selected row fills --bg-hover and sets its title in font-medium', () => {
+    const selected = makeSession({ title: '选中的会话', projectId: 'p_a' })
+    const other = makeSession({ title: '旁观的会话', projectId: 'p_a' })
+    renderSidebar([selected, other], { activeSessionId: selected.id }, [PROJECT_A()])
+    // Token split: the hover variant (`hover:bg-…`) shares the substring, so
+    // the selected fill must be asserted as a whole class token.
+    const classesOf = (element: Element | null): string[] => (element?.className ?? '').split(' ')
+    expect(classesOf(screen.getByText('选中的会话').closest('button'))).toContain('bg-[color:var(--bg-hover)]')
+    expect(screen.getByText('选中的会话').className).toContain('font-medium')
+    const otherRow = screen.getByText('旁观的会话').closest('button')
+    expect(classesOf(otherRow)).not.toContain('bg-[color:var(--bg-hover)]'); expect(classesOf(otherRow)).toContain('hover:bg-[color:var(--bg-hover)]')
+    expect(screen.getByText('旁观的会话').className).not.toContain('font-medium')
+  })
+
+  it('the header row entry is 32px/13px in --text with a 24px leading slot, the ⋯ trigger 30px with an 18px glyph', () => {
+    renderSidebar([], {}, [PROJECT_A()])
+    const add = document.querySelector('[data-part="sidebar-add-project"]')
+    expect(add).not.toBeNull()
+    expect(add?.className).toContain('min-h-8'); expect(add?.className).not.toContain('h-7')
+    expect(add?.className).toContain('text-[length:var(--fs-13)]'); expect(add?.className).toContain('text-[color:var(--text)]')
+    expect(add?.firstElementChild?.className).toContain('h-6'); expect(add?.firstElementChild?.className).toContain('w-6')
+    const more = document.querySelector('[data-part="sidebar-more"]')
+    expect(more).not.toBeNull()
+    expect(more?.className).toContain('h-[30px]'); expect(more?.className).toContain('w-[30px]')
+    expect(more?.className).toContain('[&_svg]:h-[18px]'); expect(more?.className).toContain('[&_svg]:w-[18px]')
+  })
+
+  it('the empty state is centred with py-10 in 12px --text-3', () => {
+    renderSidebar([])
+    const empty = screen.getByText('没有项目')
+    expect(empty.className).toContain('py-10'); expect(empty.className).toContain('text-center')
+    expect(empty.className).toContain('items-center'); expect(empty.className).toContain('justify-center')
+    expect(empty.className).toContain('text-[length:var(--fs-12)]'); expect(empty.className).toContain('text-[color:var(--text-3)]')
+    expect(empty.className).not.toContain('py-3')
+  })
+
+  it('the inline rename editor is a borderless transparent 24px input in the row text style', async () => {
+    renderSidebar([makeSession({ title: '待重命名会话', projectId: 'p_a' })], {}, [PROJECT_A()])
+    openRowMenu(screen.getByText('待重命名会话').closest('button') as HTMLElement)
+    fireEvent.click(await screen.findByRole('menuitem', { name: '重命名' }))
+    const input = document.querySelector('[data-renaming="true"] input') as HTMLInputElement
+    expect(input).not.toBeNull()
+    expect(input.className).toContain('h-6'); expect(input.className).not.toContain('h-8')
+    expect(input.className).toContain('border-0'); expect(input.className).toContain('bg-transparent')
+    expect(input.className).not.toContain('border '); expect(input.className).toContain('px-0')
+    expect(input.className).toContain('text-[length:var(--fs-13)]'); expect(input.className).toContain('text-[color:var(--text)]')
+    fireEvent.keyDown(input, { key: 'Escape' })
   })
 })

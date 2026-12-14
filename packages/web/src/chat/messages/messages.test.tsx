@@ -5,13 +5,14 @@
 // reasoning block toggles with a sentence preview and a settled duration,
 // and reduced motion drops the animation classes. The wiring tests fold
 // the F2.6/F2.8/F2.9 timeline entries (user → assistant → ledger →
-// approval → question) and pin the injected resolve/answer callbacks. The
-// one-frame-per-turn acceptance lives in turnFrames.test.tsx; the shared
+// approval → question); since card U-F the PENDING approval/question cards
+// mount in the composer slot, so only their resolved records render here.
+// The one-frame-per-turn acceptance lives in turnFrames.test.tsx; the shared
 // event/feed vocabulary in harness.tsx.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ApprovalOption } from '@infinia/v2-client'
-import type { QuestionAnswer } from '@infinia/v2-protocol'
+import { useChatPrefsStore } from '../../state/chatPrefs.js'
+import type { ReactNode } from 'react'
 
 import {
   approvalRequested,
@@ -20,6 +21,7 @@ import {
   messageCompleted,
   messageDelta,
   messageStarted,
+  questionAnswered,
   questionAsked,
   toolCreated,
   turnCancelled,
@@ -101,10 +103,15 @@ describe('AssistantMessage via MessageList with a fake message stream', () => {
 
     feed.feed(messageCompleted('t_1', 'm_1', 'text'), turnCompleted('t_1'))
     expect(feed.container().querySelector('[data-part="stream-cursor"]')).toBeNull()
-    // Settled: the meta line replaces the state phrase (specs/web R95).
+    // Settled: the meta line replaces the state phrase (specs/web R95); since
+    // card U-C it reads the tokens · speed readout only — no duration term.
+    // This plain turn.started carries no user input, so the frame owns no
+    // turn id and the usage readout has nothing to show.
     const status = feed.container().querySelector('[data-part="assistant-status"]')
     expect(status?.getAttribute('data-state')).toBe('completed')
-    expect(status?.querySelector('[data-part="assistant-meta-duration"]')?.textContent).toBeTruthy()
+    expect(status?.querySelector('[data-part="assistant-meta-tokens"]')).toBeNull()
+    expect(status?.querySelector('[data-part="assistant-meta-speed"]')).toBeNull()
+    expect(status?.querySelector('[data-part="assistant-meta-duration"]')).toBeNull()
     expect(screen.queryByText(/处理完成/)).toBeNull()
   })
 
@@ -136,11 +143,13 @@ describe('AssistantMessage via MessageList with a fake message stream', () => {
       vi.advanceTimersByTime(5000)
     })
     feed.feed(turnCancelled('t_1'))
-    // The stopped turn settles into the meta line: state gone, duration kept
-    // (specs/web R95 — 已停止 · N 秒 retired, wall-clock total preserved).
+    // The stopped turn settles into the meta line: state phrase gone. Card
+    // U-C (Cherry MessageTokens) retired the duration term and a cancelled
+    // turn carries no usage — the line is empty.
     const status = feed.container().querySelector('[data-part="assistant-status"]')
     expect(status?.getAttribute('data-state')).toBe('stopped')
-    expect(status?.querySelector('[data-part="assistant-meta-duration"]')?.textContent).toBe('5 秒')
+    expect(status?.querySelector('[data-part="assistant-meta-duration"]')).toBeNull()
+    expect(status?.querySelector('[data-part="assistant-meta-tokens"]')).toBeNull()
     expect(screen.queryByText(/已停止/)).toBeNull()
     expect(feed.container().querySelector('[data-part="stream-cursor"]')).toBeNull()
   })
@@ -157,13 +166,15 @@ describe('ReasoningBlock via MessageList', () => {
       messageDelta('t_1', 'm_1', 'reasoning', '先检查登录逻辑\n再补一轮暗色主题的测试'),
     )
     expect(screen.getByText('正在思考…')).toBeTruthy()
-    // Cherry titles (specs/web R99): 思考中 + the beat dots, no ticking.
-    expect(screen.getByText('思考中')).toBeTruthy()
+    // Cherry titles (specs/web R99; card U-C retitles the streaming state to
+    // zh-cn message.tools.placeholder.thinking): 让我认真想一想 + the beat
+    // dots, no ticking.
+    expect(screen.getByText('让我认真想一想')).toBeTruthy()
     expect(feed.container().querySelector('[data-part="reasoning-pulse"]')).not.toBeNull()
     act(() => {
       vi.advanceTimersByTime(3000)
     })
-    expect(screen.getByText('思考中')).toBeTruthy()
+    expect(screen.getByText('让我认真想一想')).toBeTruthy()
 
     // Collapsed by default: no panel, and the inline preview is the latest
     // completed line, inside the toggle row.
@@ -250,7 +261,7 @@ describe('ReasoningBlock via MessageList', () => {
 })
 
 describe('timeline rendering (F2.3/F2.6/F2.8/F2.9 wired)', () => {
-  it('renders the timeline in order: user → assistant → ledger → approval, assistant rows inside one frame', () => {
+  it('renders the timeline in order: user → assistant → ledger → resolved approval, assistant rows inside one frame', () => {
     const feed = createFeed()
     feed.mount()
     feed.feed(
@@ -259,6 +270,9 @@ describe('timeline rendering (F2.3/F2.6/F2.8/F2.9 wired)', () => {
       messageDelta('t_1', 'm_1', 'text', '先看一下现状。'),
       toolCreated('call_1'),
       approvalRequested('ap_1', 'call_1'),
+      // Card U-F: the pending card itself mounts in the composer slot — the
+      // resolved record is what this list renders at the row's position.
+      approvalResolved('ap_1'),
     )
     const list = feed.container().querySelector('[data-part="message-list"]')
     if (list === null) throw new Error('message list missing')
@@ -270,7 +284,7 @@ describe('timeline rendering (F2.3/F2.6/F2.8/F2.9 wired)', () => {
     expect(assistant?.textContent).toContain('先看一下现状。')
     expect(ledger).not.toBeNull()
     expect(approval?.getAttribute('data-approval-id')).toBe('ap_1')
-    expect(approval?.getAttribute('data-resolved')).toBe('false')
+    expect(approval?.getAttribute('data-resolved')).toBe('true')
     // The assistant rows (segment, ledger, approval) live inside ONE frame.
     const frame = list.querySelector('[data-part="assistant-frame"]')
     expect(frame?.getAttribute('data-turn-id')).toBe('t_1')
@@ -296,14 +310,13 @@ describe('timeline rendering (F2.3/F2.6/F2.8/F2.9 wired)', () => {
     expect(screen.queryByText('2 步操作')).toBeNull()
   })
 
-  it('calls onResolveApproval with the approval id and the decision', () => {
-    const onResolveApproval = vi.fn<(approvalId: string, decision: ApprovalOption) => void>()
-    const feed = createFeed({ onResolveApproval })
+  // Card U-F: a PENDING approval renders no card here — it occupies the
+  // composer slot (the slot's own resolve flow is PendingRequestSlot.test).
+  it('renders no pending approval card in the transcript', () => {
+    const feed = createFeed()
     feed.mount()
     feed.feed(turnStarted('t_1'), toolCreated('call_1'), approvalRequested('ap_1', 'call_1'))
-    fireEvent.click(screen.getByRole('button', { name: '仅此一次' }))
-    expect(onResolveApproval).toHaveBeenCalledTimes(1)
-    expect(onResolveApproval).toHaveBeenCalledWith('ap_1', 'allow-once')
+    expect(feed.container().querySelector('[data-part="approval-card"]')).toBeNull()
   })
 
   it('keeps the approval card as a settled record after approval.resolved', () => {
@@ -347,24 +360,28 @@ describe('timeline rendering (F2.3/F2.6/F2.8/F2.9 wired)', () => {
     expect(screen.getByText('正在回复…')).toBeTruthy()
 
     feed.feed(messageCompleted('t_1', 'm_2', 'text', { durationMs: 2000 }), turnCompleted('t_1'))
-    expect(screen.getByText('2 秒', { selector: '[data-part="assistant-meta-duration"]' })).toBeTruthy()
+    // Card U-C retired the duration term, and this plain turn.started gives
+    // the frame no owning turn id — no usage flows, the meta line stays empty.
+    const status = feed.container().querySelector('[data-part="assistant-status"]')
+    expect(status?.querySelector('[data-part="assistant-meta-duration"]')).toBeNull()
+    expect(status?.querySelector('[data-part="assistant-meta-tokens"]')).toBeNull()
+    expect(status?.querySelector('[data-part="assistant-meta-speed"]')).toBeNull()
   })
 
-  it('renders the question card after question.asked, inside the frame, and answers with the question id', () => {
-    const onAnswerQuestion = vi.fn<(questionId: string, answer: QuestionAnswer) => void>()
-    const feed = createFeed({ onAnswerQuestion, sessionId: 's_test' })
+  // Card U-F: a PENDING question renders no card here — it collects its
+  // answer in the composer slot; the answered record stays in the frame.
+  it('renders no pending question card, and the answered card inside the frame after question.answered', () => {
+    const feed = createFeed({ sessionId: 's_test' })
     feed.mount()
     feed.feed(turnStarted('t_1'), questionAsked('q_1'))
+    expect(feed.container().querySelector('[data-part="question-card"]')).toBeNull()
+
+    feed.feed(questionAnswered('q_1', 'c_test'))
     const card = feed.container().querySelector('[data-part="question-card"]')
     expect(card?.getAttribute('data-question-id')).toBe('q_1')
-    expect(card?.getAttribute('data-answered')).toBe('false')
+    expect(card?.getAttribute('data-answered')).toBe('true')
     expect(card?.closest('[data-part="assistant-frame"]')).not.toBeNull()
     expect(screen.getByText('继续改还是先跑测试？')).toBeTruthy()
-
-    fireEvent.click(screen.getByRole('radio', { name: '先跑测试' }))
-    fireEvent.click(screen.getByRole('button', { name: '提交回答' }))
-    expect(onAnswerQuestion).toHaveBeenCalledTimes(1)
-    expect(onAnswerQuestion).toHaveBeenCalledWith('q_1', { choiceIds: ['c_test'] })
   })
 
   it('prefers the view durations over the wall-clock timer once settled', () => {
@@ -384,8 +401,13 @@ describe('timeline rendering (F2.3/F2.6/F2.8/F2.9 wired)', () => {
       turnCompleted('t_1'),
     )
     expect(screen.getByText('已深度思考（用时 4 秒）')).toBeTruthy()
-    // The settled duration sums the whole turn group's parts (4s + 6s).
-    expect(screen.getByText('10 秒', { selector: '[data-part="assistant-meta-duration"]' })).toBeTruthy()
+    // The view durations still win over the wall clock where they stay
+    // visible (the reasoning title above). The settled meta line itself has
+    // no duration term since card U-C, and this plain turn.started gives the
+    // frame no owning turn id — no usage flows.
+    const status = feed.container().querySelector('[data-part="assistant-status"]')
+    expect(status?.querySelector('[data-part="assistant-meta-duration"]')).toBeNull()
+    expect(status?.querySelector('[data-part="assistant-meta-tokens"]')).toBeNull()
   })
 
   it('renders nothing when the view has no message-shaped parts yet', () => {
@@ -393,5 +415,59 @@ describe('timeline rendering (F2.3/F2.6/F2.8/F2.9 wired)', () => {
     feed.mount()
     expect(feed.container().querySelector('[data-part="assistant-message"]')).toBeNull()
     expect(feed.container().querySelector('[data-part="activity-card"]')).toBeNull()
+  })
+})
+
+/*
+ * Card R152: MessageList forwards the streaming flag to the injected
+ * renderer — true while the assistant text part is still open in a live
+ * turn, false once the view has settled (and for user-message bodies).
+ */
+describe('MessageList streaming flag (R152)', () => {
+  it('calls renderMarkdown with streaming=true while the text part is open, false once settled', () => {
+    const seen: Array<[string, boolean | undefined]> = []
+    const recording = (text: string, streaming?: boolean): ReactNode => {
+      seen.push([text, streaming])
+      return <p>{text}</p>
+    }
+    const feed = createFeed({ renderMarkdown: recording })
+    feed.mount()
+    feed.feed(
+      turnStarted('t_1'),
+      messageStarted('t_1', 'm_1', 'text'),
+      messageDelta('t_1', 'm_1', 'text', 'hello world'),
+    )
+    const liveEntries = seen.filter(([text]) => text === 'hello world')
+    expect(liveEntries.length).toBeGreaterThanOrEqual(1)
+    expect(liveEntries.every(([, streaming]) => streaming === true)).toBe(true)
+
+    feed.feed(messageCompleted('t_1', 'm_1', 'text'), turnCompleted('t_1'))
+    const settledEntries = seen.filter(([text]) => text === 'hello world')
+    expect(settledEntries.length).toBeGreaterThan(liveEntries.length)
+    expect(settledEntries.at(-1)?.[1]).toBe(false)
+  })
+
+  it('renders the user-message body statically when Markdown 渲染输入消息 is on', () => {
+    act(() => {
+      useChatPrefsStore.getState().setPrefs({ markdownInput: true })
+    })
+    try {
+      const seen: Array<[string, boolean | undefined]> = []
+      const recording = (text: string, streaming?: boolean): ReactNode => {
+        seen.push([text, streaming])
+        return <p>{text}</p>
+      }
+      const feed = createFeed({ renderMarkdown: recording })
+      feed.mount()
+      feed.feed(turnStartedWithInput('t_1', '帮我看看'), messageStarted('t_1', 'm_1', 'text'))
+      // The user body may render more than once; every call must be static.
+      const userEntries = seen.filter(([text]) => text === '帮我看看')
+      expect(userEntries.length).toBeGreaterThanOrEqual(1)
+      expect(userEntries.every((entry) => entry[1] === false)).toBe(true)
+    } finally {
+      act(() => {
+        useChatPrefsStore.getState().setPrefs({ markdownInput: false })
+      })
+    }
   })
 })

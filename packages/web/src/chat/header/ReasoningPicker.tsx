@@ -29,11 +29,15 @@ export interface ReasoningPickerProps {
 
 const LEVELS: readonly ReasoningEffort[] = ['minimal', 'low', 'medium', 'high']
 
+// Card U-B (2026-12-14): the Cherry top-bar entry tone — ConversationTopBarPortal
+// h-7/px-1.5 + ComposerControlScaffolding's 12px medium foreground label; the
+// icon and chevron sit one muted step below (--text-2).
 const PILL_CLASS =
-  'inline-flex h-[30px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] border-0 bg-transparent px-2 ' +
-  'text-[length:var(--fs-12)] text-[color:var(--text-2)] transition-colors hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text)] ' +
+  'inline-flex h-[28px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] border-0 bg-transparent px-1.5 ' +
+  'text-[length:var(--fs-12)] font-medium text-[color:var(--text)] transition-colors hover:bg-[color:var(--bg-hover)] ' +
   'focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ' +
   'disabled:hover:bg-transparent [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0'
+const PILL_MUTED_ICON_CLASS = 'inline-flex shrink-0 text-[color:var(--text-2)]'
 
 export function ReasoningPicker({ value, onChange, disabled = false }: ReasoningPickerProps) {
   const { t } = useTranslation()
@@ -56,11 +60,15 @@ export function ReasoningPicker({ value, onChange, disabled = false }: Reasoning
           data-value={value ?? ''}
           className={PILL_CLASS}
         >
-          <ThinkingIcon />
+          <span className={PILL_MUTED_ICON_CLASS}>
+            <ThinkingIcon />
+          </span>
           <span data-part="reasoning-picker-label">
             {value === null ? t('app.chat.picker.reasoning.default') : t(`app.chat.picker.reasoning.${value}` as const)}
           </span>
-          <ChevronDownIcon />
+          <span className={PILL_MUTED_ICON_CLASS}>
+            <ChevronDownIcon />
+          </span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
