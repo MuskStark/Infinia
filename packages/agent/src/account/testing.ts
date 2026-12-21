@@ -1,7 +1,6 @@
 import type { AccountServiceOptions, CloudEndpoint } from './service.js'
 import { AccountService } from './service.js'
 import { FakeClock, FakeLogger } from '@infinia/v2-protocol'
-import { expect, vi } from 'vitest'
 import type {
   Account,
   CloudAccountClient,
@@ -224,19 +223,4 @@ export async function newHarness(
     return found
   }
   return { service, client: options.client as FakeCloudAccountClient, credentials, loopback, clock, logger, frames, handle }
-}
-
-/** Drives sign-in up to `authorizing` and returns the browser-facing state. */
-export async function signInToAuthorizing(harness: Harness): Promise<string> {
-  const state = await harness.service.signIn()
-  expect(state.state).toBe('authorizing')
-  expect(state.authorizing).not.toBeNull()
-  return new URL(state.authorizing!.authorizeUrl).searchParams.get('state')!
-}
-
-/** Fires the matching `code` callback and waits for the loopback reply. */
-export async function completeSignIn(harness: Harness, state: string, replies = 1): Promise<void> {
-  harness.handle().emit({ code: `ac_${'c'.repeat(43)}`, state })
-  await vi.waitFor(() => expect(harness.handle().replies).toHaveLength(replies))
-  await harness.service.reconcile() // flush the background profile reconciliation
 }

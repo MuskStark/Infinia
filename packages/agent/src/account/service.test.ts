@@ -5,13 +5,11 @@ import { FakeClock, FakeLogger } from '@infinia/v2-protocol'
 
 import { AccountError } from './errors.js'
 import {
-  completeSignIn,
   FakeCloudAccountClient,
   FakeCredentialStore,
   FakeLoopbackHandle,
   FakeLoopbackListener,
   newHarness,
-  signInToAuthorizing,
   type Harness,
 } from './testing.js'
 import { AccountService } from './service.js'
@@ -91,6 +89,21 @@ function assertNoTokens(harness: Harness): void {
   for (const surface of surfaces) {
     for (const token of tokens) expect(surface).not.toContain(token)
   }
+}
+
+/** Drives sign-in up to `authorizing` and returns the browser-facing state. */
+export async function signInToAuthorizing(harness: Harness): Promise<string> {
+  const state = await harness.service.signIn()
+  expect(state.state).toBe('authorizing')
+  expect(state.authorizing).not.toBeNull()
+  return new URL(state.authorizing!.authorizeUrl).searchParams.get('state')!
+}
+
+/** Fires the matching `code` callback and waits for the loopback reply. */
+export async function completeSignIn(harness: Harness, state: string, replies = 1): Promise<void> {
+  harness.handle().emit({ code: `ac_${'c'.repeat(43)}`, state })
+  await vi.waitFor(() => expect(harness.handle().replies).toHaveLength(replies))
+  await harness.service.reconcile() // flush the background profile reconciliation
 }
 
 describe('AccountService sign-in three states (E15)', () => {

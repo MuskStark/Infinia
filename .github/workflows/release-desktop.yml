@@ -262,6 +262,23 @@ jobs:
       - name: Package desktop (${{ matrix.target }})
         run: corepack yarn workspace @infinia/v2-desktop run package:${{ matrix.target }} ${{ matrix.args }}
 
+      # The packaged backend, started the way the installed copy runs it and
+      # answering from the staged closure (2026-12-22: v0.2.0-alpha.1 shipped a
+      # backend that crashed on a module the staging had dropped).
+      - name: Smoke-boot the packaged backend
+        shell: bash
+        run: |
+          cd packages/desktop/build/host
+          export INFINIA_TOKEN=smoke-token
+          export INFINIA_WEB_DIR="$PWD/web/dist"
+          export XDG_DATA_HOME="$RUNNER_TEMP/smoke-data"
+          node dist/main.js serve &
+          for i in $(seq 1 60); do
+            if curl -sf -H "authorization: Bearer smoke-token" http://127.0.0.1:24058/api/v1/mcp/servers; then break; fi
+            sleep 1
+          done | tee servers.json
+          for id in excel email qrsync; do grep -q "\"id\":\"$id\",\"name\":\"[^\"]*\",\"transport\":\"builtin\",\"enabled\":true,\"status\":\"connected\"" servers.json || exit 1; done
+
       - name: Collect artifacts
         shell: bash
         run: |

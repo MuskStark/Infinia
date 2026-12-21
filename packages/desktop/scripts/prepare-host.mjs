@@ -99,16 +99,23 @@ function prodDependencies(pkg) {
 
 /** Dirs that are development-only weight inside a workspace package. */
 const WORKSPACE_SKIP = new Set(['node_modules', 'src', '.yarn'])
+/**
+ * An installed package is copied as installed: some run from their `src`
+ * (encoding-japanese) and Yarn nests the versions that conflict with the
+ * hoisted one (htmlparser2's entities), so only the bin shims are left out.
+ */
+const PACKAGE_SKIP = new Set(['.bin'])
 
 function copyPackage(sourceDir, targetDir) {
   mkdirSync(dirname(targetDir), { recursive: true })
+  const skip = workspaces.has(readJson(join(sourceDir, 'package.json')).name) ? WORKSPACE_SKIP : PACKAGE_SKIP
   cpSync(sourceDir, targetDir, {
     recursive: true,
     dereference: true,
     filter: (source) => {
       const relative = source.slice(sourceDir.length)
       const firstSegment = relative.startsWith(sep) ? relative.slice(sep.length).split(sep)[0] : ''
-      return !WORKSPACE_SKIP.has(firstSegment) && firstSegment !== '.bin'
+      return !skip.has(firstSegment)
     },
   })
 }

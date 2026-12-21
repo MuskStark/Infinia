@@ -6,6 +6,19 @@ entries. Sections are generated from Conventional-Commits release history by
 (one `## X.Y.Z (YYYY-MM-DD)` block per release, newest first); the execution
 plan remains the source of truth for scope.
 
+## 0.2.0-alpha.2 (2026-12-21) — Alpha 2
+
+This is Alpha 2 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
+
+### Fixes
+
+- desktop: stage installed packages whole so the packaged backend finds their files (bd31c331)
+- agent: keep vitest out of the account package's public barrel so the packaged backend starts (cb924b8d)
+
+### Internal
+
+- release: smoke-boot the packaged backend before publishing (9f5e4ceb)
+
 ## 0.2.0-alpha.1 (2026-12-21) — Alpha 1
 
 This is Alpha 1 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
