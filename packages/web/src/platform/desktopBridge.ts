@@ -26,6 +26,13 @@ export interface DesktopBackendState {
   message?: string
 }
 
+/** `platform:captureFrame` answer (specs/qrsync R11): one full-screen JPEG of the primary display. */
+export interface DesktopCaptureFrame {
+  jpeg: string
+  width: number
+  height: number
+}
+
 /** `platform:updateState` push payload — the server-side UpdateStatus (S-14 R29). */
 export type DesktopUpdateState = UpdateStatus
 
@@ -40,6 +47,9 @@ export interface InfiniaDesktopBridge {
   // Card R9.9 (S-20 R27/R28): optional like the host extras — a preload built
   // before it shipped lacks it, and that must not turn the desktop into a browser.
   pickFilePath?(opts?: { accept?: string[] }): Promise<string | null>
+  // specs/qrsync R11 (S-07 R30b): optional like the host extras — a stale
+  // preload without it never declares `infinia/capture-frame` to an App.
+  captureFrame?(): Promise<DesktopCaptureFrame>
   openExternal(url: string): Promise<void>
   revealInFolder(path: string): Promise<boolean>
   copyImageToClipboard(blob: Blob): Promise<void>
@@ -96,6 +106,7 @@ export const DESKTOP_CORE_BRIDGE_METHODS = [
  */
 export const DESKTOP_EXTRA_BRIDGE_METHODS = [
   'pickFilePath',
+  'captureFrame',
   'setUnreadCount',
   'adjustZoom',
   'setDesktopSettings',
@@ -118,6 +129,7 @@ export function missingBridgeMethods(bridge: InfiniaDesktopBridge): string[] {
 /** The feature a missing extra silently loses (R27's degradation report). */
 const EXTRA_FEATURES: Record<string, string> = {
   pickFilePath: 'native file path picker',
+  captureFrame: 'screen frame capture',
   setUnreadCount: 'dock/tray badge',
   adjustZoom: 'zoom relay',
   setDesktopSettings: 'desktop shell settings (tray/proxy/autostart)',
@@ -202,4 +214,15 @@ export function createDesktopPlatformFromBridge(bridge: InfiniaDesktopBridge): P
 export function nativePathPickerAvailable(): boolean {
   const bridge = getDesktopBridge()
   return bridge !== null && typeof bridge.pickFilePath === 'function'
+}
+
+/**
+ * Whether this host can grab a screen frame for an App (specs/qrsync R11,
+ * S-07 R30b): the desktop platform, on a bridge that carries `captureFrame`.
+ * The MCP Apps host declares its `infinia/capture-frame` extension only when
+ * this is true.
+ */
+export function captureFrameAvailable(): boolean {
+  const bridge = getDesktopBridge()
+  return bridge !== null && typeof bridge.captureFrame === 'function'
 }

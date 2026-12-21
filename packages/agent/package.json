@@ -9,6 +9,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "@types/sanitize-html": "^2.16.2",
     "typescript": "^6.0.3",
     "vitest": "^4.1.12"
   },
@@ -21,6 +22,7 @@
   "dependencies": {
     "@infinia/v2-protocol": "workspace:*",
     "fflate": "0.8.4",
+    "sanitize-html": "^2.19.0",
     "zod": "^4.6.7"
   }
 }

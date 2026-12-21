@@ -1,0 +1,395 @@
+/* Email Center App (specs/mail R32–R41) — cards, alerts, tables, records chips,
+   pager, progress grid, dialog, contact rows, attachments. Colours are tokens from
+   ./tokens.css; every class is prefixed `ml-` and defined in one sheet. */
+
+/* ── Cards & layout ───────────────────────────────────────────────────────── */
+
+.ml-card {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg);
+}
+
+.ml-card-title {
+  margin: 0 0 8px;
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+/* Compose and batch are two-column (form | preview); one column under 760 px. */
+.ml-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.ml-cols .ml-card {
+  margin: 0;
+}
+
+.ml-maincol {
+  min-width: 0;
+}
+
+/* Contacts and accounts: left list + right form. */
+.ml-split {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.4fr);
+  gap: 14px;
+  align-items: start;
+}
+
+/* A vertically scrollable list column (contacts, archive results). */
+.ml-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+/* ── Contact rows ─────────────────────────────────────────────────────────── */
+
+.ml-contact-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: var(--r-sm);
+}
+
+.ml-contact-row:hover {
+  background: var(--bg-subtle);
+}
+
+.ml-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ml-contact-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ml-contact-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ml-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+}
+
+.ml-tagchip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  height: 18px;
+  border-radius: var(--r-pill);
+  background: var(--violet-soft);
+  color: var(--text);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+
+/* ── Checkbox ─────────────────────────────────────────────────────────────── */
+
+.ml-cbx {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+.ml-cbx-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text-on-accent);
+}
+
+.ml-cbx.is-on .ml-cbx-box {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.ml-cbx-box .ml-ico {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.5;
+}
+
+.ml-cbx-mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text-on-accent);
+}
+
+.ml-cbx-mini.is-on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.ml-cbx-mini .ml-ico {
+  width: 10px;
+  height: 10px;
+  stroke-width: 3;
+}
+
+.ml-cbx:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ── Alerts ───────────────────────────────────────────────────────────────── */
+
+.ml-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-12);
+}
+
+.ml-alert .ml-ico {
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+}
+
+.ml-alert.ml-alert-info {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.ml-alert.ml-alert-warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.ml-alert.ml-alert-success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+/* ── Tables ───────────────────────────────────────────────────────────────── */
+
+.ml-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-12);
+}
+
+.ml-table th,
+.ml-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ml-table th {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.ml-row-click {
+  cursor: pointer;
+}
+
+.ml-row-click:hover {
+  background: var(--bg-subtle);
+}
+
+.ml-empty {
+  margin: 8px 0;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+}
+
+/* ── Status chips & records ───────────────────────────────────────────────── */
+
+.ml-chipstatus {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  height: 18px;
+  border-radius: var(--r-pill);
+  background: var(--bg-muted);
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+
+.ml-chipstatus.is-ok {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.ml-chipstatus.is-bad {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.ml-chipstatus.is-warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.ml-chipstatus.is-run {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.ml-taskrow {
+  border-bottom: 1px solid var(--border);
+}
+
+.ml-taskhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ml-taskhead:hover {
+  background: var(--bg-subtle);
+}
+
+.ml-detail {
+  padding: 4px 8px 10px 26px;
+}
+
+/* One sent message inside an expanded task. */
+.ml-message {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ml-message p {
+  margin: 2px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ml-dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 0;
+  font-size: var(--fs-12);
+}
+
+.ml-dl dt {
+  color: var(--text-2);
+}
+
+.ml-dl dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* dl rows are wrapped in divs; contents keeps the dt/dd grid intact. */
+.ml-dl-row {
+  display: contents;
+}
+
+.ml-group {
+  border-bottom: 1px solid var(--border);
+}
+
+/* ── Pager & progress ─────────────────────────────────────────────────────── */
+
+.ml-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ml-pageinfo {
+  color: var(--text-2);
+  font-size: var(--fs-12);
+}
+
+.ml-progress {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--bg-muted);
+  overflow: hidden;
+}
+
+.ml-progress-fill {
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  transition: width 0.3s;
+}
+
+.ml-grid4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ml-stat {
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background: var(--bg-subtle);
+}
+
+.ml-stat-num {
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+.ml-stat-label {
+  color: var(--text-2);
+  font-size: var(--fs-12);
+}

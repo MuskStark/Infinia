@@ -80,6 +80,19 @@ const RAIL_NOTE_CLASS = 'px-2 py-1 text-[length:var(--fs-13)] text-[color:var(--
 
 const UNLISTED_CLASS = 'px-2 pt-1.5 text-[length:var(--fs-12)] leading-5 text-[color:var(--text-3)]'
 
+// specs/qrsync R17: on the tools page the App card may grow to fill the stage
+// — its height ceiling is the stage area, i.e. the viewport minus the 56px
+// head and the card's own header band, floored so a shrunken window never
+// collapses the card. In chat the card keeps its [80, 640] clamp (R25).
+const HEAD_HEIGHT_PX = 56
+const CARD_CHROME_PX = 40
+const STAGE_MAX_FLOOR_PX = 320
+
+/** The tools page's App card height ceiling for a given viewport height. */
+export function stageMaxHeightOf(viewportHeight: number): number {
+  return Math.max(STAGE_MAX_FLOOR_PX, viewportHeight - HEAD_HEIGHT_PX - CARD_CHROME_PX)
+}
+
 const ROW_CLASS =
   'flex h-[46px] w-full cursor-pointer items-center gap-2.5 rounded-[var(--r-sm)] px-2 ' +
   'text-left focus-visible:shadow-[var(--focus)] focus-visible:outline-none'
@@ -98,6 +111,14 @@ const ROW_SUBLINE_CLASS = 'block truncate text-[length:var(--fs-12)] text-[color
 const TAG_CLASS =
   'flex-none rounded-full bg-[color:var(--bg-muted)] px-[7px] text-[11px] leading-[18px] ' +
   'text-[color:var(--text-2)]'
+
+/**
+ * Resident Apps that take the whole stage from the start (AppCard `fill`):
+ * the ones whose surface is a work area — the Offline Transfer player and the
+ * Email Center's tabs — rather than a short form like the Excel wizard, which
+ * keeps growing with its content.
+ */
+const STAGE_FILL_SERVERS: ReadonlySet<string> = new Set(['qrsync', 'email'])
 
 /** Row icon tone by transport (R124 ③): builtin accent, stdio violet, http/sse info. */
 function iconToneOf(transport: McpAppMenuEntry['transport']): string {
@@ -141,6 +162,13 @@ export function ToolsPage(): ReactNode {
   const { entries, loading, unlisted } = useMcpAppEntriesOf(api)
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<Selection | null>(null)
+  // R17: the stage's height as the mounted App card's ceiling; follows the window.
+  const [stageMax, setStageMax] = useState(() => stageMaxHeightOf(window.innerHeight))
+  useEffect(() => {
+    const onResize = (): void => setStageMax(stageMaxHeightOf(window.innerHeight))
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
   // Auto-select is a one-shot of "entering the page": the first moment an App
   // is listed (R124 ③: the rail no longer waits for every server, so this can
   // be long before the slowest listing settles). Afterwards a closed card
@@ -309,6 +337,8 @@ export function ToolsPage(): ReactNode {
                   resourceUri={selected.resourceUri}
                   autoOpen
                   registryKey={`tools:${selected.key}`}
+                  maxHeightPx={stageMax}
+                  fill={STAGE_FILL_SERVERS.has(selected.serverId)}
                   onClosed={() => {
                     setSelected((current) => (current !== null && current.key === selected.key ? null : current))
                   }}

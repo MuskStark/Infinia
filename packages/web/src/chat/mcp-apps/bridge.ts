@@ -12,6 +12,12 @@
  * `experimental` host capabilities — and only for a built-in server's App on
  * a host that has the picker.
  *
+ * 〔2026-12-21 · 卡「QRSync App + host」〕`infinia/capture-frame` (S-07 R30b,
+ * specs/qrsync R11) rides the same way: the desktop shell grabs one full-screen
+ * JPEG of the primary display so the Offline Transfer App can crop and decode
+ * it. Declared only for a built-in server's App on a host that has the
+ * capture, enforced per request exactly like the pick.
+ *
  * Error codes: the SDK passes a thrown error's numeric `code` straight into
  * the JSON-RPC error response (its `encodeErrorCode` is the identity for
  * -32602/-32000), so the spec's `-32602` invalid-argument answers and
@@ -43,6 +49,16 @@ export const MAX_MESSAGE_BYTES = 256 * 1024
 
 /** The project's pick extension (S-07 R30a, card R9.9): upstream has no native picker method. */
 export const PICK_PATH_METHOD = 'infinia/pick-path'
+
+/** The project's screen-capture extension (S-07 R30b, specs/qrsync R11). */
+export const CAPTURE_FRAME_METHOD = 'infinia/capture-frame'
+
+/** The `infinia/capture-frame` answer: one full-screen JPEG of the primary display. */
+export interface CaptureFrameResult {
+  jpeg: string
+  width: number
+  height: number
+}
 
 /** The validated `infinia/pick-path` params: which dialog, and the file dialog's type filters. */
 interface PickPathParams {
@@ -133,6 +149,26 @@ export interface AppBridgeDeps {
   readonly pathPickAllowed: () => boolean
   /** Opens the platform's dialog; the chosen absolute path, or null when cancelled. */
   pickPath(kind: 'file' | 'directory', accept?: readonly string[]): Promise<string | null>
+  /**
+   * 〔卡「QRSync App + host」· S-07 R30b〕Whether the handshake declares the
+   * capture extension (specs/qrsync R11): the host's platform bridge has
+   * `captureFrame` and the owning server is not known to be a user server.
+   */
+  readonly captureFrame: boolean
+  /** The capture's per-request counterpart of {@link AppBridgeDeps.pathPickAllowed}. */
+  readonly captureFrameAllowed: () => boolean
+  /**
+   * One full-screen JPEG of the primary display; null when the platform
+   * bridge has no capture (must not happen while `captureFrameAllowed`
+   * holds — answered as a failure).
+   */
+  captureFrameOnce(): Promise<CaptureFrameResult | null>
+  /**
+   * 〔卡 R17 · specs/qrsync〕The card's height clamp ceiling: 640 in chat
+   * (R25); the tools page passes its stage height so a resident App may fill
+   * the stage.
+   */
+  readonly maxHeightPx?: number | undefined
   hostContext: McpUiHostContext
   confirm(request: AppConfirmRequest): Promise<boolean>
   log(level: 'info' | 'error', message: string): void
@@ -223,15 +259,18 @@ function guardTransport(transport: PostMessageTransport): void {
   })
 }
 
-function clampHeight(height: number): number {
-  return Math.min(640, Math.max(80, Math.ceil(height)))
+function clampHeight(height: number, maxHeightPx: number | undefined): number {
+  const max = maxHeightPx ?? 640
+  return Math.min(max, Math.max(80, Math.ceil(height)))
 }
 
 export function createAppBridge(deps: AppBridgeDeps): HostedAppBridge {
-  // R30a: the pick extension is declared only where it is served.
-  const hostCapabilities: McpUiHostCapabilities = deps.pathPick
-    ? { experimental: { [PICK_PATH_METHOD]: {} } }
-    : {}
+  // R30a/R30b: the project extensions are declared only where they are served.
+  const experimental: Record<string, Record<string, never>> = {}
+  if (deps.pathPick) experimental[PICK_PATH_METHOD] = {}
+  if (deps.captureFrame) experimental[CAPTURE_FRAME_METHOD] = {}
+  const hostCapabilities: McpUiHostCapabilities =
+    Object.keys(experimental).length > 0 ? { experimental } : {}
   const bridge = new AppBridge(null, { name: HOST_NAME, version: HOST_VERSION }, hostCapabilities, { hostContext: deps.hostContext })
   const calls: AppCallRecord[] = []
   let ready = false
@@ -256,7 +295,7 @@ export function createAppBridge(deps: AppBridgeDeps): HostedAppBridge {
     deps.onReady()
   })
   bridge.onsizechange = (params) => {
-    if (typeof params.height === 'number') deps.onHeight(clampHeight(params.height))
+    if (typeof params.height === 'number') deps.onHeight(clampHeight(params.height, deps.maxHeightPx))
   }
 
   // — R28: tools/call from the App. —
@@ -368,6 +407,41 @@ export function createAppBridge(deps: AppBridgeDeps): HostedAppBridge {
       throw codedError(-32000, 'path pick failed')
     }
   })
+
+  // — S-07 R30b: infinia/capture-frame (specs/qrsync R11). Like the pick, the
+  // capture serves built-in servers' Apps only; the params are exactly `{}`,
+  // and the answer is one JPEG data URL with its pixel size. —
+  bridge.setRequestHandler(CAPTURE_FRAME_METHOD, { params: ANY_PARAMS }, async (raw: unknown) => {
+    if (!deps.captureFrameAllowed()) throw codedError(-32601, 'method not found')
+    if (!ready) throw codedError(-32000, 'capture frame before initialized')
+    if (!isPlainObject(raw) || Object.keys(raw).length > 0) {
+      throw codedError(-32602, 'invalid capture request')
+    }
+    const frame = await captureFrameAnswer()
+    return { jpeg: frame.jpeg, width: frame.width, height: frame.height }
+  })
+
+  /** One validated capture; every failure path answers the same -32000 code. */
+  async function captureFrameAnswer(): Promise<CaptureFrameResult> {
+    let frame: CaptureFrameResult | null
+    try {
+      frame = await deps.captureFrameOnce()
+    } catch {
+      frame = null
+    }
+    if (
+      frame === null ||
+      typeof frame.jpeg !== 'string' ||
+      !frame.jpeg.startsWith('data:image/jpeg') ||
+      !Number.isFinite(frame.width) ||
+      !Number.isFinite(frame.height) ||
+      frame.width <= 0 ||
+      frame.height <= 0
+    ) {
+      throw codedError(-32000, 'capture frame failed')
+    }
+    return frame
+  }
 
   const transportFor = (contentWindow: Window): PostMessageTransport => {
     const transport = new PostMessageTransport(contentWindow, contentWindow)

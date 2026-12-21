@@ -34,7 +34,10 @@ import { sendError } from './errors.js'
  * unread past that has its connection destroyed (it reconnects with
  * `Last-Event-ID`) instead of buffering without bound. When the injected
  * `replayTruncated` reports that the replay could not be complete, the
- * `: replay-truncated` comment follows `: replay-end`.
+ * `: replay-truncated` comment follows `: replay-end`. A live merge that
+ * overflowed while the log was being read ends the stream WITHOUT
+ * `: replay-end` (specs/web R24: the boundary is the client's proof of a
+ * complete history) so the client replays the gap instead of pinning a hole.
  */
 
 export type EventReplay = (
@@ -317,6 +320,20 @@ export function registerEventRoutes(app: FastifyInstance, options: EventRouteOpt
       alive = await writer.writeBurst(serializeEventFrame(event))
       if (!alive) return
     }
+    // A live merge that overflowed its budget (droppedLive) discarded frames
+    // in the MIDDLE of the history: the boundary must NOT be claimed, because
+    // replay-end is the client's only proof of a complete burst (specs/web
+    // R24) and a hydrated consumer never replays again — the hole would be
+    // pinned forever. The stream ends gracefully after what was already
+    // written (never a destroy, which would discard the flushed burst), so
+    // the client ends without the boundary and replays the whole log again
+    // (specs/http R46's "reconnects with Last-Event-ID" contract).
+    bursting = false
+    if (droppedLive) {
+      teardown(false)
+      return
+    }
+
     // R46: after the replayed frames (and the events that buffered while the
     // log was read), mark the end of the burst so a hydration consumer can
     // close this connection and fall back to the app-wide pump.
@@ -327,11 +344,6 @@ export function registerEventRoutes(app: FastifyInstance, options: EventRouteOpt
         alive = await writer.writeBurst(serializeReplayTruncated())
         if (!alive) return
       }
-    }
-    bursting = false
-    if (droppedLive) {
-      teardown(true)
-      return
     }
 
     heartbeat = setInterval(() => {

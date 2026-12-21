@@ -61,6 +61,7 @@ export {
   CALL_TIMEOUT_MS,
   CONNECT_TIMEOUT_MS,
   createExcelBuiltinDefinition,
+  createQrsyncBuiltinDefinition,
   defaultCreateTransport,
   EXCEL_RESOURCE_URI,
   EXCEL_SERVER_ID,
@@ -73,6 +74,9 @@ export {
   McpVersionMismatchError,
   MCP_PROTOCOL_VERSION,
   probeMcpServer,
+  QRSYNC_RESOURCE_URI,
+  QRSYNC_SERVER_ID,
+  qrsyncReachesOutside,
   RECONNECT_INITIAL_MS,
   RECONNECT_MAX_MS,
 } from './mcp/index.js'
@@ -80,6 +84,63 @@ export type {
   ExcelBuiltinOptions,
   McpAdapterOptions,
   McpConnectionConfig,
+  QrsyncBuiltinOptions,
+} from './mcp/index.js'
+
+// specs/mail (S-28, S-07 R31): the built-in `email` MCP server shell — the
+// domain cards' modules plug into `createEmailBuiltinDefinition` through the
+// `EmailToolModule` contract; the store, error surface and plumbing the
+// later mail cards implement against ride the same export.
+export { createEmailBuiltinDefinition, EMAIL_APP_MIME, EMAIL_RESOURCE_URI, EMAIL_SERVER_ID } from './mcp/index.js'
+export type { EmailBuiltinOptions } from './mcp/index.js'
+export {
+  EmailError,
+  MailStore,
+  MAIL_ACCOUNTS_KEY,
+  MAIL_TAGS_KEY,
+  MAIL_CONTACTS_KEY,
+  MAIL_SENDS_KEY,
+  MAIL_SENT_LOG_KEY,
+  MAIL_ARCHIVE_KEY,
+  emailErrorResult,
+  mapPortError,
+  ok,
+  parseArguments,
+  rootFor,
+  uiMeta,
+} from './mcp/index.js'
+// specs/mail 归档卡 (R25–R29): the IMAP archive card — job registry and module.
+export { EMAIL_JOB_KEEP_MS, EMAIL_JOB_LOG_RING_SIZE, EmailJobRegistry, createEmailArchiveModule } from './mcp/index.js'
+// specs/mail 发送卡 (R17–R24): the send pipeline's tools, records query and
+// the host-start stale-send sweep.
+export {
+  createEmailSendModule,
+  createEmailRecordsModule,
+  reconcileStaleSends,
+  sendBootstrap,
+  countsFromLogs,
+} from './mcp/index.js'
+// specs/mail 联系人卡 (R1–R16): the accounts, contacts/tags and import cards.
+export {
+  createEmailAccountModule,
+  createEmailContactsModule,
+  createEmailImportModule,
+} from './mcp/index.js'
+export type { TerminalCounts, ConfirmationSummaryRow, SummaryMessage } from './mcp/index.js'
+export type {
+  EmailArchiveModule,
+  EmailArchiveModuleOptions,
+  EmailErrorCode,
+  EmailJobRegistryOptions,
+  EmailJobRun,
+  EmailJobStatus,
+  EmailJobStatusView,
+  EmailServiceContext,
+  EmailToolAnnotations,
+  EmailToolDefinition,
+  EmailToolInputSchema,
+  EmailToolModule,
+  RootedPath,
 } from './mcp/index.js'
 
 // Card C16 (specs/hooks/SPEC.md): the `HooksPort` implementation — argv
@@ -157,3 +218,21 @@ export { createZipCodec, crc32, packZip, unpackZip, ZIP_MAGIC } from './data/ind
 // mapping with the R15 error rules.
 export { createComputerPort } from './computer/index.js'
 export type { ComputerPortDeps, ComputerRuntimeClient, ObserveStateInput } from './computer/index.js'
+
+// specs/mail (S-28, 依赖): the mail transport adapters — the AES-256-GCM key
+// file secret box, the nodemailer SMTP half and the ImapFlow IMAP half of the
+// `MailPort`, and the combined port the composition root builds.
+export { createFileKeySecretBox } from './mail/index.js'
+export { createNodeMailPort, createNodemailerMailPort, createImapFlowMailPort } from './mail/index.js'
+export type {
+  BuiltSmtpOptions,
+  ImapClientFactory,
+  ImapClientOptions,
+  ImapFetchMessage,
+  ImapFlowClient,
+  ImapListEntry,
+  ImapSearchQuery,
+  SmtpSendMessage,
+  MailSmtpTransport,
+  MailSmtpTransportFactory,
+} from './mail/index.js'

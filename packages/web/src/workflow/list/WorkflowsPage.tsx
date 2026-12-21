@@ -112,13 +112,15 @@ export function WorkflowsPage({ api: apiProp }: WorkflowsPageProps): ReactNode {
     return rows.sort((a, b) => Date.parse(b.run.startedAt) - Date.parse(a.run.startedAt))
   }, [list.workflows, list.latestRuns])
 
+  // Card E2: the row click and the 编辑 chip both land in the rebuilt
+  // builder (`/workflows/$id/builder`).
   const openWorkflow = (workflowId: string): void => {
-    void navigate({ to: '/workflows/$id', params: { id: workflowId } })
+    void navigate({ to: '/workflows/$id/builder', params: { id: workflowId } })
   }
 
-  /** R22: the row's 编辑 enters the canvas editor mode (`?edit=1`). */
+  /** R22: the row's 编辑 enters the builder. */
   const editWorkflow = (workflowId: string): void => {
-    void navigate({ to: '/workflows/$id', params: { id: workflowId }, search: { edit: '1' } })
+    void navigate({ to: '/workflows/$id/builder', params: { id: workflowId } })
   }
 
   const refreshList = (): void => {

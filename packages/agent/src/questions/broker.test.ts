@@ -100,6 +100,36 @@ describe('QuestionBrokerService.ask (S-15 R14)', () => {
   })
 })
 
+// Card V-F (builtin.md §ask-user 〔2026-12-15 补〕 example): choice
+// descriptions ride the asked frame's resource verbatim and answering is
+// unaffected — the broker copies `choices` as given.
+describe('QuestionBrokerService.ask with choice descriptions (card V-F)', () => {
+  it('carries choice descriptions verbatim on the asked frame and still settles the answer', async () => {
+    const { service } = harness()
+    const emitted: Event[] = []
+    const pending = service.ask(
+      spec({
+        choices: [
+          { id: 'sqlite', label: 'SQLite', description: '零配置的单文件数据库' },
+          { id: 'postgres', label: 'PostgreSQL' },
+        ],
+      }),
+      { ...context(), emit: (event) => emitted.push(event) },
+    )
+    const asked = emitted[0]
+    expect(asked?.type).toBe('question.asked')
+    const payload = asked?.payload as { choices: Array<{ id: string; label: string; description?: string }> }
+    expect(payload.choices).toEqual([
+      { id: 'sqlite', label: 'SQLite', description: '零配置的单文件数据库' },
+      { id: 'postgres', label: 'PostgreSQL' },
+    ])
+    service.answer('q_1', { choiceIds: ['postgres'] })
+    const result = await pending
+    expect(result.outcome).toEqual({ status: 'answered', answer: { choiceIds: ['postgres'] } })
+    expect(service.pendingQuestionIds()).toEqual([])
+  })
+})
+
 describe('QuestionBrokerService.answer (S-15 R14/R15)', () => {
   it('settles the ask, returns the answered frame and the Question with answer fields', async () => {
     const { clock, service } = harness()

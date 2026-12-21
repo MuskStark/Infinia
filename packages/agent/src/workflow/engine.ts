@@ -8,11 +8,12 @@ import { ToolRegistry } from '../tools/registry.js'
 import { trimPortsFor } from '../tools/sandbox-ports.js'
 import type { ToolContext } from '../tools/types.js'
 
-import { evaluateCondition } from './expr.js'
 import type { CompiledStep } from './model.js'
 import { approvalRequestedFrame, approvalResolvedFrame, FrameEmitter, runUpdatedFrame, runUsageFrame, stepUpdatedFrame } from './engine-frames.js'
-import { isStepReady, newExecution, pendingView, finalizeCancelledOffline, toJsonValue, templateContextOf, finalizeCancelledRun, finishRun } from './engine-execution.js'
+import { isStepReady, newExecution, pendingView, finalizeCancelledOffline, toJsonValue, templateContextOf, finalizeCancelledRun, finishRun, runConditionStep } from './engine-execution.js'
 import type { ApprovalWait, Execution, PendingRunApproval, PreparedStep, RunTransitionSeam } from './engine-execution.js'
+import { LlmStepRunner } from './engine-llm.js'
+import type { ResolveModel } from './engine-llm.js'
 import { ApprovalTimeouts, DEFAULT_APPROVAL_TIMEOUT_MS } from './engine-approval-timeout.js'
 import { isTerminalRunStatus, WorkflowError } from './run-store.js'
 import type { WorkflowRunRecord, WorkflowRunStore } from './run-store.js'
@@ -53,6 +54,8 @@ export interface WorkflowEngineDeps {
   onApprovalRequired?: (frame: Event) => void
   /** R23 approval-timeout budget in ms; default 120 000 (S-10 R23). Injectable for tests. */
   approvalTimeoutMs?: number
+  /** R26: default-model chat resolution for `llm` steps; absent → they fail. */
+  resolveModel?: ResolveModel
 }
 
 export class WorkflowEngine {
@@ -60,6 +63,7 @@ export class WorkflowEngine {
   private readonly live = new Map<string, Execution>()
   private readonly emitter: FrameEmitter
   private readonly approvalTimeouts: ApprovalTimeouts
+  private readonly llm: LlmStepRunner
   private readonly transitions: RunTransitionSeam
 
   constructor(deps: WorkflowEngineDeps) {
@@ -68,6 +72,16 @@ export class WorkflowEngine {
       store: deps.store,
       onFrame: deps.onFrame,
       onApprovalRequired: deps.onApprovalRequired,
+    })
+    this.llm = new LlmStepRunner({
+      clock: deps.clock,
+      ...(deps.resolveModel !== undefined ? { resolveModel: deps.resolveModel } : {}),
+      hooks: {
+        base: (exec) => this.base(exec),
+        emit: (exec, frame) => this.emit(exec, frame),
+        complete: (exec, step, output) => this.completeStep(exec, step, output),
+        fail: (exec, step, error) => this.failStep(exec, step, error),
+      },
     })
     this.approvalTimeouts = new ApprovalTimeouts(
       deps.clock,
@@ -263,36 +277,19 @@ export class WorkflowEngine {
     const base = this.base(exec)
     // R24: entering `running` writes the step's startedAt (ISO, from the clock).
     await this.emit(exec, stepUpdatedFrame(base, exec.record.id, step.stepId, 'running', { startedAt: base.ts }))
-    if (step.kind === 'condition') await this.runConditionStep(exec, step)
-    else await this.runToolPhase(exec, step)
+    if (step.kind === 'condition') {
+      await runConditionStep(exec, step, {
+        fail: (e, s, error) => this.failStep(e, s, error),
+        complete: (e, s, output) => this.completeStep(e, s, output),
+      })
+    } else if (step.kind === 'llm') {
+      await this.llm.run(exec, step) // R26: no approval pause, model spend → run.usage.
+    } else {
+      await this.runToolPhase(exec, step)
+    }
   }
 
   // --- step bodies ----------------------------------------------------------
-
-  private async runConditionStep(exec: Execution, step: CompiledStep): Promise<void> {
-    const expr = step.expr
-    if (expr === undefined) {
-      this.failStep(exec, step, { code: 'BAD_EXPR', message: `condition "${step.stepId}" has no expression` })
-      return
-    }
-    const context = templateContextOf(exec)
-    const left = renderTemplate(expr.left, context)
-    if (!left.ok) {
-      this.failStep(exec, step, { code: left.code, message: `step "${step.stepId}": ${left.message}` })
-      return
-    }
-    let right: JsonValue | undefined
-    if (expr.right !== undefined) {
-      const resolvedRight = renderTemplate(expr.right, context)
-      if (!resolvedRight.ok) {
-        this.failStep(exec, step, { code: resolvedRight.code, message: `step "${step.stepId}": ${resolvedRight.message}` })
-        return
-      }
-      right = resolvedRight.value
-    }
-    const branch = evaluateCondition({ left: left.value, op: expr.op, right }) ? 'then' : 'else'
-    await this.completeStep(exec, step, { branch })
-  }
 
   /** Renders, decides, and executes a tool step; `prepared` skips the front half. */
   private async runToolPhase(exec: Execution, step: CompiledStep, prepared?: PreparedStep): Promise<void> {

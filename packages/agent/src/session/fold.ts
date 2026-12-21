@@ -379,6 +379,10 @@ function applyPatch(state: SessionState, patch: Record<string, unknown>): void {
   if (policy !== undefined) state.approvalPolicy = policy
   if (typeof patch.pinned === 'boolean') state.pinned = patch.pinned
   if (typeof patch.archived === 'boolean') state.archived = patch.archived
+  // specs/session R26 〔2026-12-15 补〕: the sidebar sort key rides the patch
+  // as a finite number; anything else is ignored (same fold discipline as
+  // `sandbox`) — a hand-written bad frame leaves the field without a key.
+  if (typeof patch.order === 'number' && Number.isFinite(patch.order)) state.order = patch.order
 }
 
 /** R8 `rewoundToSeq`: drop the derived state, keep session fields and usage. */

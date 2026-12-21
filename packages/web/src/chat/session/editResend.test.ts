@@ -45,6 +45,24 @@ describe('editAndResend (web delegation)', () => {
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 
+  // R166 (specs/web, card W-G): the body widens to {text, attachments?}.
+  it('forwards non-empty attachments in the body (R166)', async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(OK_RESPONSE()))
+    await editAndResend(withApi(fetchImpl), 's_1', 't_3', '新文本', ['a_2'])
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [URL, RequestInit]
+    expect(JSON.parse(init.body as string)).toEqual({ text: '新文本', attachments: ['a_2'] })
+  })
+
+  it('an empty attachment list omits the key — the wire body stays exactly {text} (R166)', async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(OK_RESPONSE()))
+    await editAndResend(withApi(fetchImpl), 's_1', 't_3', '改成这样', [])
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [URL, RequestInit]
+    // Byte-identical to the pre-R166 no-attachment path: no `attachments` key.
+    expect(init.body).toBe(JSON.stringify({ text: '改成这样' }))
+  })
+
   it('maps the error envelope onto ApiError (409 SESSION_BUSY keeps its code)', async () => {
     const fetchImpl = vi.fn(() =>
       Promise.resolve(

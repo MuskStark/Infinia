@@ -67,6 +67,24 @@ describe('design tokens (R125 / E240)', () => {
     expect(dark['--accent']).toBe('#f0b032')
   })
 
+  // Card V-D (R154 / E277): the warning pair ships like the other status
+  // colours — Cherry amber values (providers.css:19/102, status-legacy.css
+  // :32/65) — and the excel-app copy declares the same four lines.
+  it('adds the Cherry amber warning pair in both themes and its verbatim copy', () => {
+    const light = declarationsOf(designTokens, ':root')
+    expect(light['--warning']).toBe('oklch(0.77 0.165 71)')
+    expect(light['--warning-soft']).toBe('oklch(0.99 0.021 95)')
+    const dark = declarationsOf(designTokens, '[data-theme="dark"]')
+    expect(dark['--warning']).toBe('oklch(0.83 0.164 84)')
+    expect(dark['--warning-soft']).toBe('oklch(0.41 0.105 46)')
+    const excelLight = declarationsOf(excelTokens, ':root')
+    expect(excelLight['--warning']).toBe('oklch(0.77 0.165 71)')
+    expect(excelLight['--warning-soft']).toBe('oklch(0.99 0.021 95)')
+    const excelDark = declarationsOf(excelTokens, '[data-theme="dark"]')
+    expect(excelDark['--warning']).toBe('oklch(0.83 0.164 84)')
+    expect(excelDark['--warning-soft']).toBe('oklch(0.41 0.105 46)')
+  })
+
   it('carries the layout metrics once, in the token source', () => {
     const light = declarationsOf(designTokens, ':root')
     expect(light['--rail-w']).toBe('50px')

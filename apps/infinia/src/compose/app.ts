@@ -63,6 +63,8 @@ export function createComposedApp(input: ComposedAppInput): FastifyInstance {
     workflows: input.automation.workflows.routeDeps,
     // Card W6 (specs/http 工具〔2026-12-15 补〕): the workflow tool-node catalog.
     tools: input.automation.workflows.toolCatalogRouteDeps,
+    // Card E5a (ui-workflow R30〔2026-12-15 补〕): the AI 搭建 assist stream.
+    workflowAssist: input.automation.workflows.assistRouteDeps,
     schedules: input.automation.scheduleRoutes,
     webhooks: input.automation.webhooks.routeDeps,
     // R2.11b (S-14): the agent services satisfy both route seams directly;
@@ -72,6 +74,10 @@ export function createComposedApp(input: ComposedAppInput): FastifyInstance {
     usage: input.usage,
     tasks: routeDeps.tasks,
     ...(routeDeps.translate === undefined ? {} : { translate: routeDeps.translate }),
+    // Card W-A (specs/http R47/R48): the suggestion seam and the preview fold
+    // reader ride the built route deps.
+    ...(routeDeps.suggest === undefined ? {} : { suggest: routeDeps.suggest }),
+    preview: routeDeps.preview,
     // Card R10.17/R10.19 (S-24/S-12): the account and store route groups.
     account: { account: input.accountService },
     store: { catalog: input.catalog, store: input.pluginStore, config: input.storeConfig },

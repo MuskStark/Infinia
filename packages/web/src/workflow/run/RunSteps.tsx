@@ -54,11 +54,13 @@ export function RunSteps({ steps, currentStepId, approvalCards }: RunStepsProps)
     <ol data-part="run-steps" className="mt-3 flex flex-col">
       {steps.map((step) => {
         const highlight = currentStepId === step.stepId
+        // R154 (card V-H): the awaiting-approval step wears the warning soft
+        // pair, not the brand accent — running keeps info, failed danger.
         const circleTone = step.awaitingApproval
-          ? 'bg-[color:var(--accent-soft)] text-[color:var(--accent)]'
+          ? 'bg-[color:var(--warning-soft)] text-[color:var(--warning)]'
           : CIRCLE_CLASS[step.status]
         const badgeTone = step.awaitingApproval
-          ? 'bg-[color:var(--accent-soft)] text-[color:var(--accent)]'
+          ? 'bg-[color:var(--warning-soft)] text-[color:var(--warning)]'
           : STEP_BADGE_CLASS[step.status]
         const badgeText = step.awaitingApproval
           ? t('app.workflow.runStatus.awaiting-approval')

@@ -23,5 +23,11 @@
 /* vendor dist is gitignored, so Tailwind's automatic source detection skips
    it; register it explicitly or every component class goes unstyled. */
 @source "../../../../vendor/cherry-ui/dist";
+/* This package's own components live outside every consumer's project root,
+   so automatic source detection never scans them: a class used only here
+   reached the generated CSS only when the vendor dist happened to carry it
+   too (the toast host's `bottom-4` did not, and every toast painted
+   offscreen — card V-V, 2026-12-15). Register the source explicitly. */
+@source "../";
 
 @custom-variant dark (&:is(.dark *));

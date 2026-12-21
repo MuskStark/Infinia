@@ -184,8 +184,9 @@ describe('ModelPicker panel content (card U-E)', () => {
       '[data-part="model-picker-follow"] [data-part="model-picker-option"]',
     )
     expect(followRow?.getAttribute('aria-selected')).toBe('true')
-    // The label plus the followed model's name in the muted slot.
-    expect(followRow?.querySelector('[data-part="model-picker-option-title"]')?.textContent).toBe('跟随默认')
+    // The label plus the followed model's name in the muted slot. Card W-H
+    // (specs/web R167): the title names the followed model now.
+    expect(followRow?.querySelector('[data-part="model-picker-option-title"]')?.textContent).toBe('跟随默认（GPT-5）')
     expect(followRow?.textContent).toContain('GPT-5')
 
     cleanup()

@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { UpdateStatus } from '@infinia/v2-protocol'
 
 import {
+  captureFrameAvailable,
   createDesktopPlatformFromBridge,
   DESKTOP_BRIDGE_METHODS,
   DESKTOP_CORE_BRIDGE_METHODS,
@@ -39,6 +40,9 @@ function fakeBridge(): InfiniaDesktopBridge {
     pickFiles: vi.fn(() => Promise.resolve([])),
     pickDirectory: vi.fn(() => Promise.resolve(null)),
     pickFilePath: vi.fn(() => Promise.resolve('/tmp/report.xlsx')),
+    captureFrame: vi.fn(() =>
+      Promise.resolve({ jpeg: 'data:image/jpeg;base64,AAAA', width: 1280, height: 720 }),
+    ),
     openExternal: resolved(),
     revealInFolder: vi.fn(() => Promise.resolve(true)),
     copyImageToClipboard: resolved(),
@@ -89,6 +93,14 @@ describe('bridge surface alignment', () => {
     // Fails on the pre-U19 bridge: no zoom method existed, so the settings
     // row painted CSS zoom on the document root instead of the window factor.
     expect(DESKTOP_BRIDGE_METHODS).toContain('adjustZoom')
+  })
+
+  it('carries the screen frame capture (specs/qrsync R11, S-07 R30b)', () => {
+    // Fails on a bridge without the qrsync capture extension: the MCP Apps
+    // host would never declare `infinia/capture-frame`, and the App's
+    // 「捕获屏幕区域」 source would be dead on the real desktop shell.
+    expect(DESKTOP_BRIDGE_METHODS).toContain('captureFrame')
+    expect(DESKTOP_EXTRA_BRIDGE_METHODS).toContain('captureFrame')
   })
 })
 
@@ -269,5 +281,27 @@ describe('pickFilePath (card R9.9, S-20 R27/R28)', () => {
     delete (window as { infiniaDesktop?: unknown }).infiniaDesktop
     expect(getDesktopBridge()).toBeNull()
     expect(nativePathPickerAvailable()).toBe(false)
+  })
+})
+
+describe('captureFrame availability (specs/qrsync R11, S-07 R30b)', () => {
+  it('a bridge without captureFrame is still the desktop; the capture degrades', () => {
+    const bridge = fakeBridge()
+    delete bridge.captureFrame
+    ;(window as { infiniaDesktop?: unknown }).infiniaDesktop = bridge
+    const detected = getDesktopBridge()
+    expect(detected).toBe(bridge)
+    expect(missingBridgeMethods(detected as InfiniaDesktopBridge)).toEqual(['captureFrame'])
+    expect(captureFrameAvailable()).toBe(false)
+  })
+
+  it('with captureFrame present the host can serve `infinia/capture-frame`', () => {
+    ;(window as { infiniaDesktop?: unknown }).infiniaDesktop = fakeBridge()
+    expect(captureFrameAvailable()).toBe(true)
+  })
+
+  it('in the browser there is no capture either', () => {
+    delete (window as { infiniaDesktop?: unknown }).infiniaDesktop
+    expect(captureFrameAvailable()).toBe(false)
   })
 })

@@ -75,11 +75,12 @@ function deferredServerList(): {
   return { promise, resolve }
 }
 
-/** A preload-shaped bridge on `window.infiniaDesktop`; `pickFilePath` only when asked for. */
-function installDesktopBridge(withPickFilePath: boolean): void {
+/** A preload-shaped bridge on `window.infiniaDesktop`; the named extras only when asked for. */
+function installDesktopBridge(withPickFilePath: boolean, withCaptureFrame = false): void {
   const bridge: Record<string, unknown> = {}
   for (const method of DESKTOP_BRIDGE_METHODS) {
     if (method === 'pickFilePath' && !withPickFilePath) continue
+    if (method === 'captureFrame' && !withCaptureFrame) continue
     bridge[method] = vi.fn()
   }
   bridge['capabilities'] = vi.fn(() => ({ desktop: true, systemNotifications: true, updates: false }))
@@ -262,5 +263,41 @@ describe('the pick extension at the App card (R30a / E35; card R9.9)', () => {
     expect(card.frames().some((frame) => frame.id === 1)).toBe(true)
     gate.resolve({ items: [BUILTIN], nextCursor: NO_PAGE })
     await card.whenListed()
+  })
+})
+
+describe('the capture extension at the App card (S-07 R30b, specs/qrsync R11)', () => {
+  const FRAME = { jpeg: 'data:image/jpeg;base64,/9j/4AAQ', width: 1280, height: 720 }
+
+  it("E15: a built-in server's App on a desktop with the capture is told so, and its requests reach the bridge", async () => {
+    installDesktopBridge(true, true)
+    const card = await openedCard(BUILTIN, { warm: true })
+    await actFlush()
+    expect(declaredOf(card)).toEqual({ 'infinia/pick-path': {}, 'infinia/capture-frame': {} })
+    const capture = (window as unknown as { infiniaDesktop: Record<string, ReturnType<typeof vi.fn>> }).infiniaDesktop
+    capture['captureFrame'] = vi.fn(async () => FRAME)
+    const frame = await card.send(20, 'infinia/capture-frame', {})
+    expect(frame).toMatchObject({ id: 20, result: FRAME })
+    expect(capture['captureFrame']).toHaveBeenCalledTimes(1)
+  })
+
+  it('E16: a user server\'s App is not told and the capture never runs', async () => {
+    installDesktopBridge(true, true)
+    const card = await openedCard(USER, { warm: true })
+    await actFlush()
+    expect(declaredOf(card)).toBeUndefined()
+    const refused = await card.send(21, 'infinia/capture-frame', {})
+    expect(refused).toMatchObject({ id: 21, error: { code: -32601 } })
+    const capture = (window as unknown as { infiniaDesktop: Record<string, ReturnType<typeof vi.fn>> }).infiniaDesktop
+    expect(capture['captureFrame']).not.toHaveBeenCalled()
+  })
+
+  it('a stale desktop bridge without captureFrame declares nothing to capture (specs/qrsync R11)', async () => {
+    installDesktopBridge(true, false)
+    const card = await openedCard(BUILTIN, { warm: true })
+    await actFlush()
+    expect(declaredOf(card)).toEqual({ 'infinia/pick-path': {} })
+    const refused = await card.send(22, 'infinia/capture-frame', {})
+    expect(refused).toMatchObject({ id: 22, error: { code: -32601 } })
   })
 })

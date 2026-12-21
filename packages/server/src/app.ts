@@ -26,8 +26,11 @@ import type { StoreRouteDeps } from './routes/store.js'
 import type { UpdateRouteDeps } from './routes/updates.js'
 import type { UsageRouteDeps } from './routes/usage.js'
 import type { TranslateRouteDeps } from './routes/translate.js'
+import type { PreviewRouteDeps } from './routes/preview.js'
+import type { SuggestRouteDeps } from './routes/suggest.js'
 import type { WebhookRoutesDeps } from './routes/webhooks.js'
 import type { WorkflowRoutesDeps } from './routes/workflows.js'
+import type { WorkflowAssistRouteDeps } from './routes/workflow-assist.js'
 import type { EventReplay, EventReplayTruncated, EventSubscribe } from './sse.js'
 import { isSpaDocumentPath, registerStaticHosting } from './static.js'
 
@@ -84,6 +87,8 @@ export interface CreateAppOptions {
   mcp?: McpRoutesDeps
   /** Workflow engine service (S-10/S-11, card R2.8c). */
   workflows?: WorkflowRoutesDeps
+  /** AI 搭建 stream (ui-workflow R30〔2026-12-15 补 · 卡 E5a〕); registers when present. */
+  workflowAssist?: WorkflowAssistRouteDeps
   /** Schedule service (S-11, card R2.9 host wiring): list/create/patch/fire/delete. */
   schedules?: ScheduleRoutesDeps
   /** Webhook triggers (S-11 R17/R18〔2026-12-14 补〕, card W2); registers when present. */
@@ -98,6 +103,11 @@ export interface CreateAppOptions {
   usage?: UsageRouteDeps
   /** specs/http R45: the message footer's translate seam. */
   translate?: TranslateRouteDeps
+  // --- card W-A (specs/http R47/R48) -------------------------------------------
+  /** The composer suggestion seam (specs/http R47); registers when present. */
+  suggest?: SuggestRouteDeps
+  /** The session-preview fold reader (specs/http R48); registers when present. */
+  preview?: PreviewRouteDeps
   // --- card C33 (background tasks, specs/http R44) ------------------------------
   /** Session task hub; registers the task list/output routes when present. */
   tasks?: TaskRoutesDeps
@@ -148,12 +158,15 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     ...(options.skills === undefined ? {} : { skills: options.skills }),
     ...(options.mcp === undefined ? {} : { mcp: options.mcp }),
     ...(options.workflows === undefined ? {} : { workflows: options.workflows }),
+    ...(options.workflowAssist === undefined ? {} : { workflowAssist: options.workflowAssist }),
     ...(options.schedules === undefined ? {} : { schedules: options.schedules }),
     ...(options.webhooks === undefined ? {} : { webhooks: options.webhooks }),
     ...(options.logs === undefined ? {} : { logs: options.logs }),
     ...(options.updates === undefined ? {} : { updates: options.updates }),
     ...(options.usage === undefined ? {} : { usage: options.usage }),
     ...(options.translate === undefined ? {} : { translate: options.translate }),
+    ...(options.suggest === undefined ? {} : { suggest: options.suggest }),
+    ...(options.preview === undefined ? {} : { preview: options.preview }),
     ...(options.tasks === undefined ? {} : { tasks: options.tasks }),
     ...(options.account === undefined ? {} : { account: options.account }),
     ...(options.store === undefined ? {} : { store: options.store }),

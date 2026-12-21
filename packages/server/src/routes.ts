@@ -37,6 +37,8 @@ import { registerTaskRoutes } from './routes/tasks.js'
 import type { TaskRoutesDeps } from './routes/tasks.js'
 import type { WorkflowRoutesDeps } from './routes/workflows.js'
 import { registerWorkflowRoutes } from './routes/workflows.js'
+import type { WorkflowAssistRouteDeps } from './routes/workflow-assist.js'
+import { registerWorkflowAssistRoute } from './routes/workflow-assist.js'
 import type { EventReplay, EventReplayTruncated, EventSubscribe } from './sse.js'
 import { registerEventRoutes } from './sse.js'
 import { registerUploadRoutes } from './routes/uploads.js'
@@ -44,6 +46,10 @@ import type { UpdateRouteDeps } from './routes/updates.js'
 import { registerUpdatesRoutes } from './routes/updates.js'
 import type { TranslateRouteDeps } from './routes/translate.js'
 import { registerTranslateRoutes } from './routes/translate.js'
+import type { PreviewRouteDeps } from './routes/preview.js'
+import { registerPreviewRoutes } from './routes/preview.js'
+import type { SuggestRouteDeps } from './routes/suggest.js'
+import { registerSuggestRoutes } from './routes/suggest.js'
 import type { UsageRouteDeps } from './routes/usage.js'
 import { registerUsageRoutes } from './routes/usage.js'
 import { registerWorkspaceRoutes } from './routes/workspace.js'
@@ -101,6 +107,9 @@ export interface RouteDeps {
   // --- added by the workflow/schedule interface card (S-10/S-11 + R21/R22) -----
   /** Workflow engine service; routes register only when present. */
   workflows?: WorkflowRoutesDeps
+  // --- added by card E5a (ui-workflow R30, AI 搭建〔2026-12-15 补〕) ------------
+  /** The workflow authoring stream; registers when present. */
+  workflowAssist?: WorkflowAssistRouteDeps
   /** Schedule service; routes register only when present. */
   schedules?: ScheduleRoutesDeps
   // --- added by card W2 (webhook triggers, S-11 R17/R18〔2026-12-14 补〕) --------
@@ -116,6 +125,11 @@ export interface RouteDeps {
   usage?: UsageRouteDeps
   /** 〔2026-12-13 补〕the message 翻译 action (specs/settings R43); registered when wired. */
   translate?: TranslateRouteDeps
+  // --- added by card W-A (specs/http R47/R48, 2026-12-15 补) -------------------
+  /** The composer suggestion service (快速模型 → 默认模型); registers when wired. */
+  suggest?: SuggestRouteDeps
+  /** The session-preview fold reader (specs/web R162's data path); registers when wired. */
+  preview?: PreviewRouteDeps
   // --- added by card C33 (background tasks, specs/http R44) ---------------------
   /** Session task hub; routes register only when present. */
   tasks?: TaskRoutesDeps
@@ -178,6 +192,9 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   // routes and schedule list/create/enable-disable/fire (registered when
   // wired; the composition root provides the agent workflow engine).
   if (deps.workflows !== undefined) registerWorkflowRoutes(app, deps.workflows)
+  // Card E5a (ui-workflow R30): the AI 搭建 stream behind POST
+  // /api/v1/workflows/assist (registered when wired; token like every route).
+  if (deps.workflowAssist !== undefined) registerWorkflowAssistRoute(app, deps.workflowAssist)
   if (deps.schedules !== undefined) registerScheduleRoutes(app, deps.schedules)
   // Card W2 (S-11 R17/R18): webhook-trigger CRUD, the delivery ledgers and
   // the unauthenticated inbound hook (registered when wired).
@@ -192,6 +209,10 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   // folded from the session logs (registered when wired).
   if (deps.usage !== undefined) registerUsageRoutes(app, deps.usage)
   if (deps.translate !== undefined) registerTranslateRoutes(app, deps.translate)
+  // Card W-A (specs/http R47/R48): the composer suggestion route and the
+  // session-preview route (both registered when wired).
+  if (deps.suggest !== undefined) registerSuggestRoutes(app, deps.suggest)
+  if (deps.preview !== undefined) registerPreviewRoutes(app, deps.preview)
 
   // Card C33 (specs/http R44): background-task list + output slice (registered
   // when the composition root wires the session task hub).

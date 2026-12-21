@@ -1,0 +1,29 @@
+/* Email Center App — narrow cards, tall-card scrolling and reduced motion. Imported last
+   so its overrides win over the base rules of equal specificity. */
+
+@media (max-width: 760px) {
+  /* R32 可用性: the two-column screens collapse to one column on a narrow card. */
+  .ml-cols,
+  .ml-split {
+    grid-template-columns: 1fr;
+  }
+
+  .ml {
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .ml-body {
+    overflow-y: visible;
+  }
+
+  .ml-list {
+    max-height: 320px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ml-progress-fill {
+    transition: none;
+  }
+}

@@ -315,4 +315,48 @@ describe('read-only parallel tool execution (S-01 R38)', () => {
       expect(result.isError).toBe(true)
     }
   })
+
+  it('R17: cancel during a serial call leaves no dangling tool_call for the next turn', async () => {
+    // The step's assistant message already carries both calls when the first
+    // one runs. A cancel there must still pair every call in the working set
+    // (the interrupted one and the one never started) — a tool_call without
+    // its result is refused by the provider on the NEXT turn — while no
+    // terminal tool frame is published (R17).
+    const configs = new Map<string, FakeCallConfig>([
+      ['c_1', { parallelSafe: false, delayMs: 200 }],
+      ['c_2', { parallelSafe: false, delayMs: 20 }],
+    ])
+    const rig = createRig(
+      [
+        stepScript(T0 + 100, [
+          { callId: 'c_1', name: 'run-command', argumentsText: '{"command":"a"}' },
+          { callId: 'c_2', name: 'run-command', argumentsText: '{"command":"b"}' },
+        ]),
+        finalScript(T0 + 400),
+      ],
+      configs,
+    )
+    const cancelled = await (async (): Promise<unknown> => {
+      const promise = rig.machine.start({ text: '取消试试' })
+      await waitFor(() => rig.runner.calls.length === 1)
+      rig.machine.cancel()
+      return await promise
+    })()
+    expect((cancelled as { status: string }).status).toBe('cancelled')
+    expect(rig.runner.abortedFlags.get('c_1')).toBe(true)
+    expect(rig.runner.calls.map((call) => call.callId)).toEqual(['c_1'])
+    const frameTypes = rig.frames.map((frame) => (frame as { type?: string }).type)
+    expect(frameTypes).not.toContain('tool.call.completed')
+    expect(frameTypes).not.toContain('tool.call.failed')
+
+    const outcome = await rig.machine.start({ text: '继续' })
+    expect(outcome.status).toBe('completed')
+    const results = toolResultsOf(rig.chat.requests[1] ?? { messages: [] })
+    expect(results.map((result) => result.callId)).toEqual(['c_1', 'c_2'])
+    for (const result of results) {
+      expect(result.isError).toBe(true)
+    }
+    expect(results[0]?.text).toContain('was cancelled')
+    expect(results[1]?.text).toContain('cancelled before it started')
+  })
 })

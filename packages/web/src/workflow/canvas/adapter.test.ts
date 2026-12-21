@@ -77,26 +77,36 @@ describe('graphToCanvas — nodes (E17/R19)', () => {
     expect(nodes.find((node) => node.id === 'start')?.data?.errorCount).toBe(0)
   })
 
-  it('declares the card metrics and handle bounds so the canvas needs no measuring pass (W4/R16)', () => {
+  it('declares the card metrics and handle bounds so the canvas needs no measuring pass (W4/R16, E2 metrics)', () => {
     const { nodes } = graphToCanvas(e17Graph())
-    // The 240px card width is fixed by R16; the condition card carries the
-    // taller two-port chrome.
+    // The declared width backs the content-sized card; the heights follow
+    // each kind's chrome (tool/llm 76, start 76 + 20/input row, condition
+    // 112, note 88).
     for (const node of nodes) {
       expect(node.width).toBe(240)
-      expect(node.height).toBe(node.type === 'condition' ? 76 : 64)
+      const documentNode = node.data.node
+      const expected =
+        documentNode.type === 'condition'
+          ? 112
+          : documentNode.type === 'note'
+            ? 88
+            : documentNode.type === 'start'
+              ? 76 + documentNode.inputs.length * 20
+              : 76
+      expect(node.height).toBe(expected)
     }
     // start/tool: one left target, one right source, vertically centered.
     const read = nodes.find((node) => node.id === 'read')
     expect(read?.handles).toEqual([
-      { id: TARGET_HANDLE, x: 0, y: 32, position: 'left', type: 'target' },
-      { id: SOURCE_HANDLE, x: 240, y: 32, position: 'right', type: 'source' },
+      { id: TARGET_HANDLE, x: 0, y: 38, position: 'left', type: 'target' },
+      { id: SOURCE_HANDLE, x: 240, y: 38, position: 'right', type: 'source' },
     ])
     // condition: then at the top quarter, else at the bottom quarter.
     const gate = nodes.find((node) => node.id === 'gate')
     expect(gate?.handles).toEqual([
-      { id: TARGET_HANDLE, x: 0, y: 38, position: 'left', type: 'target' },
-      { id: THEN_HANDLE, x: 240, y: 19, position: 'right', type: 'source' },
-      { id: ELSE_HANDLE, x: 240, y: 57, position: 'right', type: 'source' },
+      { id: TARGET_HANDLE, x: 0, y: 56, position: 'left', type: 'target' },
+      { id: THEN_HANDLE, x: 240, y: 28, position: 'right', type: 'source' },
+      { id: ELSE_HANDLE, x: 240, y: 84, position: 'right', type: 'source' },
     ])
     // note: no handles at all (R16).
     const noteGraph: WorkflowGraph = {

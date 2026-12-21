@@ -128,6 +128,16 @@ describe('ask-user batch schema (INVALID_INPUT rules, builtin.md 2026-12-04)', (
         .success,
     ).toBe(true)
   })
+
+  // Card V-F: batch `options` stay plain strings this pass — a batch item has
+  // no per-option description (strictObject rejects the field), and the flat
+  // shape keeps carrying them (builtin.md §ask-user 〔2026-12-15 补〕).
+  it('a batch item carries no choice descriptions; the flat shape keeps them', () => {
+    expect(AskUserInputSchema.safeParse({ questions: [{ question: 'q?', options: ['a'], description: 'x' }] }).success).toBe(false)
+    expect(
+      AskUserInputSchema.safeParse({ question: 'q?', choices: [{ id: 'a', label: 'A', description: '补充说明' }] }).success,
+    ).toBe(true)
+  })
 })
 
 describe('ask-user batch execute (group semantics)', () => {

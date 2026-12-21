@@ -43,14 +43,16 @@ describe('QueueStrip', () => {
 
   // Card U-D (Cherry QueuedFollowupsDock rows): muted rounded rows without a
   // border, icon actions revealed on row hover (pinned by class — jsdom has
-  // no hover), always visible on the row that runs next.
+  // no hover), always visible on the row that runs next. Card V-B moves the
+  // ground to the muted tint at 40% strength (Cherry's `bg-muted/40`).
   it('renders Cherry queue rows with hover-revealed icon actions (card U-D)', () => {
     render(<QueueStrip {...base()} />)
     const first = chipOf('t_9') as HTMLElement
     const second = chipOf('t_10') as HTMLElement
     for (const row of [first, second]) {
       expect(row.className).toContain('rounded-[12px]')
-      expect(row.className).toContain('bg-[color:var(--bg-muted)]')
+      expect(row.className).toContain('bg-[color:color-mix(in_srgb,var(--bg-muted)_40%,transparent)]')
+      expect(row.className).not.toContain('bg-[color:var(--bg-muted)]')
       expect(row.className).toContain('px-2')
       expect(row.className).toContain('py-1.5')
       expect(row.className).not.toContain('border')
@@ -81,6 +83,27 @@ describe('QueueStrip', () => {
     ]
     expect(classList(first)).toContain('opacity-100')
     expect(classList(second)).not.toContain('opacity-100')
+  })
+
+  // Card V-B (Cherry QueuedFollowupsDock.tsx:74-83): the preview clamps to
+  // two lines at the same 13px --text size, and the #N badge is grounded on
+  // --bg-subtle — asserted different from the chip's 40% tinted ground so the
+  // badge can never sink back into an invisible same-colour defect.
+  it('clamps the preview to two lines and grounds the badge on a distinct colour (card V-B)', () => {
+    render(<QueueStrip {...base()} />)
+    const chip = chipOf('t_9') as HTMLElement
+    const summary = chip.querySelector('[data-part="queue-summary"]') as HTMLElement
+    expect([...summary.classList]).toContain('line-clamp-2')
+    expect([...summary.classList]).not.toContain('truncate')
+    expect([...summary.classList]).toContain('text-[length:var(--fs-13)]')
+    expect([...summary.classList]).toContain('text-[color:var(--text)]')
+    const badge = chip.querySelector('[data-part="queue-position"]') as HTMLElement
+    expect([...badge.classList]).toContain('bg-[color:var(--bg-subtle)]')
+    const chipGround = [...chip.classList].find((name) => name.startsWith('bg-'))
+    const badgeGround = [...badge.classList].find((name) => name.startsWith('bg-'))
+    expect(chipGround).toBeDefined()
+    expect(badgeGround).toBeDefined()
+    expect(chipGround).not.toBe(badgeGround)
   })
 
   it('insert-now hands the turn id to the shell', () => {

@@ -49,7 +49,9 @@ export function runStatusLabelKey(status: RunStatus | undefined): RunStatusLabel
 /** Dot fill class per tone (design .status-dot + the five-state color rule). */
 export const RUN_DOT_CLASS: Record<RunDotTone, string> = {
   running: 'bg-[color:var(--info)]',
-  'awaiting-approval': 'bg-[color:var(--accent)]',
+  // R154 (card V-H): awaiting-approval is the warning colour everywhere —
+  // the brand accent stays with running's pulse and the brand moments.
+  'awaiting-approval': 'bg-[color:var(--warning)]',
   completed: 'bg-[color:var(--success)]',
   failed: 'bg-[color:var(--danger)]',
   cancelled: 'bg-[color:var(--text-3)]',
@@ -93,8 +95,10 @@ export function runBadgeClass(status: RunStatus): string {
   switch (status) {
     case 'running':
       return 'bg-[color:var(--info-soft)] text-[color:var(--info)]'
+    // R154 (card V-H): the awaiting-approval badge leaves the accent pair
+    // for the warning soft pair, like every other awaiting surface.
     case 'awaiting-approval':
-      return 'bg-[color:var(--accent-soft)] text-[color:var(--accent)]'
+      return 'bg-[color:var(--warning-soft)] text-[color:var(--warning)]'
     case 'completed':
       return 'bg-[color:var(--success-soft)] text-[color:var(--success)]'
     case 'failed':

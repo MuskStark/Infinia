@@ -248,7 +248,7 @@ describe('Settings pages render no in-page heading (card U5, R87)', () => {
 // button's optical -ml-1 pull its box 4px INTO the reserved zone). The
 // layout classes are asserted as strings (no CSS loads in jsdom), the
 // desktop chrome through the fake platform + macOS UA like
-// DesktopChrome.test.tsx does.
+// WindowControls.test.tsx does.
 const REAL_UA = window.navigator.userAgent
 const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15'
 

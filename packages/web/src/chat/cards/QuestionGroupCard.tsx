@@ -40,11 +40,20 @@ const BUTTON_PRIMARY =
   'font-semibold text-[color:var(--text-on-accent)] transition-colors hover:brightness-95 ' +
   'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100'
 
-const BUTTON_OUTLINE =
-  'inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-[var(--r-sm)] border ' +
-  'border-[color:var(--border-strong)] bg-[color:var(--bg)] px-3 text-[length:var(--fs-13)] ' +
-  'text-[color:var(--text)] transition-colors hover:bg-[color:var(--bg-subtle)] ' +
-  'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[color:var(--bg)]'
+// Card V-B (audit 2.6; Cherry AskUserQuestionComposer.tsx:368-395): the pager
+// buttons are 28px ghost icon buttons — transparent ground, --bg-hover on
+// hover, a 16px chevron glyph, same disabled treatment as the other buttons.
+const NAV_BUTTON_CLASS =
+  'flex h-7 w-7 flex-none cursor-pointer items-center justify-center rounded-[var(--r-sm)] ' +
+  'border-0 bg-transparent p-0 text-[color:var(--text-2)] transition-colors ' +
+  'hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text)] ' +
+  'focus-visible:shadow-[var(--focus)] focus-visible:outline-none ' +
+  'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent'
+
+// The position slot between the pager buttons: plain "current / total" at the
+// 12px size in a centred min-w slot (Cherry `text-xs min-w-11`) — no pill.
+const POSITION_CLASS =
+  'min-w-[44px] text-center text-[length:var(--fs-12)] text-[color:var(--text-2)]'
 
 const SKIP_CLASS =
   'cursor-pointer rounded-[var(--r-sm)] px-2 py-1 text-[length:var(--fs-13)] text-[color:var(--text-2)] ' +
@@ -92,6 +101,45 @@ function CheckIcon(): ReactNode {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+    </svg>
+  )
+}
+
+/** Pager chevrons (card V-B, Cherry AskUserQuestionComposer's ChevronLeft/Right). */
+function ChevronLeftIcon(): ReactNode {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      className="h-4 w-4"
+    >
+      <path d="m15 18-6-6 6-6" />
+    </svg>
+  )
+}
+
+function ChevronRightIcon(): ReactNode {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      className="h-4 w-4"
+    >
+      <path d="m9 18 6-6-6-6" />
     </svg>
   )
 }
@@ -196,15 +244,22 @@ export function QuestionGroupCard({ questions, onAnswerQuestions }: QuestionGrou
         data-answered="true"
         aria-live="polite"
         className={
-          'mb-[14px] ml-[38px] rounded-[var(--r-md)] border border-l-[3px] bg-[color:var(--bg)] ' +
-          'border-[color:var(--accent-line)] shadow-[var(--shadow-sm)]'
+          // Card V-B (audit 2.1; Cherry AskUserQuestionComposer.tsx:345-352):
+          // the ask-user card chrome — 17px radius, 0.5px hairline in
+          // --border, 10px inner padding, the translucent 88% --bg ground
+          // with backdrop blur, no accent edge, no shadow.
+          'mb-[14px] ml-[38px] rounded-[17px] border-[0.5px] border-[color:var(--border)] ' +
+          'bg-[color:color-mix(in_srgb,var(--bg)_88%,transparent)] p-2.5 backdrop-blur'
         }
       >
-        <div className="flex items-center gap-2 px-3.5 pt-2.5 font-semibold text-[color:var(--text)]">
+        {/* Card V-F added item (Cherry AskUserQuestionComposer.tsx:362): the
+            header rows sit at Cherry's px-1 inside the card's p-2.5 — 14px
+            from the card edge. */}
+        <div className="flex items-center gap-2 px-1 pt-2.5 font-semibold text-[color:var(--text)]">
           <HelpIcon />
           <span>{t('app.chat.question.title')}</span>
         </div>
-        <div data-part="question-group-completed" className="flex flex-col gap-2.5 px-3.5 pb-3 pt-1.5">
+        <div data-part="question-group-completed" className="flex flex-col gap-2.5 px-1 pb-3 pt-1.5">
           {questions.map((question) => {
             // A locally submitted member has no server answer yet (frames may
             // still be in flight) — the draft carries what the user gave. A
@@ -268,16 +323,25 @@ export function QuestionGroupCard({ questions, onAnswerQuestions }: QuestionGrou
       data-answered="false"
       aria-live="polite"
       className={
-        'mb-[14px] ml-[38px] rounded-[var(--r-md)] border border-l-[3px] bg-[color:var(--bg)] ' +
-        'border-[color:var(--accent-line)] shadow-[var(--shadow-sm)]'
+        // Card V-B (audit 2.1; Cherry AskUserQuestionComposer.tsx:345-352):
+        // the ask-user card chrome — 17px radius, 0.5px hairline in
+        // --border, 10px inner padding, the translucent 88% --bg ground
+        // with backdrop blur, no accent edge, no shadow.
+        'mb-[14px] ml-[38px] rounded-[17px] border-[0.5px] border-[color:var(--border)] ' +
+        'bg-[color:color-mix(in_srgb,var(--bg)_88%,transparent)] p-2.5 backdrop-blur'
       }
     >
-      <div className="flex items-center gap-2 px-3.5 pt-2.5 font-semibold text-[color:var(--text)]">
+      {/* Card V-F added item (Cherry AskUserQuestionComposer.tsx:362): the
+          header rows sit at Cherry's px-1 inside the card's p-2.5 — 14px
+          from the card edge; the body carries no extra horizontal inset so
+          the option rows and free-text box stay full-bleed in the padded box
+          (Cherry :416/:426/:478-480). */}
+      <div className="flex items-center gap-2 px-1 pt-2.5 font-semibold text-[color:var(--text)]">
         <HelpIcon />
         <span>{t('app.chat.question.title')}</span>
       </div>
-      <div data-part="question-group-body" className="px-3.5 pt-1.5">
-        <div className="flex min-w-0 items-center gap-2">
+      <div data-part="question-group-body" className="pt-1.5">
+        <div className="flex min-w-0 items-center gap-2 px-1">
           {current.header !== undefined ? (
             <span data-part="question-header-badge" className={BADGE_CLASS}>
               {current.header}
@@ -306,6 +370,7 @@ export function QuestionGroupCard({ questions, onAnswerQuestions }: QuestionGrou
                   choiceId={choice.id}
                   index={index}
                   label={choice.label}
+                  {...(choice.description === undefined ? {} : { description: choice.description })}
                   checked={checked}
                   disabled={locked}
                   onToggle={() => {
@@ -333,34 +398,36 @@ export function QuestionGroupCard({ questions, onAnswerQuestions }: QuestionGrou
       </div>
       <div
         data-part="question-group-bar"
-        className="mx-3.5 mb-3 mt-2 flex items-center justify-between border-t border-[color:var(--border)] pt-2.5"
+        className="mb-3 mt-2 flex items-center justify-between border-t border-[color:var(--border)] pt-2.5"
       >
         {multiple ? (
           <div className="flex items-center gap-2">
             <button
               type="button"
               data-part="question-nav-prev"
+              aria-label={t('app.chat.question.group.previous')}
               disabled={index === 0}
-              className={BUTTON_OUTLINE}
+              className={NAV_BUTTON_CLASS}
               onClick={() => {
                 setCurrentIndex(Math.max(0, index - 1))
               }}
             >
-              {t('app.chat.question.group.previous')}
+              <ChevronLeftIcon />
             </button>
-            <span data-part="question-position" className={BADGE_CLASS}>
+            <span data-part="question-position" className={POSITION_CLASS}>
               {t('app.chat.question.group.position', { current: index + 1, total: questions.length })}
             </span>
             <button
               type="button"
               data-part="question-nav-next"
+              aria-label={t('app.chat.question.group.next')}
               disabled={index === questions.length - 1}
-              className={BUTTON_OUTLINE}
+              className={NAV_BUTTON_CLASS}
               onClick={() => {
                 setCurrentIndex(Math.min(questions.length - 1, index + 1))
               }}
             >
-              {t('app.chat.question.group.next')}
+              <ChevronRightIcon />
             </button>
           </div>
         ) : (

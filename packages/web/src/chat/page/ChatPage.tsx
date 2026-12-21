@@ -232,13 +232,15 @@ export function ChatPage({ sessionId }: ChatPageProps) {
   // server log simply ends before the rewound frames), so the old fold —
   // which would keep the superseded question and answer on screen — is
   // dropped and the session replays its log from the new start (specs/http
-  // S-15 E26/E27, 〔2026-12-13 补 · 代码审查〕).
+  // S-15 E26/E27, 〔2026-12-13 补 · 代码审查〕). R166 (specs/web, card W-G):
+  // the editor's attachment list rides the resend; the reset/replay
+  // discipline below stays exactly as it was.
   const [editPendingTurnId, setEditPendingTurnId] = useState<string | null>(null)
   const onEditResend = useCallback(
-    (turnId: string, text: string): void => {
+    (turnId: string, text: string, attachments: readonly string[]): void => {
       if (sessionId === null || editPendingTurnId !== null) return
       setEditPendingTurnId(turnId)
-      editAndResend(api, sessionId, turnId, text)
+      editAndResend(api, sessionId, turnId, text, attachments)
         .then(() => {
           setEditPendingTurnId(null)
           resetSessionView(sessionId)

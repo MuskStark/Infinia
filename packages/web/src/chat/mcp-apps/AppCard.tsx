@@ -18,7 +18,7 @@ import { claimOpenApp, touchOpenApp } from './registry.js'
 import { useMcpApps } from './context.js'
 import { useAppHostContext } from './theme.js'
 import { ConfirmBar } from './ConfirmBar.js'
-import { nativePathPickerAvailable } from '../../platform/desktopBridge.js'
+import { captureFrameAvailable, nativePathPickerAvailable } from '../../platform/desktopBridge.js'
 import { useEnterViewOnce } from './useEnterViewOnce.js'
 import { AppCardHeader } from './AppCardHeader.js'
 import { AppCardStatus } from './AppCardStatus.js'
@@ -44,6 +44,20 @@ export interface AppCardProps {
   readonly callId?: string
   /** Skips the viewport wait (launcher cards and always-open mounts). */
   readonly autoOpen?: boolean
+  /**
+   * The height clamp's ceiling (R25): 640 in chat; specs/qrsync R17 lets the
+   * tools page pass its stage height so a resident App may fill the stage.
+   */
+  readonly maxHeightPx?: number | undefined
+  /**
+   * 〔2026-12-21〕A resident App (the tools page) takes the whole stage from
+   * the start instead of growing with its content: such Apps size themselves
+   * against the frame's own height (`100%` / `100vh`), which only works when
+   * the frame is already tall — on the real host the Offline Transfer player
+   * drew a QR code taller than its card and pushed its controls out of view.
+   * Requires `maxHeightPx`; content-driven cards (chat) never set it.
+   */
+  readonly fill?: boolean | undefined
   /** The user closed the card (also invoked when the registry evicts it). */
   readonly onClosed?: (() => void) | undefined
 }
@@ -55,7 +69,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 export function AppCard(props: AppCardProps): ReactNode {
-  const { serverId, resourceUri, input, result, meta, callId, registryKey, autoOpen, onClosed } = props
+  const { serverId, resourceUri, input, result, meta, callId, registryKey, autoOpen, maxHeightPx, fill, onClosed } = props
   const apps = useMcpApps()
   const hostContext = useAppHostContext()
   const queryClient = useQueryClient()
@@ -91,6 +105,18 @@ export function AppCard(props: AppCardProps): ReactNode {
   const pathPickAllowedRef = useRef((): boolean => false)
   pathPickAllowedRef.current = () =>
     nativePathPickerAvailable() && builtinStateOf(queryClient, serverId) === 'builtin'
+  /**
+   * 卡「QRSync App + host」(S-07 R30b, specs/qrsync R11): the screen capture
+   * rides the same declare-from-cache / enforce-per-request split as the pick.
+   */
+  const captureFrameRef = useRef(false)
+  const captureFrameAllowedRef = useRef((): boolean => false)
+  captureFrameAllowedRef.current = () =>
+    captureFrameAvailable() && builtinStateOf(queryClient, serverId) === 'builtin'
+  // R17: the clamp ceiling is read through a ref — the bridge is built once
+  // per mount, and a window resize must not rebuild a live bridge.
+  const maxHeightRef = useRef<number | undefined>(undefined)
+  maxHeightRef.current = maxHeightPx
   const instanceIdRef = useRef<string>('')
   if (instanceIdRef.current === '') {
     cardSeq += 1
@@ -176,6 +202,7 @@ export function AppCard(props: AppCardProps): ReactNode {
       .then((resource) => {
         if (cancelled) return
         pathPickRef.current = nativePathPickerAvailable() && builtinStateOf(queryClient, serverId) !== 'user'
+        captureFrameRef.current = captureFrameAvailable() && builtinStateOf(queryClient, serverId) !== 'user'
         let policy: string
         let declared: string[]
         try {
@@ -226,6 +253,9 @@ export function AppCard(props: AppCardProps): ReactNode {
         onTimeout,
         pathPick: pathPickRef.current,
         pathPickAllowed: () => pathPickAllowedRef.current(),
+        captureFrame: captureFrameRef.current,
+        captureFrameAllowed: () => captureFrameAllowedRef.current(),
+        maxHeightPx: maxHeightRef.current,
         onCallsChanged: () => {
           setCalls([...(hostedRef.current?.calls ?? [])])
         },
@@ -329,7 +359,7 @@ export function AppCard(props: AppCardProps): ReactNode {
           title={appNameOf(resourceUri)}
           sandbox="allow-scripts allow-forms"
           srcDoc={mountHtml}
-          style={{ height: `${height}px` }}
+          style={{ height: `${fill === true && maxHeightPx !== undefined ? Math.max(height, maxHeightPx) : height}px` }}
           className="mt-2 w-full rounded-[var(--r-sm)] border border-[color:var(--border)] bg-[color:var(--bg)] box-content"
         />
       ) : null}

@@ -27,6 +27,7 @@ import type { ToolContext } from '../tools/types.js'
 import { compileWorkflow } from './compile.js'
 import { WorkflowEngine } from './engine.js'
 import { WORKFLOW_TEMPLATES } from './engine-templates.js'
+import type { ResolveModel } from './engine-llm.js'
 import { startFieldDefs, validateRunInput } from './model.js'
 import type { CompiledPlan, ToolSchemaInfo } from './model.js'
 import { WorkflowError, WorkflowRunStore } from './run-store.js'
@@ -96,6 +97,8 @@ export interface WorkflowServiceDeps {
   /** Id generators (test seam); defaults are `w_`/`r_` time+counter ids. */
   generateWorkflowId?: () => string
   generateRunId?: () => string
+  /** R26: model resolution for `llm` steps; absent → llm steps fail. */
+  resolveModel?: ResolveModel
 }
 
 let idCounter = 0
@@ -139,6 +142,7 @@ export class WorkflowService {
       ...(deps.policy !== undefined ? { policy: deps.policy } : {}),
       ...(deps.rules !== undefined ? { rules: deps.rules } : {}),
       ...(deps.concurrency !== undefined ? { concurrency: deps.concurrency } : {}),
+      ...(deps.resolveModel !== undefined ? { resolveModel: deps.resolveModel } : {}),
       onFrame: (frame) => deps.onFrame?.(frame.sessionId, frame),
       onApprovalRequired: (frame) => deps.onApprovalRequired?.(frame.sessionId, frame),
     })

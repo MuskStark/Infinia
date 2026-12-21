@@ -7,11 +7,14 @@ import type { Event } from '@infinia/v2-protocol'
 
 export class EventLog {
   #events: Event[] = []
+  /** The seqs in `#events`: a duplicate check must not scan the log (a history replay pushes thousands of frames). */
+  #seqs = new Set<number>()
   #listeners = new Set<(event: Event) => void>()
 
   /** Accepts an event: duplicates are dropped, everything else is stored sorted. */
   push(event: Event): void {
-    if (this.#events.some((existing) => existing.seq === event.seq)) return
+    if (this.#seqs.has(event.seq)) return
+    this.#seqs.add(event.seq)
     const last = this.#events.length > 0 ? this.#events[this.#events.length - 1] : undefined
     if (last === undefined || event.seq > last.seq) {
       this.#events.push(event)
@@ -44,5 +47,6 @@ export class EventLog {
   /** Drops all stored events; subscriptions stay intact. */
   reset(): void {
     this.#events = []
+    this.#seqs.clear()
   }
 }

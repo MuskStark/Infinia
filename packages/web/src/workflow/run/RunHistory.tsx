@@ -83,7 +83,7 @@ export function RunHistory({
   return (
     <section data-part="run-history" className="mt-8">
       <div className="flex items-center gap-3">
-        <h2 className="text-[length:var(--fs-15)] font-semibold text-[color:var(--text)]">
+        <h2 className="shrink-0 text-[length:var(--fs-15)] font-semibold text-[color:var(--text)]">
           {t('app.workflow.history.title')}
         </h2>
         <input

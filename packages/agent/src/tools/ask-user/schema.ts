@@ -19,6 +19,8 @@ import type { QuestionCardinality, QuestionChoice } from '@infinia/v2-protocol'
 export const ASK_USER_MAX_QUESTION_CHARS = 2000
 export const ASK_USER_MAX_CHOICES = 20
 export const ASK_USER_MAX_CHOICE_CHARS = 200
+/** 〔2026-12-15 补 · card V-F〕: optional choice description bound (builtin.md §ask-user). */
+export const ASK_USER_MAX_CHOICE_DESCRIPTION_CHARS = 500
 export const ASK_USER_MAX_QUESTIONS = 4
 export const ASK_USER_MAX_HEADER_CHARS = 12
 
@@ -32,6 +34,8 @@ export const ASK_USER_ERROR_CODES = {
 const AskUserChoiceSchema = z.strictObject({
   id: z.string().min(1).max(ASK_USER_MAX_CHOICE_CHARS),
   label: z.string().min(1).max(ASK_USER_MAX_CHOICE_CHARS),
+  /** 〔2026-12-15 补 · card V-F〕: user-facing supplement, 1–500 chars. */
+  description: z.string().min(1).max(ASK_USER_MAX_CHOICE_DESCRIPTION_CHARS).optional(),
 })
 
 const FlatAskUserSchema = z
@@ -117,7 +121,12 @@ export interface AskUserResolvedQuestion extends AskUserResolvedInput {
 export function resolveAskUserInput(input: AskUserFlatInput): AskUserResolvedInput {
   return {
     text: input.question,
-    choices: (input.choices ?? []).map((choice) => ({ id: choice.id, label: choice.label })),
+    // Card V-F: the description rides through verbatim when the model gave one.
+    choices: (input.choices ?? []).map((choice) => ({
+      id: choice.id,
+      label: choice.label,
+      ...(choice.description === undefined ? {} : { description: choice.description }),
+    })),
     cardinality: input.cardinality ?? 'single',
     allowFreeText: input.allowFreeText ?? false,
   }

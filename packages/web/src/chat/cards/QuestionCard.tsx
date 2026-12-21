@@ -31,7 +31,7 @@ const BUTTON_PRIMARY =
   'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100'
 
 const TEXTAREA_CLASS =
-  'mx-3.5 mt-2 block resize-y rounded-lg border border-[color:var(--border)] ' +
+  'mt-2 block resize-y rounded-lg border border-[color:var(--border)] ' +
   'bg-[color:var(--bg-subtle)] px-2.5 py-2 text-[length:var(--fs-13)] ' +
   'text-[color:var(--text)] placeholder:text-[color:var(--text-3)] ' +
   'focus-visible:shadow-[var(--focus)] focus-visible:outline-none ' +
@@ -107,15 +107,22 @@ export function QuestionCard({ question, onAnswer }: QuestionCardProps): ReactNo
       data-answered={answered ? 'true' : 'false'}
       aria-live="polite"
       className={
-        'mb-[14px] ml-[38px] rounded-[var(--r-md)] border border-l-[3px] bg-[color:var(--bg)] ' +
-        'border-[color:var(--accent-line)] shadow-[var(--shadow-sm)]'
+        // Card V-B (audit 2.1; Cherry AskUserQuestionComposer.tsx:345-352):
+        // the ask-user card chrome — 17px radius, 0.5px hairline in --border,
+        // 10px inner padding, the translucent 88% --bg ground with backdrop
+        // blur, no accent edge, no shadow.
+        'mb-[14px] ml-[38px] rounded-[17px] border-[0.5px] border-[color:var(--border)] ' +
+        'bg-[color:color-mix(in_srgb,var(--bg)_88%,transparent)] p-2.5 backdrop-blur'
       }
     >
-      <div className="flex items-center gap-2 px-3.5 pt-2.5 font-semibold text-[color:var(--text)]">
+      {/* Card V-F added item (Cherry AskUserQuestionComposer.tsx:362): the
+          header rows sit at Cherry's px-1 inside the card's p-2.5 — the
+          question text reads 14px from the card edge, not 24px. */}
+      <div className="flex items-center gap-2 px-1 pt-2.5 font-semibold text-[color:var(--text)]">
         <HelpIcon />
         <span data-part="question-heading">{t('app.chat.question.title')}</span>
       </div>
-      <div data-part="question-text" className="px-3.5 pt-1.5 font-semibold text-[color:var(--text)]">
+      <div data-part="question-text" className="px-1 pt-1.5 font-semibold text-[color:var(--text)]">
         {question.text}
       </div>
       {question.choices.length > 0 ? (
@@ -135,6 +142,7 @@ export function QuestionCard({ question, onAnswer }: QuestionCardProps): ReactNo
                 choiceId={choice.id}
                 index={index}
                 label={choice.label}
+                {...(choice.description === undefined ? {} : { description: choice.description })}
                 checked={checked}
                 disabled={answered}
                 onToggle={() => {
@@ -159,7 +167,7 @@ export function QuestionCard({ question, onAnswer }: QuestionCardProps): ReactNo
           className={TEXTAREA_CLASS}
         />
       ) : null}
-      <div data-part="question-actions" className="flex justify-end gap-2 px-3.5 pb-3 pt-2.5">
+      <div data-part="question-actions" className="flex justify-end gap-2 pb-3 pt-2.5">
         {answered ? (
           <span
             data-part="question-submitted"

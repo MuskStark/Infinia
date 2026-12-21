@@ -69,6 +69,12 @@ export const SessionSchema = z.strictObject({
    * workspace group.
    */
   projectId: z.string().nullable(),
+  /**
+   * specs/http R46 / specs/session R26 〔2026-12-15 补〕(card W-A): the
+   * sidebar's explicit in-group sort key (consumed by specs/web R163);
+   * absent = the session was never sorted.
+   */
+  order: z.number().optional(),
 })
 export type Session = z.infer<typeof SessionSchema>
 
@@ -107,6 +113,11 @@ export const UpdateSessionBodySchema = z.strictObject({
   mode: SessionModeSchema.optional(),
   approvalPolicy: ApprovalPolicySchema.optional(),
   confirm: z.boolean().optional(),
+  /**
+   * specs/http R46 / specs/session R26 (card W-A): the sidebar sort key; a
+   * non-finite number is rejected here (400 INVALID_BODY, no frame).
+   */
+  order: z.number().optional(),
 })
 export type UpdateSessionBody = z.infer<typeof UpdateSessionBodySchema>
 
@@ -138,3 +149,35 @@ export const UpdateQueuedTurnBodySchema = z.strictObject({
   text: z.string(),
 })
 export type UpdateQueuedTurnBody = z.infer<typeof UpdateQueuedTurnBodySchema>
+
+/**
+ * POST /sessions/:id/messages/:turnId/edit body (specs/http R31, specs/web
+ * R166 〔2026-12-15 补〕, card W-A): the replacement text plus the ids of
+ * previously uploaded attachments that ride the resend. The edit route no
+ * longer reuses the queue-edit body; `mentions` are not accepted (the R43
+ * amendment keeps regenerate text-only as well).
+ */
+export const EditMessageBodySchema = z.strictObject({
+  text: z.string(),
+  /** Attachment ids previously uploaded via POST /uploads; validated like the send path. */
+  attachments: z.array(z.string()).optional(),
+})
+export type EditMessageBody = z.infer<typeof EditMessageBodySchema>
+
+/** POST /sessions/:id/suggest answer (specs/http R47): the next-input suggestion. */
+export const SuggestResultSchema = z.strictObject({
+  /** Trimmed suggestion, ≤120 characters; `''` when there is none. */
+  text: z.string(),
+  /** The model that answered (the quick → default chain's first resolvable). */
+  modelId: z.string(),
+})
+export type SuggestResult = z.infer<typeof SuggestResultSchema>
+
+/** GET /sessions/:id/preview answer (specs/http R48): the sidebar hover-preview texts. */
+export const SessionPreviewSchema = z.strictObject({
+  /** First user timeline text; whitespace-folded, 200 code points; `null` when absent. */
+  firstUserText: z.string().nullable(),
+  /** Last assistant text-part text; same folding and cap; `null` when absent. */
+  lastAssistantText: z.string().nullable(),
+})
+export type SessionPreview = z.infer<typeof SessionPreviewSchema>

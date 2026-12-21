@@ -163,6 +163,9 @@ export class SessionService {
     if (patch.reasoningEffort !== undefined) accepted.reasoningEffort = patch.reasoningEffort
     if (patch.mode !== undefined) accepted.mode = patch.mode
     if (patch.approvalPolicy !== undefined) accepted.approvalPolicy = patch.approvalPolicy
+    // specs/session R26 〔2026-12-15 补〕: the sidebar sort key rides the frame
+    // verbatim (the fold ignores a non-finite one, E26).
+    if (patch.order !== undefined) accepted.order = patch.order
     if (Object.keys(accepted).length === 0) return runtime.state
     const frame: TurnFrame = {
       ts: this.nowIso(),

@@ -105,6 +105,17 @@ export function ChevronRightIcon({ className }: { className?: string }): ReactNo
   )
 }
 
+/** Two-line X — the error card's hover dismiss (Cherry blocks/ErrorBlock
+ * close button, R160; drawn to this set's glyph convention). */
+export function CloseIcon({ className }: { className?: string }): ReactNode {
+  return (
+    <Glyph className={className}>
+      <path d="m6 6 12 12" />
+      <path d="m18 6-12 12" />
+    </Glyph>
+  )
+}
+
 /** Person silhouette — the user avatar glyph (chat-02 screenshot's avatar). */
 export function PersonIcon({ className }: { className?: string }): ReactNode {
   return (
@@ -260,6 +271,26 @@ export function CirclePauseIcon({ className }: { className?: string }): ReactNod
     <Glyph className={className}>
       <circle cx="12" cy="12" r="8.5" />
       <path d="M10 9.5v5M14 9.5v5" />
+    </Glyph>
+  )
+}
+
+/** Arrows to the outer corners — the composer's expand corner (Maximize2). */
+export function Maximize2Icon({ className }: { className?: string }): ReactNode {
+  return (
+    <Glyph className={className}>
+      <path d="M15 3h6v6M9 21H3v-6" />
+      <path d="m21 3-7 7M3 21l7-7" />
+    </Glyph>
+  )
+}
+
+/** Arrows to the inner corners — the expand corner's restore (Minimize2). */
+export function Minimize2Icon({ className }: { className?: string }): ReactNode {
+  return (
+    <Glyph className={className}>
+      <path d="M4 14h6v6M20 10h-6V4" />
+      <path d="m14 10 7-7M3 21l7-7" />
     </Glyph>
   )
 }

@@ -8,6 +8,7 @@ export const IPC_CHANNELS = {
   pickFiles: 'platform:pickFiles',
   pickDirectory: 'platform:pickDirectory',
   pickFilePath: 'platform:pickFilePath',
+  captureFrame: 'platform:captureFrame',
   openExternal: 'platform:openExternal',
   revealInFolder: 'platform:revealInFolder',
   copyText: 'platform:copyText',

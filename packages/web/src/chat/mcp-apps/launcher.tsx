@@ -112,7 +112,11 @@ export function useMcpAppEntriesOf(api: Api | null): McpAppEntriesState {
   servers.forEach((server, index) => {
     const listing = toolsQueries[index]
     if (listing === undefined) return
-    const label = serverDisplayName(server, t('app.chat.mcpApps.excelAppName'))
+    const label = serverDisplayName(server, {
+      excel: t('app.chat.mcpApps.excelAppName'),
+      qrsync: t('app.chat.mcpApps.qrsyncAppName'),
+      email: t('app.chat.mcpApps.emailAppName'),
+    })
     if (listing.isError) unlisted.push(label)
     if (listing.isPending) anyListingInFlight = true
     const tools = listing.data?.items ?? []

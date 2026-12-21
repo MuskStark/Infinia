@@ -270,3 +270,75 @@ describe('GET /api/v1/events — socket backpressure (specs/http R46)', () => {
     }
   }, 30_000)
 })
+
+describe('GET /api/v1/events — overflowed live merge during the replay (specs/http R46)', () => {
+  it('does not claim replay-end when live frames had to be dropped during the burst', async () => {
+    // A hydration consumer treats `: replay-end` as the only proof of a
+    // complete history (specs/web R24) and never replays a hydrated session
+    // again. When live frames arriving while the log is being read overflow
+    // the pending budget, history has a HOLE — claiming completeness here
+    // would pin that hole forever, so the connection must end WITHOUT the
+    // boundary and the client replays the whole log again.
+    const bus = new InMemoryEventBus()
+    let active = 0
+    let releaseReplay!: () => void
+    const replayGate = new Promise<void>((resolve) => {
+      releaseReplay = resolve
+    })
+    const app = await createApp({
+      token: 't0k3n',
+      replay: async () => {
+        // One live frame arrives while the log is being read; it alone
+        // overflows the tiny pending budget (droppedLive).
+        bus.publish(bigDelta(1, 4096))
+        await replayGate
+        return [bigDelta(2, 10)]
+      },
+      subscribe: (handler) => {
+        active += 1
+        const remove = bus.subscribe(handler)
+        return () => {
+          active -= 1
+          remove()
+        }
+      },
+      maxPausedBytes: 1024,
+    })
+    // A real loopback connection (the teardown destroys the socket, which
+    // `app.inject` reports as a transport error instead of a payload).
+    await app.listen({ port: 0, host: '127.0.0.1' })
+    const address = app.server.address()
+    if (address === null || typeof address === 'string') throw new Error('no TCP address')
+    const socket = createConnection({ port: address.port, host: '127.0.0.1' })
+    let received = ''
+    socket.on('data', (chunk: Buffer) => {
+      received += chunk.toString('utf8')
+    })
+    const closed = new Promise<void>((resolve) => {
+      socket.on('close', () => resolve())
+    })
+    try {
+      await new Promise<void>((resolve, reject) => {
+        socket.once('connect', () => resolve())
+        socket.once('error', reject)
+      })
+      socket.write(
+        'GET /api/v1/events?sessionId=s_1 HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer t0k3n\r\nAccept: text/event-stream\r\nlast-event-id: 0\r\n\r\n',
+      )
+      // The route subscribes before reading the log: once subscribed, the
+      // live frame published inside `replay()` lands in the pending merge.
+      await vi.waitFor(() => expect(active).toBe(1), { timeout: 5000 })
+      releaseReplay()
+      await vi.waitFor(() => expect(received).toContain('id: 2'), { timeout: 5000 })
+      await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 2000))])
+      // The history frame reached the client, the dropped live frame did not,
+      // and the boundary was never claimed.
+      expect(received).toContain('id: 2')
+      expect(received).not.toContain('id: 1')
+      expect(received).not.toContain(': replay-end')
+    } finally {
+      socket.destroy()
+      await app.close()
+    }
+  }, 15_000)
+})

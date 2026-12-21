@@ -25,6 +25,9 @@ export const PickFilePathRequestSchema = z.strictObject({
   /** MIME types or extensions for the picker filter, e.g. `image/png` or `.xlsx`. */
   accept: z.array(z.string()).optional(),
 })
+// One full-screen JPEG frame for the qrsync App (specs/qrsync R11, S-07 R30b):
+// no parameters — the frame is always the primary display, downscaled main-side.
+export const CaptureFrameRequestSchema = z.strictObject({})
 export const OpenExternalRequestSchema = z.strictObject({ url: z.string() })
 export const RevealInFolderRequestSchema = z.strictObject({ path: z.string().min(1) })
 export const CopyTextRequestSchema = z.strictObject({ text: z.string() })
@@ -65,6 +68,7 @@ export type BootstrapRequest = z.infer<typeof BootstrapRequestSchema>
 export type PickFilesRequest = z.infer<typeof PickFilesRequestSchema>
 export type PickDirectoryRequest = z.infer<typeof PickDirectoryRequestSchema>
 export type PickFilePathRequest = z.infer<typeof PickFilePathRequestSchema>
+export type CaptureFrameRequest = z.infer<typeof CaptureFrameRequestSchema>
 export type OpenExternalRequest = z.infer<typeof OpenExternalRequestSchema>
 export type RevealInFolderRequest = z.infer<typeof RevealInFolderRequestSchema>
 export type CopyTextRequest = z.infer<typeof CopyTextRequestSchema>
@@ -100,6 +104,16 @@ export interface PickDirectoryResponse {
 
 export interface PickFilePathResponse {
   path: string | null
+}
+
+/**
+ * `platform:captureFrame` answer (specs/qrsync R11): one full-screen JPEG of
+ * the primary display as a data URL, with the (downscaled) pixel size.
+ */
+export interface CaptureFrameResponse {
+  jpeg: string
+  width: number
+  height: number
 }
 
 export interface OpenExternalResponse {
@@ -202,6 +216,8 @@ export interface InfiniaDesktopBridge {
   pickDirectory(): Promise<string | null>
   /** Absolute path of one chosen file (null when cancelled); nothing is read (card R9.9, S-20 R28). */
   pickFilePath(opts?: PickFilePathRequest): Promise<string | null>
+  /** One full-screen JPEG frame of the primary display (specs/qrsync R11, S-07 R30b). */
+  captureFrame(): Promise<CaptureFrameResponse>
   openExternal(url: string): Promise<void>
   revealInFolder(path: string): Promise<boolean>
   copyImageToClipboard(blob: Blob): Promise<void>

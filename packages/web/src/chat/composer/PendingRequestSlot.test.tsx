@@ -178,10 +178,18 @@ describe('the pending card replaces the composer box (card U-F §1/§6)', () => 
     expect(wrap.className).toContain('pb-4.5')
     expect(wrap.className).toContain('[&>section]:ml-0')
     expect(wrap.className).toContain('[&>section]:mb-0')
+    // V-V real-render fix (R157 in the slot): the wrapper must NOT strip the
+    // card's own soft frame — the `[&>section]:rounded-none` /
+    // `border-0` overrides used to win the specificity tie and the pending
+    // card (the primary form) rendered square-cornered and borderless.
+    expect(wrap.className).not.toContain('rounded-none')
+    expect(wrap.className).not.toContain('[&>section]:border-0')
     // The SAME ApprovalCard renders inside, with its U-D frame intact.
     const card = wrap.querySelector('[data-part="approval-card"]')
     expect(card?.getAttribute('data-approval-id')).toBe('a_1')
     expect(card?.getAttribute('data-resolved')).toBe('false')
+    expect(card?.className).toContain('rounded-[17px]')
+    expect(card?.className).toContain('border-[0.5px]')
     // The wrapper receives focus when the card appears (the keyboard home).
     expect(document.activeElement).toBe(wrap)
     harness.unmount()

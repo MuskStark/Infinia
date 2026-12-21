@@ -147,9 +147,10 @@ function runSection(kind: RunKind, view: SessionView, entries: TimelineEntry[]):
 
 /**
  * Renders the folded view as a Markdown log: `# title`, a metadata line,
- * then every timeline entry in order. User messages and assistant messages
- * each get a section; adjacent activity / approval / question entries share
- * one section so the list stays readable without dropping entries.
+ * then every timeline entry in order (the context boundary markers skipped,
+ * specs/web R159). User messages and assistant messages each get a section;
+ * adjacent activity / approval / question entries share one section so the
+ * list stays readable without dropping entries.
  */
 export function buildSessionMarkdown(view: SessionView, meta: SessionMarkdownMeta): string {
   const lines: string[] = [`# ${meta.title}`, '', t('app.chat.menu.export.meta', { at: meta.generatedAt, id: meta.sessionId }), '']
@@ -166,6 +167,12 @@ export function buildSessionMarkdown(view: SessionView, meta: SessionMarkdownMet
     }
     if (entry.kind === 'message') {
       sections.push(messageSection(entry.partIds, view.parts))
+      index += 1
+      continue
+    }
+    // Card V-G (specs/web R159): the context boundary is the transcript's
+    // visual divider, not exportable content — the log skips it.
+    if (entry.kind === 'context-boundary') {
       index += 1
       continue
     }

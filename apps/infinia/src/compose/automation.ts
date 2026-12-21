@@ -1,4 +1,4 @@
-import type { NotificationService, ScheduleService, SettingsService, ToolRegistry } from '@infinia/v2-agent'
+import type { NotificationService, ProviderService, ScheduleService, SettingsService, ToolRegistry } from '@infinia/v2-agent'
 import type { Clock, Logger, SandboxLevel, StorePort } from '@infinia/v2-protocol'
 import type { InMemoryEventBus, ScheduleRoutesDeps } from '@infinia/v2-server'
 import type { WorkflowBudgetSources } from './workflow-budget.js'
@@ -6,7 +6,7 @@ import type { WorkflowBudgetSources } from './workflow-budget.js'
 import { wireSchedules } from './schedules.js'
 import { wireWebhooks } from './webhooks.js'
 import type { WiredWebhooks } from './webhooks.js'
-import { wireWorkflows } from './workflows.js'
+import { createDefaultModelResolver, wireWorkflows } from './workflows.js'
 import type { WiredWorkflows } from './workflows.js'
 
 /**
@@ -40,6 +40,8 @@ export interface AutomationWiring {
   budget: WorkflowBudgetSources
   /** The settings document service behind `client.webhookBaseUrl` (card W2). */
   settings: SettingsService
+  /** R26: the provider service the `llm` steps' default-model resolver reads. */
+  providers: ProviderService
 }
 
 export interface WiredAutomation {
@@ -68,6 +70,8 @@ export function wireAutomation(wiring: AutomationWiring): WiredAutomation {
     bus: wiring.bus,
     defaultSandboxRef: wiring.defaultSandboxRef,
     budget: wiring.budget,
+    // R26: `llm` steps stream the settings default model (R11 leg 2).
+    resolveModel: createDefaultModelResolver(wiring.providers),
     onRunFrame: (frame, trigger) => {
       const schedules = scheduleRef.current
       if (schedules !== null) void schedules.onRunEvent(frame, trigger)

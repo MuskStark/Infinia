@@ -3,13 +3,18 @@ import type { JsonValue, WorkflowGraphConditionOp } from '@infinia/v2-protocol'
 import { isPlainObject } from './model.js'
 
 /**
- * Condition truth table (S-10 §条件真值表, card R2.8b). Operands arrive
+ * Condition truth table (S-10 §条件真值表, card R2.8b; R27〔2026-12-15 补〕
+ * adds `not_contains`/`starts_with`/`ends_with`/`not_exists`). Operands arrive
  * already template-resolved; this module only decides. Conversion rules:
  * "convertible to a finite number" covers finite numbers, booleans and
  * numeric strings without surrounding whitespace (so `"7 "` never equals 5
  * numerically); arrays, objects and null never convert. Otherwise `eq` falls
  * back to deep JSON equality and the ordering operators compare string pairs
- * by code points, answering false for anything else.
+ * by code points, answering false for anything else. The string ops
+ * (`contains`/`not_contains`/`starts_with`/`ends_with`) decide on string
+ * pairs — `contains`/`not_contains` also accept an array left (deep element
+ * membership) — and answer false for any other operand shape; the existence
+ * ops are `left !== null` / its negation.
  */
 
 /** One condition with both sides already resolved from templates. */
@@ -67,13 +72,24 @@ function compareOrdering(left: JsonValue, op: 'gt' | 'ge' | 'lt' | 'le', right: 
   return op === 'gt' ? outcome > 0 : op === 'ge' ? outcome >= 0 : op === 'lt' ? outcome < 0 : outcome <= 0
 }
 
+/** The `contains` half of the string ops: substring or deep array membership. */
+function containsMatch(left: JsonValue, right: JsonValue): boolean {
+  if (typeof left === 'string' && typeof right === 'string') return left.includes(right)
+  if (Array.isArray(left)) {
+    return left.some((item) => deepEqual(item as JsonValue, right))
+  }
+  return false
+}
+
 /** The truth-table entry point: `true` walks `then`, `false` walks `else`. */
 export function evaluateCondition(condition: ResolvedCondition): boolean {
   const { left, op } = condition
   const right = condition.right
-  // Only `exists` may omit `right` (BAD_EXPR keeps the rest out at compile
-  // time); a missing operand on the other ops answers false defensively.
+  // Only `exists` / `not_exists` may omit `right` (BAD_EXPR keeps the rest
+  // out at compile time); a missing operand on the other ops answers false
+  // defensively.
   if (op === 'exists') return left !== null
+  if (op === 'not_exists') return left === null
   if (right === undefined) return false
   switch (op) {
     case 'eq': {
@@ -89,12 +105,13 @@ export function evaluateCondition(condition: ResolvedCondition): boolean {
     case 'lt':
     case 'le':
       return compareOrdering(left, op, right)
-    case 'contains': {
-      if (typeof left === 'string' && typeof right === 'string') return left.includes(right)
-      if (Array.isArray(left)) {
-        return left.some((item) => deepEqual(item as JsonValue, right))
-      }
-      return false
-    }
+    case 'contains':
+      return containsMatch(left, right)
+    case 'not_contains':
+      return !containsMatch(left, right)
+    case 'starts_with':
+      return typeof left === 'string' && typeof right === 'string' && left.startsWith(right)
+    case 'ends_with':
+      return typeof left === 'string' && typeof right === 'string' && left.endsWith(right)
   }
 }

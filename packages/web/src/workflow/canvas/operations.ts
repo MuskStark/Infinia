@@ -34,12 +34,13 @@ export type EdgePortInput = WorkflowGraphEdge['fromPort']
 
 /**
  * Refusal and lookup-failure codes of the document operations. The first five
- * are the R17 edge refusals (plus start removal from R17's delete rule);
+ * plus `EDGE_TO_START` (2026-12-16) are the R17 edge refusals (plus start removal from R17's delete rule);
  * `UNKNOWN_NODE`/`UNKNOWN_EDGE` report ids that are not in the document.
  */
 export type OperationError =
   | 'START_REQUIRED'
   | 'EDGE_TO_NOTE'
+  | 'EDGE_TO_START'
   | 'EDGE_TO_SELF'
   | 'PORT_TAKEN'
   | 'EDGE_CYCLE'
@@ -99,6 +100,8 @@ function defaultNode(id: string, type: NodeKind, position: WorkflowGraphPosition
       return { id, type, inputs: [], position }
     case 'tool':
       return { id, type, tool: '', params: {}, position }
+    case 'llm':
+      return { id, type, prompt: '', position }
     case 'condition':
       return { id, type, expr: { left: '', op: 'eq', right: '' }, position }
     case 'note':
@@ -112,6 +115,8 @@ function withPosition(node: WorkflowGraphNode, position: WorkflowGraphPosition):
     case 'start':
       return { ...node, position }
     case 'tool':
+      return { ...node, position }
+    case 'llm':
       return { ...node, position }
     case 'condition':
       return { ...node, position }
@@ -141,6 +146,13 @@ function mergeNode(node: WorkflowGraphNode, patch: NodePatch): WorkflowGraphNode
       if (patch.params !== undefined) next.params = { ...patch.params }
       if (patch.timeoutMs !== undefined) next.timeoutMs = patch.timeoutMs
       if (patch.onFailure !== undefined) next.onFailure = patch.onFailure
+      return next
+    }
+    case 'llm': {
+      // Llm fields live in the node itself; the inspector replaces the whole
+      // node (onReplaceNode), so the patch only carries the shared label.
+      const next = { ...node }
+      if (patch.label !== undefined) next.label = patch.label
       return next
     }
     case 'condition': {
@@ -228,7 +240,7 @@ export function removeEdge(doc: EditorDocumentData, index: number): OperationRes
  */
 function normalizedPort(source: WorkflowGraphNode, fromPort: EdgePortInput): 'out' | 'then' | 'else' | null {
   if (source.type === 'condition') return fromPort === 'then' || fromPort === 'else' ? fromPort : null
-  if (source.type === 'start' || source.type === 'tool') {
+  if (source.type === 'start' || source.type === 'tool' || source.type === 'llm') {
     return fromPort === undefined || fromPort === 'out' ? 'out' : null
   }
   return null
@@ -244,7 +256,7 @@ function successorsOf(graph: WorkflowGraph): Map<string, string[]> {
   }
   for (const edge of graph.edges) push(edge.from, edge.to)
   for (const node of graph.nodes) {
-    const onFailure = node.type === 'tool' ? node.onFailure : undefined
+    const onFailure = node.type === 'tool' || node.type === 'llm' ? node.onFailure : undefined
     if (typeof onFailure === 'object') push(node.id, onFailure.goto)
   }
   return successors
@@ -280,6 +292,8 @@ function checkEdge(graph: WorkflowGraph, from: string, fromPort: EdgePortInput, 
   const target = graph.nodes.find((node) => node.id === to)
   if (source === undefined || target === undefined) return { ok: false, error: 'UNKNOWN_NODE' }
   if (source.type === 'note' || target.type === 'note') return { ok: false, error: 'EDGE_TO_NOTE' }
+  // The start node only has an output: nothing runs before it.
+  if (target.type === 'start') return { ok: false, error: 'EDGE_TO_START' }
   if (from === to) return { ok: false, error: 'EDGE_TO_SELF' }
   const port = normalizedPort(source, fromPort)
   if (port === null) return { ok: false, error: 'FROM_PORT_UNKNOWN' }

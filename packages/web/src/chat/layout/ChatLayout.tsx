@@ -198,7 +198,15 @@ export function ChatLayout({
     >
       {/* R151 ②: 对话列表位置=右侧 renders the list bar after the main column. */}
       {listOnRight ? null : listBar}
-      <section className="relative flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t('app.chat.main.aria')}>
+      {/* `chat-stage` is the composer resize cap's measure host (R155: the
+          ceiling is half the chat column's height, Cherry's composer stage) —
+          V-V real-render fix: measured off the composer's own column the cap
+          collapsed to ~3 lines and the handle barely moved. */}
+      <section
+        data-part="chat-stage"
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+        aria-label={t('app.chat.main.aria')}
+      >
         <ChatHeader
           title={title}
           modelLabel={modelLabel}
@@ -209,23 +217,31 @@ export function ChatLayout({
           workspaceToggle={workspaceToggle}
           sessionMenu={sessionMenu}
         />
-        <div
-          data-slot="messages"
-          role="region"
-          aria-label={t('app.chat.messages.label')}
-          // R127 ① (card R9.3, replacing R102's padding-on-the-region): the
-          // scroll region carries no horizontal padding — the scrollbar sits
-          // at the panel's right edge, OUTSIDE the narrow column; the 24px
-          // side padding (Cherry's CHAT_SIDE_PADDING_PX = 24, NarrowLayout
-          // px-6) lives on the column itself ([data-part="message-list"]
-          // above, [data-part="chat-composer-column"] below).
-          className="min-h-0 flex-1 overflow-y-auto"
-        >
-          {/* 〔2026-12-13 补 · 代码审查〕: the reconnecting banner rides the
-              top of the scroll region — non-blocking (pointer-events-none),
-              gone the moment the pump is open again. */}
-          <ConnectionBanner />
-          {messages ?? null}
+        {/* The stage wrapper is `relative` and holds the scroll region: the
+            transcript's floating chrome (the R156 scroll-to-bottom layer)
+            anchors to THIS box — its bottom edge is the transcript's bottom,
+            just above the composer dock, not the section bottom that sits
+            UNDER the z-10 composer wrap. V-V real-render fix: anchored to the
+            section the button painted behind the composer and never showed. */}
+        <div className="relative min-h-0 min-w-0 flex-1">
+          <div
+            data-slot="messages"
+            role="region"
+            aria-label={t('app.chat.messages.label')}
+            // R127 ① (card R9.3, replacing R102's padding-on-the-region): the
+            // scroll region carries no horizontal padding — the scrollbar sits
+            // at the panel's right edge, OUTSIDE the narrow column; the 24px
+            // side padding (Cherry's CHAT_SIDE_PADDING_PX = 24, NarrowLayout
+            // px-6) lives on the column itself ([data-part="message-list"]
+            // above, [data-part="chat-composer-column"] below).
+            className="h-full overflow-y-auto"
+          >
+            {/* 〔2026-12-13 补 · 代码审查〕: the reconnecting banner rides the
+                top of the scroll region — non-blocking (pointer-events-none),
+                gone the moment the pump is open again. */}
+            <ConnectionBanner />
+            {messages ?? null}
+          </div>
         </div>
         {/* `z-10`: the composer sits above the message scroll area so the
             pop-up menus opened from its toolbar (the 「＋」 menu, which grows

@@ -145,6 +145,33 @@ describe('QuestionSchema', () => {
   })
 })
 
+// 〔2026-12-15 补 · card V-F〕: `choices[].description` is the optional 1–500
+// char user-facing supplement (builtin.md §ask-user 〔2026-12-15 补〕, specs/
+// http Question resource table) — carried verbatim on the resource and the
+// `question.asked` frame; strictObject keeps rejecting unknown fields.
+describe('QuestionChoiceSchema description (card V-F, builtin.md §ask-user 2026-12-15)', () => {
+  it('accepts a choice with a 1–500 char description and keeps it on the question', () => {
+    const described = { ...QUESTION, choices: [{ id: 'c_1', label: '方案一', description: '零配置的单文件数据库' }] }
+    const parsed = QuestionSchema.safeParse(described)
+    expect(parsed.success).toBe(true)
+    if (parsed.success) expect(parsed.data.choices[0]?.description).toBe('零配置的单文件数据库')
+    expect(QuestionSchema.safeParse({ ...QUESTION, choices: [{ id: 'c_1', label: 'A', description: 'x'.repeat(500) }] }).success).toBe(true)
+  })
+
+  it('accepts choices without a description (unchanged shape)', () => {
+    expect(QuestionSchema.safeParse(QUESTION).success).toBe(true)
+  })
+
+  it('rejects an empty and an over-500-char description', () => {
+    expect(QuestionSchema.safeParse({ ...QUESTION, choices: [{ id: 'c_1', label: 'A', description: '' }] }).success).toBe(false)
+    expect(QuestionSchema.safeParse({ ...QUESTION, choices: [{ id: 'c_1', label: 'A', description: 'x'.repeat(501) }] }).success).toBe(false)
+  })
+
+  it('still rejects unknown fields on a choice (strictObject)', () => {
+    expect(QuestionSchema.safeParse({ ...QUESTION, choices: [{ id: 'c_1', label: 'A', hint: 'x' }] }).success).toBe(false)
+  })
+})
+
 // R42〔2026-12-04 补〕: batch questions carry the additive optional group
 // fields on the same resource (the `question.asked` frame rides QuestionSchema
 // verbatim), so older clients keep parsing group-less questions unchanged.

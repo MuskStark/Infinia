@@ -60,9 +60,15 @@ describe('chat layout bounds (specs/web R40)', () => {
     )
     const messages = container.querySelector('[data-slot="messages"]')
     if (messages === null) throw new Error('messages region missing')
-    // The transcript scrolls under its own container (flex-1 min-h-0).
-    expect(messages.className).toContain('flex-1')
-    expect(messages.className).toContain('min-h-0')
+    // The transcript scrolls under its own container. V-V: the region sits
+    // inside a `relative` bounded wrapper (min-h-0 flex-1) — the stage the
+    // floating scroll-to-bottom layer anchors to, whose bottom edge is the
+    // transcript's, just above the composer — and the region fills it.
+    const stage = messages.parentElement
+    expect(stage?.className).toContain('relative')
+    expect(stage?.className).toContain('flex-1')
+    expect(stage?.className).toContain('min-h-0')
+    expect(messages.className).toContain('h-full')
     expect(messages.className).toContain('overflow-y-auto')
     const composer = container.querySelector('[data-testid="composer-slot"]')
     if (composer === null) throw new Error('composer slot missing')
@@ -90,10 +96,13 @@ describe('transcript column padding (specs/web R102 → R127, card R9.3)', () =>
     const messages = container.querySelector('[data-slot="messages"]')
     if (messages === null) throw new Error('messages region missing')
     // R127 ① (E244): no horizontal padding on the region — the column
-    // ([data-part="message-list"]) owns the 24px now.
+    // ([data-part="message-list"]) owns the 24px now. V-V: the region fills
+    // its bounded stage wrapper (h-full) and scrolls internally.
     expect(messages.className).not.toContain('px-6')
-    expect(messages.className).toContain('flex-1')
-    expect(messages.className).toContain('min-h-0')
+    const stage = messages.parentElement
+    expect(stage?.className).toContain('flex-1')
+    expect(stage?.className).toContain('min-h-0')
+    expect(messages.className).toContain('h-full')
     expect(messages.className).toContain('overflow-y-auto')
   })
 

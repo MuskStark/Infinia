@@ -86,7 +86,11 @@ export interface SessionModelAndSandbox {
   hasModel: boolean
   /** True while a model/sandbox/reasoning/mode PATCH is in flight. */
   pending: boolean
-  changeModel(modelId: string): void
+  /**
+   * Card V-F (audit's 10th known gap): `null` follows the session default —
+   * the picker's follow-default row fires it and it PATCHes `{model: null}`.
+   */
+  changeModel(modelId: string | null): void
   changeSandbox(sandbox: SandboxLevel, confirmed: boolean): void
   changeReasoningEffort(effort: ReasoningEffort | null): void
   changeMode(mode: SessionMode): void
@@ -131,9 +135,12 @@ export function useSessionModelAndSandbox(sessionId: string): SessionModelAndSan
     void queryClient.invalidateQueries({ queryKey: SESSIONS_QUERY_KEY })
   }
 
+  // Card V-F (audit's 10th known gap): the follow-default pick clears the
+  // override — `null` PATCHes `{model: null}` (the schema is nullable) and
+  // the optimistic cache flips the pill to 跟随默认; rollback as today.
   const changeModel = useMutation({
-    mutationFn: (modelId: string) => api.sessions.updateSession(sessionId, { model: modelId }),
-    onMutate: async (modelId: string) => {
+    mutationFn: (modelId: string | null) => api.sessions.updateSession(sessionId, { model: modelId }),
+    onMutate: async (modelId: string | null) => {
       await queryClient.cancelQueries({ queryKey: sessionQueryKey(sessionId) })
       const previous = queryClient.getQueryData<Session>(sessionQueryKey(sessionId))
       queryClient.setQueryData<Session>(sessionQueryKey(sessionId), (current) =>
@@ -141,7 +148,7 @@ export function useSessionModelAndSandbox(sessionId: string): SessionModelAndSan
       )
       return { previous }
     },
-    onError: (_error: ApiError, _modelId: string, context) => {
+    onError: (_error: ApiError, _modelId: string | null, context) => {
       rollback(context)
       toast.error(t('app.chat.picker.model.changeFailed'))
     },
@@ -221,7 +228,7 @@ export function useSessionModelAndSandbox(sessionId: string): SessionModelAndSan
     mode: session?.mode ?? 'default',
     hasModel: (session?.model ?? null) !== null || (settingsQuery.data ?? null) !== null,
     pending: changeModel.isPending || changeSandbox.isPending || changeReasoningEffort.isPending || changeMode.isPending,
-    changeModel: (modelId: string) => changeModel.mutate(modelId),
+    changeModel: (modelId: string | null) => changeModel.mutate(modelId),
     changeSandbox: (sandbox: SandboxLevel, confirmed: boolean) => changeSandbox.mutate({ sandbox, confirmed }),
     changeReasoningEffort: (effort: ReasoningEffort | null) => changeReasoningEffort.mutate(effort),
     changeMode: (mode: SessionMode) => changeMode.mutate(mode),

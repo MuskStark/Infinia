@@ -10,7 +10,7 @@ import type { Workspace } from '@infinia/v2-protocol'
 import { InMemoryEventBus } from '@infinia/v2-server'
 
 import { createComposedApp } from './compose/app.js'
-import { createTranslateSeam } from './compose/model-roles.js'
+import { createSuggestSeam, createTranslateSeam } from './compose/model-roles.js'
 import type { ComposedApp, ComposeOptions } from './compose/contracts.js'
 
 export type { ComposedApp, ComposeOptions } from './compose/contracts.js'
@@ -181,6 +181,9 @@ export function compose(options: ComposeOptions = {}): ComposedApp {
     // Card R10.19 (specs/packages R10): package servers run their script
     // entries through this host's Node.
     nodeExecutable: () => process.execPath,
+    // specs/mail (S-28): the mail builtin keeps its credential key file
+    // under `<dataDir>/mail/`.
+    dataDir,
   })
   // The session stack: prompt/recovery/loader providers, log service, session
   // orchestrator, memory-extraction scheduler — see `compose/agent-stack.ts`.
@@ -256,6 +259,7 @@ export function compose(options: ComposeOptions = {}): ComposedApp {
     notificationsRef: extensionRefs.notifications,
     budget: budgetSources,
     settings,
+    providers,
   })
   // The message entries consult the very same check (R20 同一策略、同一用量来源).
   sessionBudgetRef.current = automation.workflows.budgetCheck
@@ -314,6 +318,8 @@ export function compose(options: ComposeOptions = {}): ComposedApp {
       skillTransfer,
       // specs/settings R43: 翻译模型 → 快速模型 → 默认模型.
       translate: createTranslateSeam(providers, extensionRefs.models),
+      // specs/http R47 (card W-A): 快速模型 → 默认模型 only.
+      suggest: createSuggestSeam(providers, extensionRefs.models),
       clock,
       logs,
       sessions,

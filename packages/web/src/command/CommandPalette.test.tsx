@@ -47,7 +47,8 @@ describe('CommandPalette', () => {
     expect(screen.getByText('新建会话')).toBeTruthy()
 
     fireEvent.click(screen.getByText('Flow'))
-    await waitFor(() => expect(app.location()).toBe('/workflows'))
+    // R40: the page entry is the canvas entry route.
+    await waitFor(() => expect(app.location()).toBe('/flow'))
     expect(app.requests).toHaveLength(0) // page jump needs no API
     app.unmount()
   })
@@ -153,7 +154,7 @@ describe('CommandPalette', () => {
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     await waitFor(() => expect(selected()).toBe('Flow'))
     fireEvent.keyDown(input, { key: 'Enter' })
-    await waitFor(() => expect(app.location()).toBe('/workflows'))
+    await waitFor(() => expect(app.location()).toBe('/flow'))
     app.unmount()
   })
 

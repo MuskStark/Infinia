@@ -5,7 +5,7 @@
 // The calls themselves are spied and the scroll geometry stubbed: jsdom has
 // no layout, so the observable contract is WHEN `scrollToBottom` fires and
 // on which element.
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initialView, reduce, type Event, type SessionView } from '@infinia/v2-client'
 
@@ -17,7 +17,8 @@ import { MessageList } from './MessageList.js'
 vi.mock('../layout/scroll.js', () => {
   // Spy on scrollToBottom; the follower state machine is mirrored here
   // (the real one cannot be importActual'd — its internal scrollToBottom
-  // binding would bypass the spy). Same 4px bottom tolerance as scroll.ts.
+  // binding would bypass the spy). Same 4px bottom tolerance as scroll.ts,
+  // plus the `pinned()` getter card V-C exposed for the scroll button.
   const BOTTOM_SLACK_PX = 4
   const scrollToBottom = vi.fn()
   const createBottomFollower = () => {
@@ -29,6 +30,7 @@ vi.mock('../layout/scroll.js', () => {
       sync: (element: HTMLElement): void => {
         pinned = element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_SLACK_PX
       },
+      pinned: () => pinned,
     }
   }
   return { scrollToBottom, createBottomFollower }
@@ -128,7 +130,9 @@ describe('stick-to-bottom while history hydrates (specs/web R40)', () => {
     Object.defineProperty(scroller, 'scrollHeight', { value: 2000, configurable: true })
     Object.defineProperty(scroller, 'clientHeight', { value: 400, configurable: true })
     Object.defineProperty(scroller, 'scrollTop', { value: 1200, configurable: true })
-    scroller.dispatchEvent(new Event('scroll'))
+    act(() => {
+      scroller.dispatchEvent(new Event('scroll'))
+    })
     scrollMock.mockClear()
 
     act(() => {
@@ -139,7 +143,9 @@ describe('stick-to-bottom while history hydrates (specs/web R40)', () => {
 
     // Scrolling back to the bottom re-arms the follow.
     Object.defineProperty(scroller, 'scrollTop', { value: 1596, configurable: true })
-    scroller.dispatchEvent(new Event('scroll'))
+    act(() => {
+      scroller.dispatchEvent(new Event('scroll'))
+    })
     scrollMock.mockClear()
     act(() => {
       view = reduce(view, messageDelta('t_1', 'm_1', 'text', ' 尾随一句。'))
@@ -147,5 +153,84 @@ describe('stick-to-bottom while history hydrates (specs/web R40)', () => {
     rerenderInScroller(app, view)
     expect(scrollMock).toHaveBeenCalledTimes(1)
     expect(scrollMock.mock.calls[0]?.[0]).toBe(scroller)
+  })
+})
+
+/*
+ * Card V-C (specs/web R156 · E279, audit 1.15; Cherry MessageVirtualList
+ * ScrollToBottomButton — measurements only): while R40's pin is disarmed
+ * (beyond the 4px slack) and the timeline is non-empty, a centred floating
+ * 「回到底部」 button appears at the bottom of the message column; clicking
+ * drives the existing scrollToBottom seam and the follower's next `sync`
+ * re-arms the pin, which hides the button again.
+ */
+describe('scroll-to-bottom button (specs/web R156 · E279, card V-C)', () => {
+  /** The same hydrating turn as above, pre-folded. */
+  function framedView(): SessionView {
+    let view: SessionView = initialView
+    for (const event of historyFrames()) view = reduce(view, event)
+    return view
+  }
+
+  /** Stubs the scroller geometry jsdom lacks and fires one scroll event. */
+  function scrollInScroller(scroller: Element, scrollTop: number): void {
+    Object.defineProperty(scroller, 'scrollHeight', { value: 2000, configurable: true })
+    Object.defineProperty(scroller, 'clientHeight', { value: 400, configurable: true })
+    Object.defineProperty(scroller, 'scrollTop', { value: scrollTop, configurable: true })
+    act(() => {
+      scroller.dispatchEvent(new Event('scroll'))
+    })
+  }
+
+  it('stays hidden while the follower is pinned and never renders on the empty state', () => {
+    renderInScroller(framedView())
+    expect(document.querySelector('[data-part="scroll-to-bottom-button"]')).toBeNull()
+    cleanup()
+    renderInScroller(initialView)
+    expect(document.querySelector('[data-part="scroll-to-bottom-button"]')).toBeNull()
+    expect(document.querySelector('[data-part="scroll-to-bottom-button-layer"]')).toBeNull()
+  })
+
+  it('appears centred at the bottom once a sync reads away from the bottom (E279 ①)', () => {
+    const app = renderInScroller(framedView())
+    const scroller = app.container.querySelector('[data-slot="messages"]')
+    if (scroller === null) throw new Error('scroll container missing')
+    scrollInScroller(scroller, 1200)
+    const layer = document.querySelector<HTMLElement>('[data-part="scroll-to-bottom-button-layer"]')
+    if (layer === null) throw new Error('scroll button layer missing')
+    // Absolutely positioned against the message column's wrapper (Cherry's
+    // `absolute inset-x-0 flex justify-center` layer), above the composer
+    // area, at `max(24px, the list's bottom padding)` (Cherry
+    // scrollToBottomButtonBottomOffset; our list bottom padding is pb-3).
+    expect(layer.className).toContain('absolute')
+    expect(layer.className).toContain('inset-x-0')
+    expect(layer.className).toContain('justify-center')
+    expect(layer.style.bottom).toBe('max(24px, 0.75rem)')
+    const button = document.querySelector('[data-part="scroll-to-bottom-button"]')
+    if (button === null) throw new Error('scroll button missing')
+    // Cherry's 36px round outline button: ArrowDown glyph + translucent
+    // blurred surface + the two-layer shadow carrier class.
+    expect(button.className).toContain('h-9 w-9 rounded-full')
+    expect(button.className).toContain('backdrop-blur-sm')
+    expect(button.className).toContain('infinia-scroll-to-bottom')
+    expect(button.getAttribute('aria-label')).toBe('回到底部')
+    expect(button.querySelector('svg path')?.getAttribute('d')).toContain('M12 5')
+  })
+
+  it('clicking scrolls to the bottom and the next sync re-arms the pin and hides the button (E279 ③)', () => {
+    const app = renderInScroller(framedView())
+    const scroller = app.container.querySelector('[data-slot="messages"]')
+    if (scroller === null) throw new Error('scroll container missing')
+    scrollInScroller(scroller, 1200)
+    const button = document.querySelector('[data-part="scroll-to-bottom-button"]')
+    if (button === null) throw new Error('scroll button missing')
+    scrollMock.mockClear()
+    fireEvent.click(button)
+    expect(scrollMock).toHaveBeenCalledTimes(1)
+    expect(scrollMock.mock.calls[0]?.[0]).toBe(scroller)
+    // The programmatic scroll fires a scroll event in the browser; the
+    // follower's normal sync re-arms the pin and the button disappears.
+    scrollInScroller(scroller, 1600)
+    expect(document.querySelector('[data-part="scroll-to-bottom-button"]')).toBeNull()
   })
 })

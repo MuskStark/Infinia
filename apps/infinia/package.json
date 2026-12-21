@@ -1,6 +1,6 @@
 {
   "name": "@infinia/v2-infinia",
-  "version": "0.1.0-preview.2",
+  "version": "0.2.0-alpha.1",
   "type": "module",
   "private": true,
   "bin": {

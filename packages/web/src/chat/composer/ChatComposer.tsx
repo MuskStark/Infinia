@@ -39,6 +39,8 @@ import { ContextCompactionNotice, ContextUsageControl } from './ContextUsage.js'
 import { ComposerChips, type ComposerChip, type ReferenceChip, type UploadChip } from './AttachmentChips.js'
 import { PendingRequestSlot } from './PendingRequestSlot.js'
 import { oldestPendingRequestOf } from './pendingRequests.js'
+import { PromptSuggestionGhost } from './PromptSuggestionGhost.js'
+import { handleSuggestionKeyDown, usePromptSuggestion } from './usePromptSuggestion.js'
 import { TriggerPanel, type TriggerItem } from './TriggerPanel.js'
 import { detectTrigger } from './detectTrigger.js'
 import { useEnabledSkills, useWorkspaceFiles } from './usePanelData.js'
@@ -48,11 +50,11 @@ import { QueueStrip } from './QueueStrip.js'
 import { scrollToBottom } from '../layout/scroll.js'
 import { useMcpAppEntries, useMcpAppLauncherStore } from '../mcp-apps/launcher.js'
 import { useApi } from '../session/api.js'
-import { useChatPrefsStore } from '../../state/chatPrefs.js'
+import { chatPrefsToClientKeys, useChatPrefsStore } from '../../state/chatPrefs.js'
 import { CLIENT_KEYS, patchClientKeys } from '../../settings/clientSettings.js'
 import { NEW_SESSION_DRAFT_ID, draftOf, useDraftStore } from '../session/draftStore.js'
 import { SESSIONS_QUERY_KEY, useChatSettingsQuery, useSessionQuery } from '../session/queries.js'
-import { useSessionView } from '../session/viewStore.js'
+import { useSessionView, useSessionViewHydrated } from '../session/viewStore.js'
 import { useClientPreferences } from '../../settings/queries.js'
 import { usePlatform } from '../../platform/PlatformProvider.js'
 import { readHostBootstrap } from '../../app/host.js'
@@ -145,8 +147,26 @@ export function ChatComposer({ sessionId, uploader }: ChatComposerProps): ReactN
 
   const panelOpen = dismissed === false && trigger !== null && panelItems.length > 0
 
+  const suggestion = usePromptSuggestion({
+    sessionId, draft, view,
+    hydrated: useSessionViewHydrated(sessionId),
+    enabled: useChatPrefsStore((state) => state.prefs.promptSuggestion),
+    fetchSuggestion: (id, signal) => api.sessions.suggest(id, { signal }).then((answer) => answer.text),
+  })
+
   const interceptKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
-    if (!panelOpen) return false
+    if (!panelOpen) {
+      // R161: the ghost's keys; the panel's own keys keep coming first.
+      return handleSuggestionKeyDown(event, {
+        text: suggestion.text, draftEmpty: draft === '', panelOpen,
+        // Composer's own guard already returns on composition; the event's
+        // flag keeps the handler's contract honest (R161: IME keys are the
+        // input method's, never the ghost's).
+        composing: event.nativeEvent.isComposing,
+        accept: (text) => { setDraft(draftKey, text) },
+        dismiss: suggestion.dismiss,
+      })
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       setActiveIndex((index) => Math.min(index + 1, panelItems.length - 1))
@@ -348,6 +368,19 @@ export function ChatComposer({ sessionId, uploader }: ChatComposerProps): ReactN
   // R151 ②: 上下文用量显示格式 rides the chatPrefs store (exact = counts).
   const contextUsageFormat = useChatPrefsStore((state) => state.prefs.contextUsageFormat)
 
+  // R155: the composer's custom height — read back from the chatPrefs store
+  // (boot-synced from the client group), written the same R151 seam as the
+  // settings rows: store first, then the wholesale client PATCH; a failed
+  // save only toasts, the local choice stands.
+  const composerHeight = useChatPrefsStore((state) => state.prefs.composerHeight)
+  const setPrefs = useChatPrefsStore((state) => state.setPrefs)
+  const changeComposerHeight = (height: number | null): void => {
+    setPrefs({ composerHeight: height })
+    patchClientKeys(api, chatPrefsToClientKeys({ composerHeight: height })).catch(() => {
+      toast.error(t('app.chat.composer.heightSaveFailed'))
+    })
+  }
+
   // specs/settings R34 / specs/web R149 〔2026-12-13 补 · 代码审查〕: the
   // web-search globe is live once a SearXNG provider is configured; the
   // toggle persists client.webSearch.enabled (the search adapter route
@@ -413,6 +446,14 @@ export function ChatComposer({ sessionId, uploader }: ChatComposerProps): ReactN
             status={composerStatusOf(view.status)}
             disabledReason={disabledReason}
             sendKey={sendKey}
+            // R161: the placeholder stays suppressed while the ghost shows.
+            placeholder={suggestion.text !== '' ? '' : undefined}
+            onIntakeFiles={addFiles}
+            composerHeight={composerHeight}
+            onComposerHeightChange={changeComposerHeight}
+            onSendRejected={(reason) => {
+              if (reason === 'empty') toast.error(t('app.chat.composer.send.empty'))
+            }}
             onOpenSettings={() => {
               void navigate({ to: '/settings/$section', params: { section: 'chat' } })
             }}
@@ -450,6 +491,7 @@ export function ChatComposer({ sessionId, uploader }: ChatComposerProps): ReactN
               },
             }}
           />
+          {suggestion.text !== '' ? <PromptSuggestionGhost text={suggestion.text} acceptLabel={t('app.chat.composer.suggestion.accept')} /> : null}
         </div>
       )}
     </div>

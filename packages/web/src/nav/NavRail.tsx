@@ -100,8 +100,10 @@ function ThemeToggleButton(): ReactNode {
 function isCurrent(item: NavItemData, pathname: string): boolean {
   if (item.to === null) return false
   if (item.match === 'exact') return pathname === item.to
+  // The item's own address counts too: the 「工作流」 entry (`/flow`) resolves
+  // to a `/workflows/…` route but is itself where the user landed (R40).
   const base = item.matchBase ?? item.to
-  return pathname === base || pathname.startsWith(`${base}/`)
+  return pathname === item.to || pathname === base || pathname.startsWith(`${base}/`)
 }
 
 /** Links answer Enter natively; Space is added so both keys activate. */

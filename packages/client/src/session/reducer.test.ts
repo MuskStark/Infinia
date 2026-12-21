@@ -418,6 +418,8 @@ describe('reduce', () => {
       expect(view.questions.q_1?.groupId).toBeUndefined()
       expect(view.questions.q_1?.header).toBeUndefined()
     })
+    // Card V-F's choice-description fold lives in reducer.questionDescriptions.test.ts
+    // (moved to keep this file under the 500-line rule).
   })
 
   describe('replay', () => {

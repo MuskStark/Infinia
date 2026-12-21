@@ -11,6 +11,7 @@ import {
   matchesSessionQuery,
   selectVisibleSessions,
   sortByPinnedThenRecency,
+  titleMatchesQuery,
 } from './grouping.js'
 
 const NOW = new Date('2026-12-02T15:00:00')
@@ -107,6 +108,31 @@ describe('matchesSessionQuery', () => {
   })
 })
 
+// Card W-E (specs/web R164): the sidebar search filters TITLES only — no
+// model fallback, unlike matchesSessionQuery whose wider contract (the old
+// local pipeline) stays untouched.
+describe('titleMatchesQuery', () => {
+  const session = makeSession({ title: '部署脚本排查', model: 'DeepSeek-V4', updatedAt: iso(NOW) })
+
+  it('matches the title case-insensitively', () => {
+    expect(titleMatchesQuery(session, '脚本')).toBe(true)
+    expect(titleMatchesQuery(session, '部署')).toBe(true)
+  })
+  it('trims the query before matching', () => {
+    expect(titleMatchesQuery(session, '  脚本  ')).toBe(true)
+  })
+  it('an empty (or blank) query matches everything', () => {
+    expect(titleMatchesQuery(session, '')).toBe(true)
+    expect(titleMatchesQuery(session, '   ')).toBe(true)
+  })
+  it('a model-only match is NOT a title match (no fallback, R164)', () => {
+    expect(titleMatchesQuery(session, 'deepseek')).toBe(false)
+  })
+  it('rejects non-matching queries', () => {
+    expect(titleMatchesQuery(session, '工作流')).toBe(false)
+  })
+})
+
 describe('selectVisibleSessions', () => {
   it('filters, searches and orders in one pass: pinned first, then recency', () => {
     const oldPinned = makeSession({ title: '周报 alpha', pinned: true, updatedAt: iso(localDate('2026-12-01T09:00:00')) })
@@ -118,7 +144,38 @@ describe('selectVisibleSessions', () => {
   })
 })
 
-describe('sortByPinnedThenRecency', () => {
+// specs/web R163 (card W-F): the sidebar list order is now three-tier —
+// pinned first (unchanged); within pinned and within unpinned, sessions WITH
+// `order` ascend FIRST and sessions WITHOUT `order` follow by recency; equal
+// `order` values fall back to recency. (The name predates `order`; the
+// consumers — projects.ts's grouping and ChatPage/GlobalShortcuts — keep the
+// export.)
+describe('sortByPinnedThenRecency (the R163 three-tier order)', () => {
+  it('orders the acceptance fixture: P1(20), P2, then U2(5), U1(10), U3, U4', () => {
+    const p1 = makeSession({ title: 'P1', pinned: true, order: 20, updatedAt: iso(localDate('2026-12-01T09:00:00')) })
+    const p2 = makeSession({ title: 'P2', pinned: true, updatedAt: iso(localDate('2026-12-01T08:00:00')) })
+    const u1 = makeSession({ title: 'U1', order: 10, updatedAt: iso(localDate('2026-12-01T07:00:00')) })
+    const u2 = makeSession({ title: 'U2', order: 5, updatedAt: iso(localDate('2026-12-01T06:00:00')) })
+    const u3 = makeSession({ title: 'U3', updatedAt: iso(localDate('2026-12-01T12:00:00')) })
+    const u4 = makeSession({ title: 'U4', updatedAt: iso(localDate('2026-12-01T05:00:00')) })
+    const sorted = sortByPinnedThenRecency([u4, u2, u3, p1, u1, p2])
+    expect(sorted.map((session) => session.title)).toEqual(['P1', 'P2', 'U2', 'U1', 'U3', 'U4'])
+  })
+
+  it('ties in order fall back to updatedAt descending; never-ordered keep recency', () => {
+    const tieOld = makeSession({ title: 'tie-old', order: 10, updatedAt: iso(localDate('2026-12-01T09:00:00')) })
+    const tieNew = makeSession({ title: 'tie-new', order: 10, updatedAt: iso(localDate('2026-12-01T10:00:00')) })
+    const sorted = sortByPinnedThenRecency([tieOld, tieNew])
+    expect(sorted.map((session) => session.title)).toEqual(['tie-new', 'tie-old'])
+  })
+
+  it('archived sessions keep sorting with their group (archive changes nothing)', () => {
+    const archivedOrdered = makeSession({ title: 'arch', archived: true, order: 1, updatedAt: iso(NOW) })
+    const plain = makeSession({ title: 'plain', updatedAt: iso(localDate('2026-12-01T01:00:00')) })
+    const sorted = sortByPinnedThenRecency([plain, archivedOrdered])
+    expect(sorted.map((session) => session.title)).toEqual(['arch', 'plain'])
+  })
+
   it('does not mutate the input array', () => {
     const first = makeSession({ title: 'a', updatedAt: iso(NOW) })
     const pinnedOld = makeSession({ title: 'b', pinned: true, updatedAt: iso(localDate('2026-11-01T09:00:00')) })

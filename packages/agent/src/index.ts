@@ -213,6 +213,11 @@ export * from './mcp/index.js'
 // bytes only through FsPort; hosted by the adapters layer as a built-in server.
 export * from './excel/index.js'
 
+// Mail domain engine (specs/mail, S-28): the pure Email Center rules — the
+// archive file-name/search engine today; hosted by the adapters layer as the
+// built-in email server's tools. Same barrel pattern as the excel engine.
+export * from './mail/index.js'
+
 // Workflow graph domain (S-10, card R2.8a): diagnostics, the template
 // engine, graph validation, the step-plan compiler and the import/export
 // document parser. The execution engine, approval pause and the `workflow`
@@ -285,12 +290,25 @@ export type {
 } from './workflow/run-store.js'
 export { WorkflowEngine } from './workflow/engine.js'
 export type { WorkflowEngineDeps } from './workflow/engine.js'
+// R26〔2026-12-15 补〕: the `llm` step body and the model-resolution seam the
+// composition root binds to the default-model chat (R11 leg 2).
+export { LlmStepRunner } from './workflow/engine-llm.js'
+export type {
+  LlmStepHooks,
+  LlmStepRunnerOptions,
+  ResolveModel,
+  WorkflowModelResolution,
+} from './workflow/engine-llm.js'
 export { WorkflowService, WORKFLOWS_ITEM_PREFIX } from './workflow/runner-service.js'
 export type { WorkflowCompileResult, WorkflowListQuery, WorkflowServiceDeps } from './workflow/runner-service.js'
 export { WORKFLOW_TEMPLATES } from './workflow/engine-templates.js'
 // The workflow tool-node catalog (ui-workflow R18 工具, card W6): the route
 // source behind GET /api/v1/tools/catalog.
 export { workflowToolCatalog } from './workflow/tool-catalog.js'
+// AI 搭建 (ui-workflow R30〔2026-12-15 补 · 卡 E5a〕): the authoring service
+// behind POST /api/v1/workflows/assist over card E1's model seam.
+export { runWorkflowAssist, ASSIST_MAX_ROUNDS } from './workflow/authoring.js'
+export type { WorkflowAssistDeps } from './workflow/authoring.js'
 
 // The `workflow` tool and the approval-discovery view (S-10 §工具, card
 // R2.8c). The composition root registers the tool after the WorkflowService
@@ -332,6 +350,11 @@ export * from './updates/index.js'
 // `StorePort`, with its incremental cache under one store key.
 export * from './translate/index.js'
 export * from './usage/index.js'
+
+// Input suggestion (specs/http R47, specs/web R161, card W-A): the one-shot
+// prediction service behind POST /sessions/:id/suggest over the injected
+// ChatPort — no I/O of its own.
+export * from './suggest/index.js'
 
 // Account (specs/account S-24, card R10.4): the local state machine and its
 // PKCE/loopback helpers — pure core, all I/O through injected ports.

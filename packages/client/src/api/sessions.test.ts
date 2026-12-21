@@ -256,4 +256,61 @@ describe('sessions api', () => {
     expect(requests[0]!.method).toBe('POST')
     expect(JSON.parse(requests[0]!.bodyText!)).toEqual({ projectId: 'p_a' })
   })
+
+  it('sends the R166 attachments with the edit body (specs/http R31, card W-A)', async () => {
+    const { api, requests } = withApi(() =>
+      jsonResponse(201, { id: 't_new', sessionId: 's_1', status: 'running' }),
+    )
+    const turn = await api.sessions.editAndResend('s_1', 't_3', {
+      text: '再看这张图',
+      attachments: ['at_1', 'at_2'],
+    })
+    expect(turn).toEqual({ id: 't_new', sessionId: 's_1', status: 'running' })
+    expect(requests[0]!.method).toBe('POST')
+    expect(requests[0]!.url.pathname).toBe('/api/v1/sessions/s_1/messages/t_3/edit')
+    expect(JSON.parse(requests[0]!.bodyText!)).toEqual({
+      text: '再看这张图',
+      attachments: ['at_1', 'at_2'],
+    })
+  })
+
+  it('asks for a suggestion: POSTs no body to …/suggest and parses {text, modelId} (specs/http R47)', async () => {
+    const { api, requests } = withApi(() => jsonResponse(200, { text: '接着说说部署', modelId: 'm-q' }))
+    const suggestion = await api.sessions.suggest('s_1')
+    expect(suggestion).toEqual({ text: '接着说说部署', modelId: 'm-q' })
+    expect(requests).toHaveLength(1)
+    expect(requests[0]!.method).toBe('POST')
+    expect(requests[0]!.url.pathname).toBe('/api/v1/sessions/s_1/suggest')
+    expect(requests[0]!.headers.authorization).toBe('Bearer t0k3n')
+    expect(requests[0]!.bodyText === null || requests[0]!.bodyText === '{}').toBe(true)
+  })
+
+  it('surfaces the suggest-route errors: busy 409 and no-model 422', async () => {
+    const { api } = withApi((request) =>
+      request.url.pathname.endsWith('/s_1/suggest')
+        ? envelopeError(409, 'SESSION_BUSY', 'session has an active turn')
+        : envelopeError(422, 'UNPROCESSABLE_NO_MODEL', 'no model is configured for suggestions'),
+    )
+    await expect(api.sessions.suggest('s_1')).rejects.toMatchObject({ status: 409, code: 'SESSION_BUSY' })
+    await expect(api.sessions.suggest('s_missing')).rejects.toMatchObject({
+      status: 422,
+      code: 'UNPROCESSABLE_NO_MODEL',
+    })
+  })
+
+  it('fetches the preview: GETs …/preview and parses the nullable texts (specs/http R48)', async () => {
+    const { api, requests } = withApi(() =>
+      jsonResponse(200, { firstUserText: '帮我写一个脚本 注意换行', lastAssistantText: null }),
+    )
+    const preview = await api.sessions.preview('s_1')
+    expect(preview).toEqual({ firstUserText: '帮我写一个脚本 注意换行', lastAssistantText: null })
+    expect(requests).toHaveLength(1)
+    expect(requests[0]!.method).toBe('GET')
+    expect(requests[0]!.url.pathname).toBe('/api/v1/sessions/s_1/preview')
+    const missing = withApi(() => envelopeError(404, 'SESSION_NOT_FOUND', 'no such session'))
+    await expect(missing.api.sessions.preview('s_x')).rejects.toMatchObject({
+      status: 404,
+      code: 'SESSION_NOT_FOUND',
+    })
+  })
 })

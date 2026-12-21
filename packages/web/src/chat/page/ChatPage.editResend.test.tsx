@@ -25,13 +25,18 @@ afterEach(() => {
 
 const SESSION = makeSession()
 
-const startedEvent = (seq: number, turnId: string, text: string): Event => ({
+const startedEvent = (
+  seq: number,
+  turnId: string,
+  text: string,
+  attachments?: ReadonlyArray<{ id: string; name: string; mediaType: string }>,
+): Event => ({
   seq,
   ts: '2026-12-01T08:00:00Z',
   sessionId: SESSION.id,
   turnId,
   type: 'turn.started',
-  payload: { turnId, input: { text } },
+  payload: { turnId, input: { text, ...(attachments !== undefined ? { attachments: [...attachments] } : {}) } },
 })
 
 /** The happy-path world: the session exists, unknown routes 404. */
@@ -146,5 +151,92 @@ describe('ChatPage edit-and-resend wiring', () => {
     fireEvent.click(screen.getByRole('button', { name: '截断并重发' }))
 
     expect(await screen.findByText('编辑重发失败。')).toBeTruthy()
+  })
+
+  // R166 (specs/web, card W-G): the editor's chip list rides the resend body.
+  it('removing the prefilled chip and adding an upload posts exactly {text, attachments:["a_2"]} (E289 ②)', async () => {
+    const editPath = `/api/v1/sessions/${SESSION.id}/messages/t_2/edit`
+    const world = chatWorld({ sessions: [SESSION], detail: SESSION })
+    const uploadsAndEdits: FetchHandler = (request) => {
+      if (request.url.pathname === '/api/v1/uploads' && request.method === 'POST') {
+        return jsonResponse(201, { id: 'a_2', name: '新文件.png', sizeBytes: 1, mediaType: 'image/png' })
+      }
+      if (request.url.pathname === editPath && request.method === 'POST') {
+        return jsonResponse(201, { id: 't_3', sessionId: SESSION.id, status: 'running' })
+      }
+      return world.handler(request)
+    }
+    const harness = renderChatRoute(`/sessions/${SESSION.id}`, { handler: uploadsAndEdits })
+    await screen.findByRole('heading', { name: SESSION.title })
+    act(() => {
+      harness.emit(startedEvent(1, 't_1', '第一条'))
+      harness.emit(turnCompletedEvent(SESSION.id, 2, 't_1'))
+      harness.emit(
+        startedEvent(3, 't_2', '第二条', [{ id: 'a_1', name: '旧文件.png', mediaType: 'image/png' }]),
+      )
+      harness.emit(turnCompletedEvent(SESSION.id, 4, 't_2'))
+    })
+    await screen.findByText('第二条')
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑并重发这条消息' }))
+    // E289 ①: the prefilled chip of the turn's current attachment.
+    expect(document.querySelectorAll('[data-part="edit-attachment-chip"]')).toHaveLength(1)
+    expect(document.querySelector('[data-part="edit-attachment-chip"]')?.textContent).toContain('旧文件.png')
+    // Remove the prefilled a_1…
+    fireEvent.click(document.querySelector('[data-part="edit-attachment-chip"] [data-part="chip-remove"]')!)
+    // …then pick a file through the browser platform's file input. The
+    // composer's paperclip shares the 添加附件 label — scope to the editor.
+    fireEvent.click(document.querySelector('[data-part="user-message-edit"] [data-part="edit-add-attachment"]')!)
+    await waitFor(() => {
+      expect(document.body.querySelector('input[type="file"]')).not.toBeNull()
+    })
+    const picker = document.body.querySelector('input[type="file"]') as HTMLInputElement
+    Object.defineProperty(picker, 'files', {
+      value: [new File(['bytes'], '新文件.png', { type: 'image/png' })],
+      configurable: true,
+    })
+    fireEvent(picker, new Event('change', { bubbles: true }))
+    // The upload settles before the submit (the confirm is disabled while pending).
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-part="edit-attachment-chip"]')).toHaveLength(1)
+      expect(document.querySelector('[data-part="edit-attachment-chip"]')?.getAttribute('data-state')).toBe('done')
+    })
+
+    fireEvent.change(screen.getByRole('textbox', { name: '编辑并重发这条消息' }), {
+      target: { value: '新文本' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '截断并重发' }))
+
+    await waitFor(() => {
+      const editCalls = harness.requests.filter((request) => String(request.url).endsWith(editPath))
+      expect(editCalls.length).toBe(1)
+    })
+    const edit = harness.requests.filter((request) => String(request.url).endsWith(editPath))[0]!
+    expect(JSON.parse(edit.bodyText ?? '')).toEqual({ text: '新文本', attachments: ['a_2'] })
+    const upload = harness.requests.find(
+      (request) => request.url.pathname === '/api/v1/uploads' && request.method === 'POST',
+    )
+    expect(upload?.url.searchParams.get('name')).toBe('新文件.png')
+    await harness.unmount()
+  })
+
+  it('submitting with no chip touched posts a body of EXACTLY {text} — no attachments key (R166)', async () => {
+    const harness = await renderSessionWithMessages()
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑并重发这条消息' }))
+    fireEvent.change(screen.getByRole('textbox', { name: '编辑并重发这条消息' }), {
+      target: { value: '改好了' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '截断并重发' }))
+
+    const editPath = `/api/v1/sessions/${SESSION.id}/messages/t_2/edit`
+    await waitFor(() => {
+      const editCalls = harness.requests.filter((request) => String(request.url).endsWith(editPath))
+      expect(editCalls.length).toBe(1)
+    })
+    const edit = harness.requests.filter((request) => String(request.url).endsWith(editPath))[0]!
+    // Byte-identical to the pre-R166 wire body.
+    expect(edit.bodyText).toBe(JSON.stringify({ text: '改好了' }))
+    await harness.unmount()
   })
 })

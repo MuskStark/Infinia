@@ -1,0 +1,47 @@
+/*
+ * The workflow builder's canvas chrome (specs/ui-workflow R33): the parts of
+ * ReactFlow that ship with hard-coded light colours — the mini map, its
+ * mask and the zoom controls — restyled onto the design tokens so the
+ * canvas reads the same in the light and the dark theme. Upstream paints
+ * them white; on a dark canvas that was a glaring white block (found on the
+ * real app, 2026-12-21). Scoped to the builder's canvas.
+ */
+
+[data-part='builder-canvas'] .react-flow__minimap {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+}
+
+/* The area outside the viewport is dimmed with the text colour. */
+[data-part='builder-canvas'] .react-flow__minimap-mask {
+  fill: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+[data-part='builder-canvas'] .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-sm);
+}
+
+[data-part='builder-canvas'] .react-flow__controls-button {
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-2);
+}
+
+[data-part='builder-canvas'] .react-flow__controls-button:last-child {
+  border-bottom: 0;
+}
+
+[data-part='builder-canvas'] .react-flow__controls-button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+[data-part='builder-canvas'] .react-flow__controls-button svg {
+  fill: currentColor;
+  stroke: currentColor;
+}

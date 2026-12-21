@@ -12,32 +12,43 @@
  * once at the END of the frame: hover action bar (R96) + meta line (R95,
  * state phrases while live, tokens · tokens/s once settled — card U-C).
  *
- * Card U-C (Cherry MessageFrame `pt-2.5 pb-0`): one shared message rhythm —
- * every message row carries a 10px top padding and no bottom margin (the gap
- * between two messages stacks to 20px); the first stays flush at the list's
- * own top padding. Frame rows sit in a 4px-apart flex column (`gap-1`).
- * Markdown is injected, not implemented (F2.4). Questions sharing an
- * ask-user `groupId` fold into ONE QuestionGroupCard placed at the first
- * member's row (specs/web/SPEC.md R2); questions without a group keep the
- * single QuestionCard.
+ * Card U-C (Cherry MessageFrame `pt-2.5 pb-0`): one shared message rhythm — every message row
+ * carries a 10px top padding and no bottom margin (the gap between two messages stacks to 20px);
+ * the first stays flush at the list's own top padding. Frame rows sit in a 4px-apart flex column
+ * (`gap-1`). Markdown is injected, not implemented (F2.4). Questions sharing an ask-user
+ * `groupId` fold into ONE QuestionGroupCard placed at the first member's row (specs/web/SPEC.md
+ * R2); questions without a group keep the single QuestionCard.
  *
- * Card U-F (Cherry composer overrides): a PENDING card no longer mounts here
- * — an unresolved approval or an unanswered question (single or group) lives
- * in the composer slot until it resolves, then appears in this list at its
- * timeline position in its resolved state, exactly as below.
+ * Card U-F (Cherry composer overrides): a PENDING card no longer mounts here — an unresolved
+ * approval or an unanswered question (single or group) lives in the composer slot until it
+ * resolves, then appears in this list at its timeline position in its resolved state, exactly as below.
  *
- * Card U21 (specs/web/SPEC.md R151): the 消息设置 preferences act here —
- * 使用衬线字体 flags the list root (chat-prefs.css swaps the body font),
- * Markdown 渲染输入消息 renders user messages through the injected renderer,
- * 思考内容自动折叠 seeds the reasoning blocks' default expansion, and
- * 对话导航按钮=对话锚点 floats an anchor rail (one stop per user message,
- * sticky at the column's right edge, clicking scrolls to the message).
+ * Card U21 (specs/web/SPEC.md R151): the 消息设置 preferences act here — 使用衬线字体 flags the
+ * list root (chat-prefs.css swaps the body font), Markdown 渲染输入消息 renders user messages
+ * through the injected renderer, 思考内容自动折叠 seeds the reasoning blocks' default expansion,
+ * and 对话导航按钮=对话锚点 floats an anchor rail (one stop per user message, sticky at the
+ * column's right edge, clicking scrolls to the message).
  *
- * Durations prefer the view's own timestamps (`durationMs` /
- * `startedAt`+`endedAt` of the parts, F0.5) and fall back to the client-side
- * wall-clock timer when a part carries none (paused while the turn parks on
- * an unresolved approval or an unanswered question — waiting for the user
- * is not the model running). Decision callbacks are injected; without them
+ * Durations prefer the view's own timestamps (`durationMs` / `startedAt`+`endedAt` of the
+ * parts, F0.5) and fall back to the client-side wall-clock timer when a part carries none
+ * (paused while the turn parks on an unresolved approval or an unanswered question — waiting
+ * for the user is not the model running).
+ *
+ * Card V-G (specs/web R159): a `context.compacted` frame enters the timeline
+ * as a `context-boundary` entry and renders here as the 清除上下文 divider
+ * row (`ContextBoundaryRow`) between the frames it separates — a plain
+ * non-interactive marker; the compaction notice above the composer coexists.
+ *
+ * Card W-B (specs/web R165 · E288; Cherry MessageVirtualList.tsx): the row
+ * matrix moved to `MessageVirtualRows.tsx` and its virtualizer wrapper to
+ * `useRowVirtualizer.ts`. ≤60 timeline nodes render this list's
+ * pre-virtualisation DOM unchanged (the short-list exception every existing
+ * query relies on); above the threshold only the mounted window renders,
+ * with R40's pin, the R156 button (through the hook's scrollToIndex seam),
+ * the R159 boundary rows, the anchor rail's queries and the per-row
+ * animations all kept working on the mounted rows.
+ *
+ * Decision callbacks are injected; without them
  * the cards resolve to no-ops. The detail loader is injected too; the
  * built-in fallback reports "no detail yet" — the page derives the real
  * views from the completed step's `output` (chat/page ChatPage,
@@ -45,7 +56,7 @@
  * or live frames) the scroll container sticks to the bottom until the user
  * scrolls away (specs/web/SPEC.md R40, layout/scroll.ts).
  */
-import { Fragment, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { Fragment, useCallback, useMemo, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { partIdOf, type ApprovalOption, type MessagePart, type SessionView } from '@infinia/v2-client'
 import type { BatchAnswerItem, QuestionAnswer } from '@infinia/v2-protocol'
@@ -60,36 +71,29 @@ import { LauncherCards } from '../mcp-apps/launcher.js'
 import { useChatPrefsStore } from '../../state/chatPrefs.js'
 import { MessageAnchorRail, useStickToBottom } from './listPositions.js'
 import { useMessageTranslate } from './translate.js'
-import { scrollToBottom } from '../layout/scroll.js'
 import { AssistantFrameHeader, AssistantMessage, type AssistantOutcome } from './AssistantMessage.js'
+import { ContextBoundaryRow, interleaveTimelineNodes, type TimelineNode } from './ContextBoundaryRow.js'
 import { formatTokens, formatStamp, settledStampOf, tokensPerSecondOf } from './format.js'
 import { ErrorBlock } from './ErrorBlock.js'
 import {
   callOf,
+  frameStateOf,
   frameTextOf,
   groupMembersOf,
   lastUserTurnIdOf,
   partsByIdOf,
   questionOf,
-  stateOf,
-  type TurnState,
+  type FrameState,
+  type SegmentRow,
 } from './frameData.js'
-import { messageTotalMs, settledMsOf } from './grouping.js'
+import { settledMsOf } from './grouping.js'
 import { ActionBar, AssistantMeta } from './MessageFooter.js'
+import { MessageVirtualRows, timelineNodeKey } from './MessageVirtualRows.js'
 import { ReasoningBlock } from './ReasoningBlock.js'
+import { ScrollToBottomButton } from './ScrollToBottomButton.js'
 import { groupTimeline, type AssistantTurnGroup, type Row } from './turnGroups.js'
+import { useRowVirtualizer } from './useRowVirtualizer.js'
 import { UserMessage } from './UserMessage.js'
-
-/** One merged content segment row of a turn group. */
-type SegmentRow = Extract<Row, { kind: 'segment' }>
-
-/** Everything the row renderer needs about the frame the row lives in. */
-interface FrameState {
-  turn: TurnState
-  durationMs: number | undefined
-  awaitingAnswer: boolean
-  lastSegmentRow: SegmentRow | null
-}
 
 export interface MessageListProps {
   /** The folded session state; components never parse events themselves. */
@@ -126,11 +130,11 @@ export interface MessageListProps {
    */
   onOpenFile?: ((path: string, line: number) => void) | undefined
   /**
-   * F2.13 遗留 edit-and-resend: called with the turn id and the edited text
-   * from the last user message's editor. Without it no edit entry
-   * renders. The page owns the POST and its failure toast.
+   * F2.13 遗留 edit-and-resend: called with the turn id, the edited text and
+   * the editor's attachment list (R166). Without it no edit entry renders.
+   * The page owns the POST and its failure toast.
    */
-  onEditResend?: ((turnId: string, text: string) => void) | undefined
+  onEditResend?: ((turnId: string, text: string, attachments: readonly string[]) => void) | undefined
   /** specs/http R43 〔2026-12-13 补〕: regenerate the turn (rewind + re-answer). */
   onRegenerate?: ((turnId: string) => void) | undefined
   /** The turn whose edit request is in flight (disables that editor). */
@@ -164,25 +168,49 @@ export function MessageList({
   const thoughtAutoCollapse = useChatPrefsStore((state) => state.prefs.thoughtAutoCollapse)
   const serifFont = useChatPrefsStore((state) => state.prefs.serifFont)
   const live = (view.status === 'running' || view.status === 'awaiting-approval') && view.turnId !== null
-  // Second walkthrough fix 2: an open turn parked on an unresolved approval
-  // is not finished — its frame must not read as settled (R95 keeps the
-  // 等待你的批准 phrase in the meta line until it resolves).
+  // Second walkthrough fix 2: an open turn parked on an unresolved approval is not finished —
+  // its frame must not read as settled (R95 keeps the 等待你的批准 phrase in the meta line until it resolves).
   const awaitingApproval =
     live && view.status === 'awaiting-approval' && view.approvals.some((approval) => approval.resolution === undefined)
   const name = assistantName ?? t('app.chat.assistant.name')
 
   const anchorsOn = useChatPrefsStore((state) => state.prefs.navigation) === 'anchor'
   const listRootRef = useRef<HTMLDivElement | null>(null)
-  // R40: stick to the bottom while the transcript grows (`listPositions.tsx`).
-  useStickToBottom(view, listRootRef)
+  // R40: stick to the bottom while the transcript grows (`listPositions.tsx`);
+  // card V-C reads the pin for the floating scroll-to-bottom button (R156).
+  const bottom = useStickToBottom(view, listRootRef)
   const partsById = useMemo(() => partsByIdOf(view), [view])
 
   const groups = useMemo(() => groupTimeline(view), [view])
+  // Card V-G (R159): the timeline's context boundaries render between the groups; the
+  // walk keeps every group's original index.
+  const timelineNodes = useMemo(() => interleaveTimelineNodes(view, groups), [view, groups])
 
-  // R96: the last assistant frame keeps its action bar visible without a
-  // hover (Cherry's isLatestAssistantMessage); earlier frames fade in. A
-  // frame that only carries a failure error still counts (R98 — the
-  // screenshot case: the model call fails before any content arrives).
+  // Card W-B (specs/web R165 · E288): above the 60-node threshold the row
+  // matrix virtualises (useRowVirtualizer / MessageVirtualRows); below it the
+  // rows render exactly as before the virtualisation. `nodeKeyAt` feeds the
+  // virtualizer's getItemKey; the rows' React keys use the same
+  // `timelineNodeKey` contract.
+  const nodeKeyAt = (index: number): string => {
+    const node = timelineNodes[index]
+    return node === undefined ? String(index) : timelineNodeKey(node)
+  }
+  const rows = useRowVirtualizer(timelineNodes.length, listRootRef, nodeKeyAt)
+  // Whether a node draws a row — renderNode's skip (an assistant frame with
+  // neither rows nor a failure draws nothing), mirrored for the firstInList
+  // index and the R156 button's has-content condition.
+  const drawsRow = useCallback(
+    (node: TimelineNode): boolean => {
+      if (node.kind === 'context-boundary' || node.group.kind === 'user') return true
+      return node.group.rows.length > 0 || (node.group.turnId !== '' && view.turnErrors[node.group.turnId] !== undefined)
+    },
+    [view.turnErrors],
+  )
+  const firstIndex = useMemo(() => timelineNodes.findIndex((node) => drawsRow(node)), [timelineNodes, drawsRow])
+
+  // R96: the last assistant frame keeps its action bar visible without a hover (Cherry's
+  // isLatestAssistantMessage); earlier frames fade in. A frame that only carries a failure
+  // error still counts (R98 — the screenshot case: the model call fails before any content arrives).
   const lastAssistantIndex = useMemo(() => {
     let last = -1
     groups.forEach((group, index) => {
@@ -194,18 +222,13 @@ export function MessageList({
     return last
   }, [groups, view.turnErrors])
 
-  // R40: stick-to-bottom while the view grows — the R24 replay history (or
-  // an already-hydrated mount, or live frames) keeps the transcript pinned
-  // at its latest message until the user scrolls away from the bottom; from
-  // then on nothing is forced back down, and scrolling back re-arms it.
-  // Without an injected loader every card reports "no detail yet"; the chat
-  // page derives the real views from the step's completed `output`.
+  // R40: stick-to-bottom while the view grows (see the header note). Without an injected loader
+  // every card reports "no detail yet"; the chat page derives the real views from the step's `output`.
   const defaultLoadDetail = useCallback((_callId: string) => Promise.resolve<ToolDetailData>({ kind: 'none' }), [])
   const loadDetail = onLoadDetail ?? defaultLoadDetail
 
-  // F2.13 遗留: the edit action rides the LAST user message only, and only
-  // while the session is idle — the edit route answers 409 while busy (R31),
-  // so the affordance stays off for a running or parked turn.
+  // F2.13 遗留: the edit action rides the LAST user message only, and only while the session is
+  // idle — the edit route answers 409 while busy (R31), so the affordance stays off when busy.
   const lastUserTurnId = useMemo(() => lastUserTurnIdOf(view), [view.timeline])
   const sessionIdle = view.status === 'idle' || view.status === 'cancelled'
   const canEdit = onEditResend !== undefined && sessionIdle && lastUserTurnId !== null
@@ -318,62 +341,28 @@ export function MessageList({
     }
   }
 
-  // FrameState threads through the row renderer (a plain function, not a
-  // component) so each segment knows whether it is the streaming one.
+  // FrameState threads through the row renderer (a plain function, not a component) so segments know if they stream.
 
-  const renderFrame = (group: AssistantTurnGroup, groupIndex: number, firstInList: boolean): ReactNode => {
-    // Turn-wide state: the parts of every content segment decide streaming
-    // vs settled, and the settled duration sums the whole group's parts
-    // (`messageTotalMs` semantics — the parts run back-to-back).
-    const segmentParts: MessagePart[] = []
-    for (const row of group.rows) {
-      if (row.kind !== 'segment') continue
-      for (const partId of row.partIds) {
-        const part = partsById.get(partId)
-        if (part !== undefined) segmentParts.push(part)
-      }
-    }
-    let lastSegmentRow: SegmentRow | null = null
-    for (let index = group.rows.length - 1; index >= 0; index -= 1) {
-      const row = group.rows[index]
-      if (row !== undefined && row.kind === 'segment') {
-        lastSegmentRow = row
-        break
-      }
-    }
-    // Live + a question of this group still unsettled parks the turn on the
-    // user: the meta line reads 等待你的回答 (it wins over streaming, loses
-    // to an unresolved approval — R95). Settled = answered OR skipped (C34:
-    // the skipped close frame clears the waiting status).
-    const awaitingAnswer =
-      live &&
-      group.rows.some((row) => {
-        if (row.kind !== 'question') return false
-        const question = view.questions[row.questionId]
-        return question !== undefined && question.answer === undefined && question.skipped !== true
-      })
-    const turn: TurnState = stateOf(segmentParts, live)
-    // The settled duration prefers the parts' own totals; a turn that died
-    // before any part opened still carries its wall-clock duration in the
-    // view's `turnDurations` (R98's empty failed frame).
-    const durationMs = messageTotalMs(segmentParts) ?? view.turnDurations[group.turnId]
-    const settled = turn.outcome !== 'streaming' && !awaitingApproval && !awaitingAnswer
+  const renderFrame = (group: AssistantTurnGroup, groupIndex: number, firstInList: boolean, rowKey: string): ReactNode => {
+    // Turn-wide state (frameData.ts): the parts of every content segment
+    // decide streaming vs settled, the settled duration sums the whole
+    // group's parts, and a live turn parked on an unanswered question of
+    // this group reads 等待你的回答 in the meta line (R95).
+    const frame = frameStateOf(group, view, live, awaitingApproval, partsById)
+    const segmentParts = frame.segmentParts
+    const turn = frame.turn
+    const durationMs = frame.durationMs
+    const settled = turn.outcome !== 'streaming' && !awaitingApproval && !frame.awaitingAnswer
     const usage = group.turnId === '' ? undefined : view.turnUsage[group.turnId]
     const frameError = group.turnId === '' ? undefined : view.turnErrors[group.turnId]
     const stamp = settledStampOf(segmentParts)
-    const frame: FrameState = {
-      turn,
-      durationMs,
-      awaitingAnswer,
-      lastSegmentRow,
-    }
     const barAlwaysVisible = groupIndex === lastAssistantIndex
     // Card U-C: settled speed over the settled duration (Cherry MessageTokens).
     const tokensPerSecond =
       usage === undefined || durationMs === undefined ? undefined : tokensPerSecondOf(usage.outputTokens, durationMs)
     return (
       <article
-        key={`assistant-frame:${groupIndex}:${group.turnId}`}
+        key={rowKey}
         data-part="assistant-frame"
         data-turn-id={group.turnId}
         data-state={turn.outcome}
@@ -384,12 +373,11 @@ export function MessageList({
         <AssistantFrameHeader name={name} model={model} timestampText={settled ? stamp : undefined} />
         {/* Card U-C (Cherry MessagePartsRenderer): rows 4px apart. */}
         <div className="flex flex-col gap-1">{group.rows.map((row) => renderRow(row, frame))}</div>
-        {/* R98: the frame's own turn failed — the error card follows the
-            content rows, before the footer. */}
-        {frameError !== undefined ? <ErrorBlock error={frameError} /> : null}
-        {/* R95: the footer renders once, after every content row of the
-            frame. A frame with neither content segments nor a failure
-            (activity-only turn start) draws no footer. */}
+        {/* R98: the frame's own turn failed — the error card follows the content rows, before the footer.
+            Card W-C (R160): the card reads the in-memory dismiss store with the (session, turn) ids. */}
+        {frameError !== undefined ? <ErrorBlock error={frameError} sessionId={sessionId} turnId={group.turnId} /> : null}
+        {/* R95: the footer renders once, after every content row of the frame. A frame with
+            neither content segments nor a failure (activity-only turn start) draws no footer. */}
         {segmentParts.length > 0 || frameError !== undefined ? (
           <footer
             data-part="assistant-status"
@@ -422,6 +410,9 @@ export function MessageList({
               awaitingAnswer={frame.awaitingAnswer}
               tokensText={usage === undefined ? undefined : formatTokens(usage.outputTokens)}
               tokensPerSecond={tokensPerSecond}
+              usage={usage}
+              modelLabel={model}
+              durationMs={durationMs}
             />
           </footer>
         ) : null}
@@ -429,27 +420,32 @@ export function MessageList({
     )
   }
 
-  const nodes: ReactNode[] = []
-  for (let groupIndex = 0; groupIndex < groups.length; groupIndex += 1) {
-    const group = groups[groupIndex]!
+  // Card W-B: the per-node render callback of the row matrix
+  // (MessageVirtualRows): one user message, one assistant frame, or the R159
+  // boundary marker — a plain function so the virtualised wrapper and the
+  // short-list path render the identical element tree.
+  const renderNode = (node: TimelineNode, firstInList: boolean): ReactNode => {
+    if (node.kind === 'context-boundary') {
+      return <ContextBoundaryRow key={timelineNodeKey(node)} />
+    }
+    const { group, index: groupIndex } = node
     if (group.kind === 'user') {
       const entry = group.entry
-      // F2.11: attachment chips above the bubble. The event stream carries
-      // attachment ids only, so the chips read the raw ids for now.
-      // TODO(F2.11): `mentions` chips cannot be shown — the reducer's
-      // user-message entry keeps `attachments` but drops `mentions`; once
-      // the client view tracks them, pass reference chips here too.
+      // F2.11: attachment chips above the bubble (the stream carries ids).
+      // TODO(F2.11): `mentions` chips need the client view to track them —
+      // the reducer's user-message entry drops `mentions`.
       const editable = canEdit && entry.turnId === lastUserTurnId
-      nodes.push(
+      return (
         <UserMessage
-          key={`user-message:${entry.turnId}`}
+          key={timelineNodeKey(node)}
           text={entry.text}
-          firstInList={nodes.length === 0}
+          firstInList={firstInList}
           // R151 ②: Markdown 渲染输入消息 swaps the raw text for the injected
           // renderer's body.
           body={markdownInput ? <>{renderMarkdown(entry.text, false)}</> : undefined}
           timestampText={formatStamp(view.turnStartedAt[entry.turnId])}
-          attachments={entry.attachments.length > 0 ? <SentChips attachments={entry.attachments} /> : undefined}
+          attachments={entry.attachments.length > 0 ? <SentChips attachments={entry.attachmentDetails ?? entry.attachments} /> : undefined}
+          editAttachmentRefs={entry.attachmentDetails ?? entry.attachments}
           editable={editable}
           regenerable={canRegenerate && entry.turnId === lastUserTurnId}
           onRegenerate={
@@ -462,23 +458,21 @@ export function MessageList({
           editPending={editPendingTurnId === entry.turnId}
           onEditResend={
             editable
-              ? (text) => {
-                  onEditResend?.(entry.turnId, text)
+              ? (text, attachments) => {
+                  onEditResend?.(entry.turnId, text, attachments)
                 }
               : undefined
           }
           onCopyText={onCopyText}
-        />,
+        />
       )
-      continue
     }
-    // R98: a frame whose turn failed before any content arrived still
-    // renders — the header + error card + footer ARE the message (the
-    // reference screenshot's case).
-    if (group.rows.length === 0 && (group.turnId === '' || view.turnErrors[group.turnId] === undefined)) {
-      continue
-    }
-    nodes.push(renderFrame(group, groupIndex, nodes.length === 0))
+    // R98: a frame whose turn failed before any content arrived still renders —
+    // the header + error card + footer ARE the message (the reference
+    // screenshot's case). An empty frame with neither rows nor a failure
+    // draws nothing (drawsRow).
+    if (!drawsRow(node)) return null
+    return renderFrame(group, groupIndex, firstInList, timelineNodeKey(node))
   }
 
   return (
@@ -488,13 +482,19 @@ export function MessageList({
       data-part="message-list"
       ref={listRootRef}
       data-serif={serifFont ? 'true' : undefined}
+      data-virtualized={rows.virtualiser !== null ? 'true' : undefined}
       className="mx-auto w-full max-w-[calc(var(--chat-w)_+_3rem)] box-border px-6 pt-1.5 pb-3"
     >
-      <MessageAnchorRail groups={anchorsOn ? groups : null} listRootRef={listRootRef} />
-      {nodes}
-      {/* S-07 R35 (card R6.7): launcher cards ride after the last row —
-          client-local state, mounted immediately, no viewport wait. */}
+      <MessageAnchorRail groups={anchorsOn ? groups : null} listRootRef={listRootRef} virtualiser={rows.virtualiser} timelineNodes={timelineNodes} />
+      {/* Card W-B (R165): the row matrix — full below the threshold, the virtual window above it. */}
+      <MessageVirtualRows timelineNodes={timelineNodes} renderNode={renderNode} firstIndex={firstIndex} rows={rows} />
+      {/* S-07 R35 (card R6.7): launcher cards ride after the last row — client-local state, mounted immediately. */}
       <LauncherCards />
+      {/* Card V-C (R156 · E279): the floating 到底 button, only off the pin and only with content; the
+          virtualised seam drives the scroller through the virtualizer's last row (useRowVirtualizer). */}
+      {firstIndex !== -1 && !bottom.pinned ? (
+        <ScrollToBottomButton onClick={rows.scrollToLastRow ?? bottom.scrollToBottom} />
+      ) : null}
     </div>
   )
 }

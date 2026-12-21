@@ -64,6 +64,8 @@ export function call(
   })
 }
 
+import { fakePage } from './session-test-page.js'
+
 /** Session fold fixture with the mandatory timestamps filled in. */
 export function sessionState(partial?: Partial<SessionState>): SessionState {
   return { ...initialState(), id: 's_1', createdAt: T0, updatedAt: T0, ...(partial ?? {}) }
@@ -80,6 +82,8 @@ export class FakeSessionService {
   readonly started: { sessionId: string; input: TurnInput }[] = []
   readonly cleared: string[] = []
   readonly exported: string[] = []
+  /** Card W-A: every PATCH pass-through, for the one-frame-per-PATCH asserts. */
+  readonly updated: { sessionId: string; patch: SessionPatch }[] = []
   /** R11 collapse: one toggle that `UNPROCESSABLE_NO_MODEL` exercises. */
   private modelAvailable = true
 
@@ -120,6 +124,7 @@ export class FakeSessionService {
   async update(sessionId: string, patch: SessionPatch): Promise<SessionState> {
     const state = this.get(sessionId)
     Object.assign(state, patch)
+    this.updated.push({ sessionId, patch })
     return state
   }
 
@@ -398,18 +403,6 @@ export class FakeWorkspace {
   }
 }
 
-/** Cursor = last returned key; `null` when the list is exhausted (R5). */
-function fakePage<T>(items: T[], query: PageQuery, keyOf: (item: T) => string): ListEnvelope<T> {
-  let start = 0
-  if (query.cursor !== undefined) {
-    const index = items.findIndex((item) => keyOf(item) === query.cursor)
-    if (index >= 0) start = index + 1
-  }
-  const page = items.slice(start, start + query.limit)
-  const more = start + query.limit < items.length
-  const last = page[page.length - 1]
-  return { items: page, nextCursor: more && last !== undefined ? keyOf(last) : null }
-}
 
 /** Project fixture with the mandatory timestamps (specs/projects, card P1). */
 export function projectFixture(id: string, overrides?: Partial<Project>): Project {

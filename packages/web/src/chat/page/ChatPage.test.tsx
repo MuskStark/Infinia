@@ -66,13 +66,14 @@ function installMatchMedia(matches: boolean): () => void {
 const SESSION = makeSession({ id: 's_01', title: '修复登录页暗色对比度' })
 
 function rowOf(title: string): HTMLElement {
-  // R82: the list is one flat column — rows are the buttons carrying the
-  // title text directly (no date-group regions anymore). The title also
-  // renders in the header crumb, so scope to the list.
+  // R82: the list is one flat column — the rows carry the title text
+  // directly (card V-H: the row is a div[role=button] with
+  // data-part="session-row", not a <button>; no date-group regions anymore).
+  // The title also renders in the header crumb, so scope to the list.
   const sidebar = screen.getByRole('complementary', { name: '会话列表' })
-  const row = within(sidebar).getByText(title).closest('button')
-  if (row === null) throw new Error(`no row button for ${title}`)
-  return row
+  const row = within(sidebar).getByText(title).closest('[data-part="session-row"]')
+  if (row === null) throw new Error(`no session row for ${title}`)
+  return row as HTMLElement
 }
 
 describe('ChatPage routes', () => {
@@ -173,10 +174,9 @@ describe('ChatPage status dots from the event stream', () => {
     act(() => {
       harness.emit(turnStartedEvent('s_01', 1))
     })
-    await waitFor(() => {
-      expect(screen.queryByRole('img', { name: '空闲' })).toBeNull()
-    })
-    expect(screen.getByRole('img', { name: '运行中' }).getAttribute('data-tone')).toBe('running')
+    // The frame may be delivered by the page's replay connection, which folds
+    // it on its next slice: wait for the marker instead of reading at once.
+    expect((await screen.findByRole('img', { name: '运行中' })).getAttribute('data-tone')).toBe('running')
 
     await harness.unmount()
   })

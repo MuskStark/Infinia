@@ -14,7 +14,8 @@
         "packages/agent"
       ],
       "mayImport": [
-        "protocol"
+        "protocol",
+        "qrsync-protocol"
       ],
       "forbiddenSpecifiers": [
         "^node:(fs|child_process|net|http|https|worker_threads|sqlite)$",
@@ -30,7 +31,8 @@
       ],
       "mayImport": [
         "protocol",
-        "agent"
+        "agent",
+        "qrsync-protocol"
       ],
       "forbiddenSpecifiers": []
     },
@@ -72,6 +74,32 @@
       "id": "excel-app",
       "roots": [
         "packages/excel-app"
+      ],
+      "mayImport": [],
+      "forbiddenSpecifiers": []
+    },
+    {
+      "id": "qrsync-protocol",
+      "roots": [
+        "packages/qrsync-protocol"
+      ],
+      "mayImport": [],
+      "forbiddenSpecifiers": []
+    },
+    {
+      "id": "qrsync-app",
+      "roots": [
+        "packages/qrsync-app"
+      ],
+      "mayImport": [
+        "qrsync-protocol"
+      ],
+      "forbiddenSpecifiers": []
+    },
+    {
+      "id": "mail-app",
+      "roots": [
+        "packages/mail-app"
       ],
       "mayImport": [],
       "forbiddenSpecifiers": []

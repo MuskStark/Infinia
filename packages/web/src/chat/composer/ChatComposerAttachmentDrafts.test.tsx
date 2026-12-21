@@ -174,3 +174,104 @@ describe('attachment drafts across session switches', () => {
     again.unmount()
   })
 })
+
+// Card V-A / specs/web R155 (E278 ①②): dropped and pasted files ride the
+// SAME intake path as the paperclip (useAttachmentDrafts.addFiles — no new
+// upload code); a paste's text part still lands in the draft.
+describe('drop and paste intake (specs/web R155, E278 ①②)', () => {
+  const composerCard = (): Element => {
+    const el = document.querySelector('[data-part="composer"]')
+    if (el === null) throw new Error('composer card missing')
+    return el
+  }
+
+  async function enabledComposer(options: {
+    handler: ReturnType<typeof composerWorld>
+    uploader?: Parameters<typeof renderComposer>[0]['uploader']
+  }) {
+    const harness = renderComposer({ sessionId: 's_01', ...options })
+    await waitFor(() => {
+      expect(textarea().hasAttribute('disabled')).toBe(false)
+    })
+    return harness
+  }
+
+  function dispatchWithTransfer(target: Element, type: string, transfer: unknown): boolean {
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.defineProperty(event, type === 'paste' ? 'clipboardData' : 'dataTransfer', { value: transfer })
+    // act(): arming/disarming the drag overlay is a React state change.
+    let notPrevented = false
+    act(() => {
+      notPrevented = target.dispatchEvent(event)
+    })
+    return notPrevented
+  }
+
+  it('dropping a file on the composer uploads it through the existing addFiles path', async () => {
+    const upload = scriptedUpload()
+    const file = makeFile('dropped.txt')
+    const harness = await enabledComposer({
+      handler: composerWorld(),
+      uploader: upload.uploader,
+    })
+    const dropped = dispatchWithTransfer(
+      composerCard(),
+      'drop',
+      { files: [file], types: ['Files'] },
+    )
+    expect(dropped).toBe(false)
+    expect(composerCard().className).not.toContain('border-dashed')
+    await waitFor(() => {
+      expect(upload.calls).toHaveLength(1)
+      expect(upload.calls[0]!.file).toBe(file)
+    })
+    await waitFor(() => {
+      expect(screen.getByTitle('dropped.txt')).toBeTruthy()
+    })
+    harness.unmount()
+  })
+
+  it('a drag carrying files arms the dashed overlay until the drop lands', async () => {
+    const harness = await enabledComposer({ handler: composerWorld() })
+    dispatchWithTransfer(composerCard(), 'dragenter', { files: [makeFile()], types: ['Files'] })
+    expect(composerCard().className).toContain('border-dashed')
+    dispatchWithTransfer(composerCard(), 'drop', { files: [], types: [] })
+    expect(composerCard().className).not.toContain('border-dashed')
+    harness.unmount()
+  })
+
+  it('pasting a file with text attaches it AND inserts the text into the draft', async () => {
+    const upload = scriptedUpload()
+    const file = makeFile('pasted.bin')
+    const harness = await enabledComposer({
+      handler: composerWorld(),
+      uploader: upload.uploader,
+    })
+    const pasted = dispatchWithTransfer(
+      textarea(),
+      'paste',
+      { files: [file], types: ['Files', 'text/plain'], getData: (type: string) => (type === 'text/plain' ? '来自剪贴板' : '') },
+    )
+    expect(pasted).toBe(false)
+    await waitFor(() => {
+      expect(upload.calls).toHaveLength(1)
+      expect(upload.calls[0]!.file).toBe(file)
+    })
+    await waitFor(() => {
+      expect(textarea().value).toBe('来自剪贴板')
+    })
+    harness.unmount()
+  })
+
+  it('pasting only text inserts no chip and leaves the default insertion alone', async () => {
+    const harness = await enabledComposer({ handler: composerWorld() })
+    const pasted = dispatchWithTransfer(
+      textarea(),
+      'paste',
+      { files: [], types: ['text/plain'], getData: () => '纯文本' },
+    )
+    expect(pasted).toBe(true) // not prevented: the browser inserts the text
+    expect(uploadChip()).toBeNull()
+    harness.unmount()
+  })
+})

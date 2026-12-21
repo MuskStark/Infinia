@@ -6,6 +6,33 @@ entries. Sections are generated from Conventional-Commits release history by
 (one `## X.Y.Z (YYYY-MM-DD)` block per release, newest first); the execution
 plan remains the source of truth for scope.
 
+## 0.2.0-alpha.1 (2026-12-21) — Alpha 1
+
+This is Alpha 1 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
+
+### Features
+
+- mcp: built-in Offline Transfer and Email Center Apps (dc7900b8)
+- release: accept alpha versions and ship the built-in App bundles in packaged builds (057ca055)
+- web,agent: workflow co-pilot that edits the canvas, immersive builder with a model picker (2ddaa83f)
+- web: composer suggestions, message virtualization, sidebar search and drag reorder (a9a5de64)
+- session: question descriptions, manual order, suggest and preview routes, edit attachments (be005525)
+- workflow: replace the JSON editor with a visual builder (d5f7450c)
+
+### Fixes
+
+- agent: pair cancelled serial tool calls with a result in the history (b7cc4696)
+- web: stop the history replay from freezing the page while it folds (ca8d28f5)
+- ui: register the package as its own Tailwind source and add warning tokens (822bb8a7)
+
+### Documentation
+
+- specs: session ordering, suggest and preview routes, question descriptions, edit attachments (51679cc4)
+
+### Internal
+
+- desktop: add a dev script that builds the workspace first and starts Electron with the inspector (9e87e61e)
+
 ## 0.1.0-preview.2 (2026-12-14) — Developer Preview 2
 
 This is Developer Preview 2 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.

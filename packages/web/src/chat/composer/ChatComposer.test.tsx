@@ -8,16 +8,21 @@
 // the full slot matrix in PendingRequestSlot.test.tsx.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { Event } from '@infinia/v2-protocol'
 
 import { initI18n } from '../../i18n/index.js'
+import { useChatPrefsStore } from '../../state/chatPrefs.js'
+import { jsonResponse, type RecordedRequest } from '../../test/chatHarness.js'
 import { resetAttachmentDraftsForTests } from './attachmentDraftStore.js'
 import { resetDraftsForTests, useDraftStore } from '../session/draftStore.js'
-import { resetSessionViews } from '../session/viewStore.js'
+import { markSessionViewHydrated, resetSessionViews } from '../session/viewStore.js'
 import {
+  COMPOSER_TS,
   composerWorld,
   renderComposer,
   scriptedPlatform,
   scriptedUpload,
+  type RenderedComposer,
 } from '../../test/composerWorld.js'
 
 const textarea = (): HTMLTextAreaElement =>
@@ -45,6 +50,9 @@ beforeEach(() => {
   resetSessionViews()
   resetDraftsForTests()
   resetAttachmentDraftsForTests()
+  // R161: the prompt-suggestion switch must not bleed across tests.
+  window.localStorage.removeItem('infinia.chatPrefs')
+  useChatPrefsStore.getState().syncFromClient({})
 })
 
 afterEach(cleanup)
@@ -348,6 +356,136 @@ describe('ChatComposer wrap (specs/web R127 ②, card R9.3)', () => {
       }
     }
     expect(offenders).toEqual([])
+    harness.unmount()
+  })
+})
+
+// R161 (specs/web, card W-D): the idle-session ghost suggestion rides the real
+// composer — the client suggest call, the placeholder swap, the Tab /
+// ArrowRight / Escape keys and the chat.promptSuggestion switch, end to end.
+describe('ChatComposer prompt suggestion (R161)', () => {
+  const SUGGESTION = '要不要顺手补一个回归测试？'
+  const PLACEHOLDER = '输入消息，输入 / 选择工具或操作，输入 @ 引用文件或会话'
+
+  const suggestPosts = (harness: RenderedComposer): number =>
+    harness.requests.filter((request) => request.method === 'POST' && request.url.pathname.endsWith('/suggest')).length
+
+  const tick = async (): Promise<void> => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  }
+
+  /** A completed turn: user input, an assistant message, idle again. */
+  function completedTurn(seq: number, turnId: string, messageId: string): Event[] {
+    return [
+      { seq, ts: COMPOSER_TS, sessionId: 's_01', turnId, type: 'turn.started', payload: { turnId, input: { text: '第一个问题' } } },
+      { seq: seq + 1, ts: COMPOSER_TS, sessionId: 's_01', turnId, type: 'message.delta', payload: { messageId, part: 'text', text: '完整回答' } },
+      { seq: seq + 2, ts: COMPOSER_TS, sessionId: 's_01', turnId, type: 'message.completed', payload: { messageId, part: 'text' } },
+      { seq: seq + 3, ts: COMPOSER_TS, sessionId: 's_01', turnId, type: 'turn.completed', payload: { turnId, durationMs: 900, usage: { inputTokens: 10, outputTokens: 5 } } },
+    ]
+  }
+
+  /** The composer world plus a scripted POST …/suggest answer per call. */
+  function worldAnswering(answers: (string | number)[]): (request: RecordedRequest) => Response {
+    const world = composerWorld()
+    let call = 0
+    return (request) => {
+      if (request.method === 'POST' && request.url.pathname === '/api/v1/sessions/s_01/suggest') {
+        const answer = answers[Math.min(call, answers.length - 1)]
+        call += 1
+        return typeof answer === 'number'
+          ? jsonResponse(answer, { error: { code: 'UNPROCESSABLE_NO_MODEL', message: 'no resolvable model' } })
+          : jsonResponse(200, { text: answer, modelId: 'deepseek-v4-flash' })
+      }
+      return world(request)
+    }
+  }
+
+  async function renderAfterTurn(handler: (request: RecordedRequest) => Response): Promise<RenderedComposer> {
+    const harness = renderComposer({ sessionId: 's_01', handler })
+    act(() => {
+      for (const event of completedTurn(1, 't_1', 'm_1')) harness.emit(event)
+      markSessionViewHydrated('s_01')
+    })
+    return harness
+  }
+
+  it('shows the ghost after a completed turn and suppresses the placeholder (E284 ①)', async () => {
+    const harness = await renderAfterTurn(worldAnswering([SUGGESTION]))
+    await waitFor(() => {
+      expect(document.querySelector('[data-part="composer-suggestion"]')).not.toBeNull()
+    })
+    const ghost = document.querySelector('[data-part="composer-suggestion"]')
+    expect(ghost?.textContent).toContain(SUGGESTION)
+    expect(ghost?.textContent).toContain('接受')
+    expect(ghost?.querySelector('kbd')?.textContent).toBe('Tab')
+    expect(ghost?.className).toContain('pointer-events-none')
+    expect(textarea().placeholder).toBe('')
+    expect(suggestPosts(harness)).toBe(1)
+    harness.unmount()
+  })
+
+  it('Tab accepts: text lands in the draft, ghost leaves, placeholder returns (E284 ②)', async () => {
+    const harness = await renderAfterTurn(worldAnswering([SUGGESTION]))
+    await waitFor(() => {
+      expect(document.querySelector('[data-part="composer-suggestion"]')).not.toBeNull()
+    })
+    fireEvent.keyDown(textarea(), { key: 'Tab' })
+    expect(useDraftStore.getState().drafts['s_01']).toBe(SUGGESTION)
+    expect(document.querySelector('[data-part="composer-suggestion"]')).toBeNull()
+    expect(textarea().placeholder).toBe(PLACEHOLDER)
+    harness.unmount()
+  })
+
+  it('ArrowRight accepts like Tab (LTR branch)', async () => {
+    const harness = await renderAfterTurn(worldAnswering([SUGGESTION]))
+    await waitFor(() => {
+      expect(document.querySelector('[data-part="composer-suggestion"]')).not.toBeNull()
+    })
+    fireEvent.keyDown(textarea(), { key: 'ArrowRight' })
+    expect(useDraftStore.getState().drafts['s_01']).toBe(SUGGESTION)
+    expect(document.querySelector('[data-part="composer-suggestion"]')).toBeNull()
+    harness.unmount()
+  })
+
+  it('Escape dismisses without touching the draft and never re-asks the turn', async () => {
+    const harness = await renderAfterTurn(worldAnswering([SUGGESTION]))
+    await waitFor(() => {
+      expect(document.querySelector('[data-part="composer-suggestion"]')).not.toBeNull()
+    })
+    fireEvent.keyDown(textarea(), { key: 'Escape' })
+    expect(document.querySelector('[data-part="composer-suggestion"]')).toBeNull()
+    expect(useDraftStore.getState().drafts['s_01']).toBeUndefined()
+    await tick()
+    expect(suggestPosts(harness)).toBe(1)
+    harness.unmount()
+  })
+
+  it('a typed character clears the ghost and it stays gone for the turn (E284 ③)', async () => {
+    const harness = await renderAfterTurn(worldAnswering([SUGGESTION]))
+    await waitFor(() => {
+      expect(document.querySelector('[data-part="composer-suggestion"]')).not.toBeNull()
+    })
+    fireEvent.change(textarea(), { target: { value: 'x' } })
+    expect(document.querySelector('[data-part="composer-suggestion"]')).toBeNull()
+    fireEvent.change(textarea(), { target: { value: '' } })
+    expect(document.querySelector('[data-part="composer-suggestion"]')).toBeNull()
+    expect(suggestPosts(harness)).toBe(1)
+    harness.unmount()
+  })
+
+  it('Tab with a trigger panel open is left to the panel, never the suggestion', async () => {
+    const harness = await renderAfterTurn(worldAnswering([SUGGESTION]))
+    await waitFor(() => {
+      expect(document.querySelector('[data-part="composer-suggestion"]')).not.toBeNull()
+    })
+    fireEvent.change(textarea(), { target: { value: '@' } })
+    await screen.findByRole('listbox', { name: '工作区文件' })
+    expect(document.querySelector('[data-part="composer-suggestion"]')).toBeNull()
+    fireEvent.keyDown(textarea(), { key: 'Tab' })
+    expect(useDraftStore.getState().drafts['s_01']).toBe('@')
+    expect(screen.getByRole('listbox', { name: '工作区文件' })).not.toBeNull()
     harness.unmount()
   })
 })

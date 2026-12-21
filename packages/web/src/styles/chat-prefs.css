@@ -144,3 +144,67 @@
 .infinia-chat-markdown [data-streamdown='code-block']:focus-within .infinia-code-toolbar-item {
   opacity: 1;
 }
+
+/* Card V-C (specs/web R156 · audit 1.18; Cherry Studio's
+   CodeBlockView/CodeBlockView.tsx:457-461 — AGPL-3.0 read-only reference,
+   measurements only): a 12px inline-SVG document glyph precedes the
+   uppercase LANGUAGE label, 6px to its right (Cherry's `FileIcon ... style
+   { fontSize: '1.1em', marginRight: 6 }`), drawn in currentColor via mask. */
+.infinia-chat-markdown [data-streamdown='code-block-header'] > span::before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  vertical-align: -1.5px;
+  background-color: currentColor;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z'/%3E%3Cpath d='M15 2v5h5'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z'/%3E%3Cpath d='M15 2v5h5'/%3E%3C/svg%3E");
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/*
+ * Card V-C (specs/web R156): the message chrome keyframes and shadows.
+ * These rules complement the R151 preference rules above — appended, not
+ * rewritten.
+ */
+
+/* Audit 1.16 (Cherry MessagePartsRenderer.tsx:224-234 — new message blocks
+   slide x:10→0 with opacity 0→1 over 300ms spring-bounce-0; 300ms ease-out
+   is the accepted spring-0 stand-in). Applied only to the segments mounted
+   while the turn streams (AssistantMessage's `infinia-block-appear`), so
+   existing content never re-animates on re-render; the component drops the
+   class under prefers-reduced-motion. R152's word fade is untouched — this
+   animates the block container. */
+@keyframes infinia-block-appear {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.infinia-block-appear {
+  animation: infinia-block-appear 300ms ease-out;
+}
+
+/* Audit 1.15 (Cherry MessageVirtualList.tsx ScrollToBottomButton): the
+   floating 到底 button's two-layer shadow — light here, dark under the
+   `[data-theme='dark']` attribute (never a `dark:` class cascade). */
+.infinia-scroll-to-bottom {
+  box-shadow:
+    0 10px 24px rgb(15 23 42 / 0.14),
+    0 3px 8px rgb(15 23 42 / 0.08);
+}
+
+[data-theme='dark'] .infinia-scroll-to-bottom {
+  box-shadow:
+    0 12px 28px rgb(0 0 0 / 0.34),
+    0 3px 10px rgb(0 0 0 / 0.22);
+}

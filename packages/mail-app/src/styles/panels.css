@@ -1,0 +1,155 @@
+/* Email Center App — the modal dialog, attachment rows, control rows and the
+   account/list pieces shared by the contacts and accounts screens. */
+
+/* ── Dialog ───────────────────────────────────────────────────────────────── */
+
+.ml-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.35);
+}
+
+.ml-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  max-height: min(560px, 92vh);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  box-shadow: var(--shadow-md);
+}
+
+.ml-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px 8px;
+}
+
+.ml-dialog-title {
+  flex: 1;
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.ml-dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 14px;
+}
+
+.ml-dialog-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px 12px;
+}
+
+/* ── Attachment rows ──────────────────────────────────────────────────────── */
+
+.ml-attach {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+/* The bordered 添加附件 button sits on its own line above the chips. */
+.ml-attach-btn {
+  margin-top: 10px;
+}
+
+.ml-attach-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: var(--r-sm);
+  background: var(--bg-subtle);
+  font-size: var(--fs-12);
+}
+
+.ml-attach-row .ml-ico {
+  color: var(--text-3);
+}
+
+/* A row of controls that belongs together (directory pick, search bars). */
+.ml-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ml-row > .ml-grow {
+  flex: 1;
+}
+
+.ml-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ml-actions .ml-grow {
+  flex: 1;
+}
+
+.ml-selectionbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  background: var(--bg-subtle);
+}
+
+/* Radio rows (import duplicate mode). */
+.ml-radio {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+  cursor: pointer;
+}
+
+/* Compact bullet lists (import preview, detail lists). */
+.ml-bullets {
+  margin: 6px 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: var(--fs-12);
+}
+
+.ml-bullets li {
+  margin: 2px 0;
+}
+
+/* An account row of the settings list, as a full-width button. */
+.ml-account-btn {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ml-account-btn.is-on {
+  background: var(--bg-subtle);
+}
+
+

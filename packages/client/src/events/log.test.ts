@@ -46,6 +46,36 @@ describe('EventLog', () => {
     expect(listener).toHaveBeenCalledTimes(1)
   })
 
+  it('accepts a seq again after a reset dropped it', () => {
+    const log = new EventLog()
+    log.push(makeEvent(1))
+    log.reset()
+    log.push(makeEvent(1))
+    expect(log.all().map((event) => event.seq)).toEqual([1])
+  })
+
+  it('looks a duplicate seq up without scanning the stored events', () => {
+    // A history replay pushes thousands of frames; a linear duplicate scan
+    // makes that quadratic. Every stored event is an own object, so the scan
+    // would have to read each one's `seq` — none may be read.
+    const log = new EventLog()
+    for (let seq = 1; seq <= 500; seq += 1) log.push(makeEvent(seq))
+    let reads = 0
+    for (const event of log.all()) {
+      Object.defineProperty(event, 'seq', {
+        get: () => {
+          reads += 1
+          return 0
+        },
+      })
+    }
+    // Placing the new frame reads the tail's seq once — never the log.
+    log.push(makeEvent(501))
+    log.push(makeEvent(500))
+    expect(reads).toBeLessThanOrEqual(1)
+    expect(log.all().length).toBe(501)
+  })
+
   it('pushes to subscribers until unsubscribed', () => {
     const log = new EventLog()
     const listener = vi.fn()

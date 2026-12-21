@@ -103,6 +103,11 @@ describe('AssistantMessage via MessageList with a fake message stream', () => {
 
     feed.feed(messageCompleted('t_1', 'm_1', 'text'), turnCompleted('t_1'))
     expect(feed.container().querySelector('[data-part="stream-cursor"]')).toBeNull()
+    // Card V-C: a settled historical segment carries no entrance animation
+    // and no data-streaming flag.
+    const settled = feed.container().querySelector('[data-part="assistant-message"]')
+    expect(settled?.className).not.toContain('infinia-block-appear')
+    expect(settled?.getAttribute('data-streaming')).toBeNull()
     // Settled: the meta line replaces the state phrase (specs/web R95); since
     // card U-C it reads the tokens · speed readout only — no duration term.
     // This plain turn.started carries no user input, so the frame owns no
@@ -187,6 +192,12 @@ describe('ReasoningBlock via MessageList', () => {
     expect(feed.container().querySelector('[data-part="reasoning-pulse"]')).toBeNull()
     // The settled collapsed preview is the FIRST completed line.
     expect(feed.container().querySelector('[data-part="reasoning-preview"]')?.textContent).toBe('先检查登录逻辑')
+    // Audit 1.13 (card V-C; Cherry ThinkingBlock.tsx:188 — the preview is a
+    // hard single-line cut, no ellipsis).
+    const preview = feed.container().querySelector('[data-part="reasoning-preview"]')
+    expect(preview?.className).toContain('overflow-hidden')
+    expect(preview?.className).toContain('whitespace-nowrap')
+    expect(preview?.className).not.toContain('truncate')
 
     const toggle = feed.container().querySelector('[data-part="reasoning"] > button')
     if (toggle === null) throw new Error('reasoning toggle missing')
@@ -245,6 +256,9 @@ describe('ReasoningBlock via MessageList', () => {
     expect(cursor).not.toBeNull()
     expect(cursor?.className).not.toContain('animate-pulse')
     expect(feed.container().querySelector('.animate-pulse')).toBeNull()
+    // Card V-C: the block-appear entrance is dropped under reduced motion too.
+    const segment = feed.container().querySelector('[data-part="assistant-message"]')
+    expect(segment?.className).not.toContain('infinia-block-appear')
   })
 
   it('keeps the animation classes when motion is allowed', () => {
@@ -257,6 +271,10 @@ describe('ReasoningBlock via MessageList', () => {
     )
     const cursor = feed.container().querySelector('[data-part="stream-cursor"]')
     expect(cursor?.className).toContain('animate-pulse')
+    // Card V-C: the streaming segment carries the block-appear entrance.
+    expect(feed.container().querySelector('[data-part="assistant-message"]')?.className).toContain(
+      'infinia-block-appear',
+    )
   })
 })
 

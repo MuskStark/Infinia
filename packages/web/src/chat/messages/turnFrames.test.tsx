@@ -78,7 +78,9 @@ describe('one assistant frame per turn (Cherry message model)', () => {
     // The settled meta line shows the turn's folded token usage with its
     // speed over the group duration (2s text + 3s reasoning, 20 tokens →
     // 4 Token/秒) — card U-C, Cherry MessageTokens; no stamp and no 用时 term.
-    expect(screen.getByText('20 Tokens', { selector: '[data-part="assistant-meta-tokens"]' })).toBeTruthy()
+    // Card V-C: the settled readout is the hover-card trigger, so the token
+    // value rides the inner `-value` span.
+    expect(screen.getByText('20 Tokens', { selector: '[data-part="assistant-meta-tokens-value"]' })).toBeTruthy()
     expect(screen.getByText('4 Token/秒', { selector: '[data-part="assistant-meta-speed"]' })).toBeTruthy()
     expect(container.querySelector('[data-part="assistant-meta-timestamp"]')).toBeNull()
     expect(container.querySelector('[data-part="assistant-meta-duration"]')).toBeNull()
@@ -156,7 +158,7 @@ describe('one assistant frame per turn (Cherry message model)', () => {
     // duration term since card U-C; the harness turn carries its 20 output
     // tokens (20 over 3s → `6.7 Token/秒`).
     expect(feed.container().querySelector('[data-part="assistant-meta-duration"]')).toBeNull()
-    expect(feed.container().querySelector('[data-part="assistant-meta-tokens"]')?.textContent).toBe('20 Tokens')
+    expect(feed.container().querySelector('[data-part="assistant-meta-tokens-value"]')?.textContent).toBe('20 Tokens')
     expect(feed.container().querySelector('[data-part="assistant-meta-speed"]')?.textContent).toBe('6.7 Token/秒')
   })
 
@@ -243,7 +245,7 @@ describe('one assistant header per turn frame (specs/web R39)', () => {
     if (frame === null) throw new Error('frame missing')
     // Card U-C: 20 tokens over the 3s group → `6.7 Token/秒`, no duration term.
     expect(status.querySelector('[data-part="assistant-meta-speed"]')?.textContent).toBe('6.7 Token/秒')
-    expect(status.querySelector('[data-part="assistant-meta-tokens"]')?.textContent).toBe('20 Tokens')
+    expect(status.querySelector('[data-part="assistant-meta-tokens-value"]')?.textContent).toBe('20 Tokens')
     for (const node of Array.from(frame.children)) {
       if (node !== status) {
         expect(node.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -347,5 +349,54 @@ describe('one assistant header per turn frame (specs/web R39)', () => {
     }
     expect(frames[0].compareDocumentPosition(steer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(steer.compareDocumentPosition(frames[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+/*
+ * Card V-C (specs/web R156 · E279, audit 1.3): a settled frame whose usage
+ * carries the vendor breakdown exposes the hover-card trigger on the meta
+ * line — the details card itself is pinned at the AssistantMeta level. The
+ * protocol `UsageSchema` optional breakdowns flow through the client view's
+ * `turnUsage` (the widened type compiles into this assertion).
+ */
+describe('settled token details trigger through the list (card V-C)', () => {
+  it('the settled E279 frame renders the trigger button with value and speed', () => {
+    const feed = createFeed()
+    feed.mount()
+    feed.feed(
+      turnStartedWithInput('t_9', '数一数'),
+      messageStarted('t_9', 'm_9', 'text'),
+      messageDelta('t_9', 'm_9', 'text', '回答正文。'),
+      messageCompleted('t_9', 'm_9', 'text', { durationMs: 4000 }),
+      {
+        seq: 9001,
+        ts: '2026-12-01T08:00:04.000Z',
+        sessionId: 's_test',
+        turnId: 't_9',
+        type: 'turn.completed',
+        payload: { turnId: 't_9', usage: { inputTokens: 120, outputTokens: 80, cachedInputTokens: 30 } },
+      },
+    )
+    const trigger = feed.container().querySelector('[data-part="assistant-meta-tokens"]')
+    // The settled readout is the trigger button (E279: 「80 Tokens · 20
+    // Token/秒」 opens the 448px details card on hover/focus).
+    expect(trigger?.tagName).toBe('BUTTON')
+    expect(feed.container().querySelector('[data-part="assistant-meta-tokens-value"]')?.textContent).toBe('80 Tokens')
+    expect(feed.container().querySelector('[data-part="assistant-meta-speed"]')?.textContent).toBe('20 Token/秒')
+  })
+})
+
+// Audit 7.4/7.5 (card V-C; Cherry en-us.json:848 + :1560): the two en copy
+// swaps — zh values already match, only the en bundle changes, values only.
+describe('en copy swaps (card V-C)', () => {
+  it('the disclaimer and the settled reasoning title read the Cherry en strings', async () => {
+    const en = (await import('../../i18n/locales/en.js')).default
+    expect(en['app.chat.composer.disclaimer']).toBe('AI-generated content, for reference only.')
+    expect(en['app.chat.reasoning.title']).toBe('Deep reasoning')
+    expect(en['app.chat.reasoning.thought']).toBe('Deep reasoning (took {{seconds}}s)')
+    const zh = (await import('../../i18n/locales/zh.js')).default
+    expect(zh['app.chat.composer.disclaimer']).toBe('内容由 AI 生成，仅供参考')
+    expect(zh['app.chat.reasoning.title']).toBe('已深度思考')
+    expect(zh['app.chat.reasoning.thought']).toBe('已深度思考（用时 {{seconds}} 秒）')
   })
 })

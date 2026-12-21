@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-
-import { createExcelBuiltinDefinition, createNodeFsPort, EXCEL_SERVER_ID } from '@infinia/v2-adapters'
-import { McpClientAdapter } from '@infinia/v2-adapters'
-import { callReachesOutside, McpServerService } from '@infinia/v2-agent'
+import { createNodeFsPort, McpClientAdapter } from '@infinia/v2-adapters'
+import { McpServerService } from '@infinia/v2-agent'
 import type { McpBuiltinDefinition, ResolveChat, SessionPermissionContext, ToolRegistry } from '@infinia/v2-agent'
 import type { Clock, Event, Logger, StorePort } from '@infinia/v2-protocol'
+
+import { readAppBundle } from './app-bundles.js'
+import { builtinEntries } from './builtins/index.js'
 import type { InMemoryEventBus } from '@infinia/v2-server'
 
 import { createMcpCallbacks } from './mcp-callbacks.js'
@@ -21,12 +20,12 @@ import type { McpCallbackHandle } from './mcp-callbacks.js'
  * ride the append → publish pipeline. Behaviour-preserving move out of
  * `compose.ts` (same construction order).
  *
- * Card R7.2 (S-07 R31/R32a/R28): the built-in `excel` server is ALWAYS
- * declared here — its definition carries the host's real `FsPort` and the
- * wizard HTML, so the file reading stays in this composition root, and the
+ * Card R7.2 (S-07 R31/R32a/R28): the built-in servers (`builtins/`) are
+ * ALWAYS declared — their definitions carry the host's real `FsPort` and the
+ * App HTML, so the file reading stays in this composition root, and the
  * workspace root is resolved PER CALL from the call's session (R32a: the
  * owning project's directory, else the host binding). The service learns
- * the builtin through its `{id, name}` declaration table and the R28 session
+ * the builtins through its `{id, name}` declaration table and the R28 session
  * permission facts through the late-bound accessor (the session service is
  * wired one block later in `compose.ts`).
  *
@@ -85,10 +84,16 @@ export interface McpWiringInput {
    */
   nodeExecutable?: (() => string) | undefined
   /**
-   * Card R6.5: overrides the wizard HTML (tests); by default the built
-   * `packages/excel-app` bundle is read once here.
+   * Card R6.5: overrides the excel wizard HTML (tests); by default the
+   * built `packages/excel-app` bundle is read through `app-bundles.ts`.
    */
   uiHtml?: string | undefined
+  /**
+   * specs/mail (S-28): the host's data directory — the mail builtin's
+   * credential key file lives under `<dataDir>/mail/credential.key`. The
+   * composition root always provides it.
+   */
+  dataDir?: string | undefined
 }
 
 export interface McpWiring {
@@ -100,42 +105,33 @@ export interface McpWiring {
   mcpCallbacks: McpCallbackHandle
 }
 
-/** Module-relative location of the built wizard bundle (like `defaultWebDir`). */
-const EXCEL_UI_BUNDLE_URL = new URL('../../../../packages/excel-app/dist/index.html', import.meta.url)
-
-/** Placeholder page used when the Excel App bundle was not built (card R6.5). */
-const EXCEL_UI_PLACEHOLDER =
-  '<!doctype html><html><head><meta charset="utf-8"><title>Excel Splitter</title></head>' +
-  '<body><p>The Excel App UI bundle is not built. The Excel tools still work from the chat.</p></body></html>'
-
-/** Reads the wizard bundle once; a missing build warns once and degrades. */
-function excelUiHtml(logger: Logger): string {
-  try {
-    return readFileSync(fileURLToPath(EXCEL_UI_BUNDLE_URL), 'utf8')
-  } catch {
-    logger.warn(
-      'the Excel App UI bundle is not built; serving a placeholder page (the Excel tools still work from the chat)',
-    )
-    return EXCEL_UI_PLACEHOLDER
-  }
-}
-
+/**
+ * The built-in servers (specs/mcp R31): registered UNCONDITIONALLY — no host
+ * workspace is required (the desktop shell starts without `--workspace`);
+ * each call resolves its workspace root from its session (R32a). The table
+ * lives in `builtins/`; the App HTML is resolved per location by
+ * `app-bundles.ts` (source checkout or packaged app).
+ * 〔2026-12-21〕the table replaced the hard-wired excel-only registration.
+ */
 export function wireMcp(wiring: McpWiringInput): McpWiring {
   const mcpClient = new McpClientAdapter({ clientVersion: wiring.version, logger: wiring.logger })
-  // R31 (card R7.2): the builtin is registered UNCONDITIONALLY — no host
-  // workspace is required (the desktop shell starts without `--workspace`);
-  // each call resolves its workspace root from its session (R32a).
-  mcpClient.registerBuiltin(
-    createExcelBuiltinDefinition({
-      fs: createNodeFsPort(),
-      resolveWorkspaceRoot: wiring.resolveWorkspaceRoot,
-      uiHtml: wiring.uiHtml ?? excelUiHtml(wiring.logger),
-      appVersion: wiring.version,
-    }),
-  )
-  const builtins: McpBuiltinDefinition[] = [
-    { id: EXCEL_SERVER_ID, name: 'Excel Splitter', reachesOutside: callReachesOutside },
-  ]
+  const entries = builtinEntries({
+    fs: createNodeFsPort(),
+    store: wiring.store,
+    clock: wiring.clock,
+    logger: wiring.logger,
+    version: wiring.version,
+    resolveWorkspaceRoot: wiring.resolveWorkspaceRoot,
+    appBundle: (name) => readAppBundle(name, wiring.logger),
+    ...(wiring.uiHtml !== undefined ? { uiHtmlOverride: wiring.uiHtml } : {}),
+    ...(wiring.dataDir !== undefined ? { dataDir: wiring.dataDir } : {}),
+  })
+  for (const entry of entries) mcpClient.registerBuiltin(entry.definition)
+  const builtins: McpBuiltinDefinition[] = entries.map((entry) => ({
+    id: entry.id,
+    name: entry.name,
+    reachesOutside: entry.reachesOutside,
+  }))
   const mcpCallbacks = createMcpCallbacks({
     adapter: mcpClient,
     clock: wiring.clock,

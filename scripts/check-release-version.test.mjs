@@ -51,10 +51,13 @@ test('main prints the kind and the --json line', () => {
   const out = [];
   const write = (s) => out.push(s);
   assert.equal(main(['--tag', 'v0.1.0-preview.1'], { write }, { write }), 0);
-  assert.match(out.join(''), /developer preview 1 \(version 0\.1\.0-preview\.1\)/);
+  assert.match(out.join(''), /a developer preview 1 \(version 0\.1\.0-preview\.1\)/);
   out.length = 0;
   assert.equal(main(['--tag', 'v0.1.0', '--json'], { write }, { write }), 0);
-  assert.deepEqual(JSON.parse(out.join('')), { tag: 'v0.1.0', version: '0.1.0', preview: null });
+  assert.deepEqual(JSON.parse(out.join('')), { tag: 'v0.1.0', version: '0.1.0', channel: null, preview: null });
+  out.length = 0;
+  assert.equal(main(['--tag', 'v0.2.0-alpha.1'], { write }, { write }), 0);
+  assert.match(out.join(''), /an alpha 1 \(version 0\.2\.0-alpha\.1\)/);
 });
 
 test('main exits 2 on a mismatched package version', (t) => {

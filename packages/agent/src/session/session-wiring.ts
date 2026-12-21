@@ -4,13 +4,10 @@ import type { ArtifactPort, BackgroundExecPort, ChatCompatRule, ChatPort, ChatTo
 
 import { contextOf, type ModelCatalog } from '../context/index.js'
 import type { RecoveryContextState } from '../context/recovery.js'
-import { policyBudgetOption, type ContextPolicyOptions } from './context-policy.js'
-import { createToolCallRunner } from '../tools/index.js'
+import type { ContextPolicyOptions } from './context-policy.js'
 import type { ToolContext, ToolRegistry } from '../tools/index.js'
-import { createReadFileStateMap } from '../tools/internal/read-state.js'
 import type { ApprovalPolicy, PermissionBrokerService, Sandbox, UserRule } from '../permission/index.js'
 import type { ProjectRulesSource } from '../permission/rules.js'
-import { projectRulePersister, projectRulesReader } from './project-rules.js'
 export { resolveRules } from './project-rules.js'
 import type { QuestionBrokerService } from '../questions/index.js'
 import type { HooksRuntime } from '../hooks/index.js'
@@ -25,7 +22,6 @@ import type { ApprovalRouter } from './approval-router.js'
 import type { BudgetGate } from './budget-gate.js'
 import type { SessionError } from './errors.js'
 import type { McpSessionCallbackSeam } from './mcp-seam.js'
-import { createParallelJudge } from './parallel-judge.js'
 import type { SessionLogService } from './service.js'
 import type { QueuedTurn, SessionState } from './state.js'
 
@@ -51,6 +47,12 @@ export interface SessionPatch {
   /** R25〔2026-12-04 补〕: interaction mode (`default`/`plan`); plan tightens (S-03 R23). */
   mode?: SessionMode
   approvalPolicy?: ApprovalPolicy
+  /**
+   * specs/http R46 / specs/session R26 〔2026-12-15 补〕(card W-A): the
+   * sidebar's explicit in-group sort key; a non-finite value is refused by
+   * the HTTP body schema and ignored by the fold.
+   */
+  order?: number
 }
 
 /**
@@ -279,146 +281,6 @@ export interface SessionRuntime {
 // The id seeding helper lives in `state.ts` beside the fold it reads (500-line rule).
 export { idSeeds } from './state.js'
 
-/** Context the runner assembly needs from the live session record. */
-export interface RunnerContext {
-  sessionId: string
-  state: SessionState
-  broker: PermissionBrokerService
-  questions: QuestionBrokerService
-  logger: Logger
-  bridge: { signal: AbortSignal | null }
-  activeTurnId(): string | null
-  /** The session's live effective root (specs/projects R4, card P2). */
-  workspaceRoot(): string | null
-}
-
-/**
- * The runner the machine talks to (S-01 R4c/R7, R1.7 `createToolCallRunner`).
- * The wrapper bridges the machine's per-turn abort signal onto the session
- * record, so the real adapter's `base()` can abort tools and the broker when
- * the turn is cancelled or hits its wall clock. Precedence: `createRunner`
- * (composition root) > `runner` (fakes) > registry adapter > a runner that
- * fails every call with `TOOL_NOT_FOUND` (no registry wired).
- */
-export function createSessionRunner(options: SessionServiceOptions, context: RunnerContext): ToolCallRunner {
-  const wiring: SessionToolWiring = {
-    sessionId: context.sessionId,
-    broker: context.broker,
-    questions: context.questions,
-    clock: options.clock,
-    logger: context.logger,
-    sandbox: effectiveSandbox(options, context.state),
-    policy: context.state.approvalPolicy ?? 'on-request',
-    rules: projectRulesReader(options, context)(),
-    mode: context.state.mode ?? 'default',
-    ports: options.ports,
-    // specs/projects R4 (card P2): the session's own resolved root, not the
-    // process-wide binding. Live reads go through `context.workspaceRoot()`.
-    workspaceRoot: context.workspaceRoot(),
-    registry: options.registry,
-    snapshots: options.snapshots,
-    artifacts: options.artifacts,
-    hooks: options.hooks,
-  }
-  options.onSessionRuntime?.({
-    sessionId: context.sessionId,
-    broker: context.broker,
-    workspaceRoot: () => context.workspaceRoot(),
-    sandbox: () => effectiveSandbox(options, context.state),
-    model: () => context.state.model,
-    activeTurnId: () => context.activeTurnId(),
-    turnSignal: () => context.bridge.signal,
-  })
-  const inner: ToolCallRunner =
-    options.createRunner?.(wiring) ??
-    options.runner ??
-    (options.registry !== undefined && options.ports !== undefined
-      ? registryRunner(options, context)
-      : failingRunner)
-  return {
-    run: (call, runContext) => {
-      context.bridge.signal = runContext.signal
-      return inner.run(call, runContext)
-    },
-    // C26: forward the inner runner's R38 judgment (absent → the seam stays
-    // optional and the scheduler keeps every call serial).
-    ...(inner.judgeParallel === undefined ? {} : { judgeParallel: inner.judgeParallel }),
-  }
-}
-
-/** Live-view adapter over the R1.7 pipeline; deps re-read the fold each call. */
-function registryRunner(options: SessionServiceOptions, context: RunnerContext): ToolCallRunner {
-  const registry = options.registry
-  const ports = options.ports
-  if (registry === undefined || ports === undefined) return failingRunner
-  // One read-state map per session runtime (builtin.md 〔2026-12-04 补〕,
-  // card C9): read-file records into it, edit-file/write-file run the
-  // stale-edit guard against it. Deliberately in-memory only — a new session
-  // runtime (restart, rewind) starts empty, so the model must re-read.
-  const readState = createReadFileStateMap(() => options.clock.now())
-  // C26 (specs/turn/SPEC.md「R38/R39 生产接线」(a)): the R38 judgment rides the
-  // same seam as execution; sandbox/policy/rules re-read per call below.
-  const judgeParallel = createParallelJudge({
-    registry,
-    hooks: options.hooks,
-    sandbox: () => effectiveSandbox(options, context.state),
-    policy: () => context.state.approvalPolicy ?? 'on-request',
-    rules: projectRulesReader(options, context),
-  })
-  return {
-    run: (call, runContext) => {
-      const adapter = createToolCallRunner({
-        deps: {
-          registry,
-          broker: context.broker,
-          questions: context.questions,
-          clock: options.clock,
-          // The log assigns `seq` at append time; the runner's copy is dropped.
-          nextSeq: () => 0,
-          sandbox: effectiveSandbox(options, context.state),
-          policy: context.state.approvalPolicy ?? 'on-request',
-          rules: projectRulesReader(options, context)(),
-          // S-03 R23: the mode is re-read per call, like sandbox/policy/rules.
-          ...(context.state.mode === null ? {} : { mode: context.state.mode }),
-          ports,
-          readState,
-          ...(options.snapshots === undefined ? {} : { snapshots: options.snapshots }),
-          ...(options.artifacts === undefined ? {} : { artifacts: options.artifacts }),
-          ...(options.hooks === undefined ? {} : { hooks: options.hooks }),
-          // specs/context R25〔2026-12-13 补〕: the policy's tool-output budget,
-          // read live per call so a settings change applies to the next tool.
-          ...policyBudgetOption(options),
-        },
-        ...(options.projectRules === undefined ? {} : { persistRule: projectRulePersister(options, context) }),
-        base: () => ({
-          sessionId: context.sessionId,
-          turnId: context.activeTurnId() ?? '',
-          // specs/projects R4 (card P2): the session's own root, re-read live
-          // so every tool, broker and snapshot read lands in it.
-          workspaceRoot: context.workspaceRoot() ?? '',
-          grantedPaths: [],
-          signal: context.bridge.signal ?? new AbortController().signal,
-          log: context.logger,
-        }),
-      })
-      return adapter.run(call, runContext)
-    },
-    judgeParallel,
-  }
-}
-
-const failingRunner: ToolCallRunner = {
-  run: async () => ({
-    result: {
-      ok: false,
-      error: {
-        code: 'TOOL_NOT_FOUND',
-        message: 'no tool registry or runner is wired into this session service',
-      },
-    },
-  }),
-}
-
 /**
  * The sandbox the decision table and the port pruning see (S-15 Session, S-14
  * default): the session's own `sandbox`, else the injected settings default
@@ -445,20 +307,6 @@ export function effectiveModel(
   if (modelId === null) return null
   const { contextWindow, maxOutput } = contextOf(modelId, catalog)
   return { modelId, contextWindow, maxOutput }
-}
-
-/** The runner-assembly view of a live session runtime (machine included). */
-export function runnerContext(runtime: SessionRuntime): RunnerContext {
-  return {
-    sessionId: runtime.state.id,
-    state: runtime.state,
-    broker: runtime.broker,
-    questions: runtime.questions,
-    logger: runtime.logger,
-    bridge: runtime.bridge,
-    activeTurnId: () => runtime.machine.activeTurnId,
-    workspaceRoot: () => runtime.workspaceRoot,
-  }
 }
 
 /**
@@ -498,3 +346,9 @@ export function defaultSessionId(): string {
   const random = Math.random().toString(36).slice(2, 10)
   return `s_${Date.now().toString(36)}${random}`
 }
+
+// The tool-runner assembly lives in `session-runner.ts` beside this module
+// (500-line rule; card W-A's R26 sort key pushed this file over the cap) —
+// the re-export keeps every existing import site unchanged.
+export { createSessionRunner, runnerContext } from './session-runner.js'
+export type { RunnerContext } from './session-runner.js'

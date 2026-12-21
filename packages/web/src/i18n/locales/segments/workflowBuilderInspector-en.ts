@@ -1,0 +1,161 @@
+// Workflow builder · inspector strings (card E3, 2026-12-15) — English
+// counterpart of workflowBuilderInspector-zh.ts; keys must stay in parity.
+const workflowBuilderInspectorEn = {
+  // Copy feedback
+  'app.workflow.builder.copy.done': 'Copied',
+  'app.workflow.builder.copy.failed': 'Copy failed',
+
+  // Type names (colours in model.ts TYPE_COLORS)
+  'app.workflow.builder.type.string': 'Text',
+  'app.workflow.builder.type.text': 'Long text',
+  'app.workflow.builder.type.number': 'Number',
+  'app.workflow.builder.type.boolean': 'Yes-No',
+  'app.workflow.builder.type.choice': 'Choice',
+  'app.workflow.builder.type.file': 'File',
+  'app.workflow.builder.type.directory': 'Directory',
+  'app.workflow.builder.type.object': 'Object',
+  'app.workflow.builder.type.array': 'List',
+  'app.workflow.builder.type.any': 'Any',
+
+  // Variable tree
+  'app.workflow.builder.vars.search': 'Search variables',
+  'app.workflow.builder.vars.inputs': 'Workflow inputs',
+  'app.workflow.builder.vars.wholeOutput': 'Whole output',
+  'app.workflow.builder.vars.empty': 'Nothing to reference yet — connect a node or add a workflow input.',
+  'app.workflow.builder.vars.noMatch': 'No matching variable.',
+  'app.workflow.builder.vars.incompatible': 'This field expects a different type ({{type}}).',
+
+  // Common
+  'app.workflow.builder.inspector.choose': 'Choose…',
+  'app.workflow.builder.inspector.enabled': 'Enabled',
+  'app.workflow.builder.inspector.jsonInvalid': 'Not valid JSON',
+
+  // Three-state source
+  'app.workflow.builder.inspector.source.label': 'Value source',
+  'app.workflow.builder.inspector.source.manual': 'Manual',
+  'app.workflow.builder.inspector.source.reference': 'Reference',
+  'app.workflow.builder.inspector.source.expression': 'Expression',
+  'app.workflow.builder.inspector.reference.swap': 'Swap reference',
+  'app.workflow.builder.inspector.reference.clear': 'Clear reference',
+  'app.workflow.builder.inspector.refMissingNode': 'The referenced node no longer exists on the canvas.',
+  'app.workflow.builder.inspector.refMissingField': 'The referenced field does not exist — pick it again.',
+  'app.workflow.builder.inspector.expression.placeholder': 'Text with {{nodeRef}} or {{inputRef}} references',
+  'app.workflow.builder.inspector.expression.hint': 'References render into the text; whole objects render as JSON.',
+  'app.workflow.builder.inspector.expression.unknown': 'The reference {{reference}} cannot be resolved.',
+
+  // Node settings · header and intro
+  'app.workflow.builder.inspector.kind.start': 'Start',
+  'app.workflow.builder.inspector.kind.tool': 'Tool',
+  'app.workflow.builder.inspector.kind.llm': 'AI generation',
+  'app.workflow.builder.inspector.kind.condition': 'Condition',
+  'app.workflow.builder.inspector.kind.note': 'Note',
+  'app.workflow.builder.inspector.delete.label': 'Delete node',
+  'app.workflow.builder.inspector.delete.title': 'Delete node?',
+  'app.workflow.builder.inspector.delete.message': 'This deletes "{{title}}" and its connections.',
+  'app.workflow.builder.inspector.delete.confirm': 'Delete',
+  'app.workflow.builder.inspector.toolUnavailable':
+    'This tool is disabled or uninstalled. The node and its arguments are preserved and will recover when the tool is enabled again.',
+  'app.workflow.builder.inspector.name': 'Node name',
+  'app.workflow.builder.inspector.llm.intro': 'Call the language model with a prompt and use its answer downstream.',
+  'app.workflow.builder.inspector.condition.intro': 'Continue on one of two branches depending on a comparison.',
+  'app.workflow.builder.inspector.note.intro': 'A canvas note; it does not take part in runs.',
+  'app.workflow.builder.inspector.noteText': 'Note text',
+
+  // Input configuration
+  'app.workflow.builder.inspector.inputs': 'Input configuration',
+  'app.workflow.builder.inspector.inputs.ready': 'Ready',
+  'app.workflow.builder.inspector.inputs.requiredCount': '{{n}} required',
+  'app.workflow.builder.inspector.required': 'Required',
+  'app.workflow.builder.inspector.field.prompt': 'Prompt',
+  'app.workflow.builder.inspector.field.system': 'System prompt',
+  'app.workflow.builder.inspector.field.temperature': 'Temperature',
+  'app.workflow.builder.inspector.field.responseSchema': 'Response schema',
+  'app.workflow.builder.inspector.field.left': 'Left operand',
+  'app.workflow.builder.inspector.field.right': 'Right operand',
+  'app.workflow.builder.inspector.fieldDesc.prompt': 'What the model should produce.',
+  'app.workflow.builder.inspector.fieldDesc.system': 'Sets the role and boundaries of the model.',
+  'app.workflow.builder.inspector.fieldDesc.temperature': 'Sampling temperature 0–2; higher varies more.',
+  'app.workflow.builder.inspector.fieldDesc.responseSchema': 'JSON Schema the answer’s data must satisfy.',
+  'app.workflow.builder.inspector.fieldDesc.left': 'The left side of the comparison.',
+  'app.workflow.builder.inspector.fieldDesc.right': 'The right side of the comparison.',
+  'app.workflow.builder.inspector.condition.op': 'Operator',
+  'app.workflow.builder.inspector.op.eq': 'Equals',
+  'app.workflow.builder.inspector.op.ne': 'Does not equal',
+  'app.workflow.builder.inspector.op.gt': 'Greater than',
+  'app.workflow.builder.inspector.op.ge': 'Greater or equal',
+  'app.workflow.builder.inspector.op.lt': 'Less than',
+  'app.workflow.builder.inspector.op.le': 'Less or equal',
+  'app.workflow.builder.inspector.op.contains': 'Contains',
+  'app.workflow.builder.inspector.op.not_contains': 'Does not contain',
+  'app.workflow.builder.inspector.op.starts_with': 'Starts with',
+  'app.workflow.builder.inspector.op.ends_with': 'Ends with',
+  'app.workflow.builder.inspector.op.exists': 'Is empty',
+  'app.workflow.builder.inspector.op.not_exists': 'Is not empty',
+
+  // Output configuration
+  'app.workflow.builder.inspector.outputs': 'Output configuration',
+  'app.workflow.builder.inspector.outputs.none':
+    'This node declares no output fields; downstream nodes can still bind its complete result.',
+  'app.workflow.builder.inspector.outputs.copy': 'Copy reference',
+  'app.workflow.builder.inspector.outputs.lastRun': 'Value from the last run',
+  'app.workflow.builder.inspector.outputs.copyJson': 'Copy JSON',
+  'app.workflow.builder.inspector.outputs.connected': 'Connected to {{n}} downstream node(s)',
+  'app.workflow.builder.inspector.outputs.notConnected': "Connect this node's output to use it downstream.",
+
+  // Upstream data
+  'app.workflow.builder.inspector.upstream': 'Upstream data',
+  'app.workflow.builder.inspector.upstream.empty': 'No upstream nodes connected yet.',
+  'app.workflow.builder.inspector.upstream.input': 'Input',
+  'app.workflow.builder.inspector.upstream.output': 'Output',
+  'app.workflow.builder.inspector.upstream.copy': 'Copy reference',
+
+  // Advanced
+  'app.workflow.builder.inspector.advanced': 'Advanced',
+  'app.workflow.builder.inspector.timeout': 'Timeout (ms)',
+  'app.workflow.builder.inspector.timeoutDefault': '120000 (default)',
+  'app.workflow.builder.inspector.onFailure': 'Failure policy',
+  'app.workflow.builder.inspector.onFailure.stop': 'Stop',
+  'app.workflow.builder.inspector.onFailure.continue': 'Continue',
+  'app.workflow.builder.inspector.onFailure.goto': 'Go to node…',
+  'app.workflow.builder.inspector.gotoNode': 'Target node',
+  'app.workflow.builder.inspector.argsJson': 'Arguments JSON',
+
+  // Start settings
+  'app.workflow.builder.start.intro': 'These inputs are collected when the workflow runs.',
+  'app.workflow.builder.start.add': 'Add input',
+  'app.workflow.builder.start.field': 'Input field',
+  'app.workflow.builder.start.name': 'Name',
+  'app.workflow.builder.start.label': 'Display name',
+  'app.workflow.builder.start.type': 'Type',
+  'app.workflow.builder.start.requiredAtRun': 'Required at run',
+  'app.workflow.builder.start.min': 'Min',
+  'app.workflow.builder.start.max': 'Max',
+  'app.workflow.builder.start.options': 'Options',
+  'app.workflow.builder.start.optionValue': 'Value',
+  'app.workflow.builder.start.optionLabel': 'Label',
+  'app.workflow.builder.start.optionAdd': 'Add option',
+  'app.workflow.builder.start.optionRemove': 'Remove option',
+  'app.workflow.builder.start.default': 'Default value',
+  'app.workflow.builder.start.defaultValue': 'Default value',
+  'app.workflow.builder.start.copy': 'Click to copy the reference',
+  'app.workflow.builder.start.duplicate': 'Duplicate field name.',
+  'app.workflow.builder.start.nameEmpty': 'The name cannot be empty.',
+  'app.workflow.builder.start.delete': 'Delete input',
+
+  // Workflow settings
+  'app.workflow.builder.settings.name': 'Name',
+  'app.workflow.builder.settings.description': 'Description',
+  'app.workflow.builder.settings.descriptionPlaceholder': 'Describe what this workflow does',
+  'app.workflow.builder.settings.meta': '{{n}} nodes · saved {{time}}',
+  'app.workflow.builder.settings.advanced': 'Advanced',
+  'app.workflow.builder.settings.editJson': 'Edit the graph as JSON',
+  'app.workflow.builder.settings.save': 'Save workflow',
+  'app.workflow.builder.settings.saving': 'Saving…',
+  'app.workflow.builder.settings.danger': 'Danger zone',
+  'app.workflow.builder.settings.delete': 'Delete workflow',
+  'app.workflow.builder.settings.deleteTitle': 'Delete workflow?',
+  'app.workflow.builder.settings.deleteMessage': 'This permanently deletes "{{name}}".',
+  'app.workflow.builder.settings.deleteConfirm': 'Delete',
+}
+
+export default workflowBuilderInspectorEn

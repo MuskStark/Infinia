@@ -221,29 +221,37 @@ describe('ActivityCard tool cards (specs/web R97)', () => {
     const pill = pillOf(container, 'c_run')
     expect(pill.getAttribute('data-state')).toBe('running')
     expect(pill.className).toContain('--accent')
+    expect(pill.className).not.toContain('--warning')
     expect(pill.textContent).toBe('进行中')
   })
 
-  // Our tokens have no --warning, so the awaiting state falls back to the
-  // accent tone (card U-D; Cherry GenericTools maps awaiting to --warning).
-  it('renders an awaiting card with the accent fallback for the warning tone and the 等待批准 label', () => {
+  // Card V-D (R154 / E277; Cherry GenericTools maps awaiting to --warning,
+  // providers.css:19): the tokens now carry --warning, so the awaiting state
+  // reads the warning tone — the former accent fallback (card U-D) is gone.
+  it('renders an awaiting card with the warning tone and the 等待批准 label', () => {
     const { container } = renderCard([awaitingCall()])
     const pill = pillOf(container, 'c_wait')
     expect(pill.getAttribute('data-state')).toBe('awaiting-approval')
-    expect(pill.className).toContain('--accent')
+    expect(pill.className).toContain('text-[color:var(--warning)]')
+    expect(pill.className).not.toContain('--accent')
     expect(rowOf(container, 'c_wait').textContent).toContain('等待批准')
     expect(rowOf(container, 'c_wait').getAttribute('aria-expanded')).toBe('false')
   })
 
   // Card U-D (Cherry GenericTools' StatusIndicator): failures read as plain
-  // muted text with the small triangle — the danger pill is gone.
-  it('renders a failed card with the muted status text, its triangle and duration', () => {
+  // muted text with the small triangle — the danger pill is gone. Card V-D
+  // (R154; Cherry GenericTools.tsx renders TriangleAlert size={13}): the
+  // triangle grows to 13px.
+  it('renders a failed card with the muted status text, its 13px triangle and duration', () => {
     const { container } = renderCard([failedCall()])
     const pill = pillOf(container, 'c_fail')
     expect(pill.getAttribute('data-state')).toBe('failed')
     expect(pill.className).toContain('--text-3')
     expect(pill.className).not.toContain('--danger')
-    expect(pill.querySelector('svg')).not.toBeNull()
+    const triangle = pill.querySelector('svg')
+    expect(triangle).not.toBeNull()
+    expect(triangle?.getAttribute('class')).toContain('h-[13px]')
+    expect(triangle?.getAttribute('class')).toContain('w-[13px]')
     expect(cardOf(container, 'c_fail').textContent).toContain('0.3 秒')
     expect(cardOf(container, 'c_fail').textContent).toContain('运行')
   })

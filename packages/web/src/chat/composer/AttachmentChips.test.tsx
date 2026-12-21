@@ -106,4 +106,32 @@ describe('SentChips above the bubble', () => {
     expect(metaNode?.className).toContain('text-[length:var(--fs-12)]')
     expect(metaNode?.className).toContain('text-[color:var(--text-3)]')
   })
+
+  // Card V-F (audit's sent-attachment data gap): rich refs carry the real
+  // file name in the 14px line and the mediaType in the muted 12px meta line.
+  it('renders the real name and the mediaType meta line for rich refs (card V-F)', () => {
+    render(
+      <SentChips
+        attachments={[
+          { id: 'at_1', name: '截图.png', mediaType: 'image/png' },
+          { id: 'at_2', name: 'report.pdf' },
+        ]}
+      />,
+    )
+    const cards = document.querySelectorAll('[data-part="sent-chip"]')
+    expect(cards).toHaveLength(2)
+    const first = cards[0] as HTMLElement
+    expect(first.getAttribute('title')).toBe('截图.png')
+    const firstName = first.querySelector('span.block.truncate')
+    expect(firstName?.textContent).toBe('截图.png')
+    expect(firstName?.className).toContain('text-[length:var(--fs-14)]')
+    const firstMeta = Array.from(first.querySelectorAll('span')).find((node) => node.className.includes('mt-0.5'))
+    expect(firstMeta?.textContent).toBe('image/png')
+    expect(firstMeta?.className).toContain('text-[length:var(--fs-12)]')
+    expect(firstMeta?.className).toContain('text-[color:var(--text-3)]')
+    // A ref with a name but no mediaType falls back to the generic meta label.
+    const second = cards[1] as HTMLElement
+    expect(second.querySelector('span.block.truncate')?.textContent).toBe('report.pdf')
+    expect(second.textContent ?? '').toContain('附件')
+  })
 })

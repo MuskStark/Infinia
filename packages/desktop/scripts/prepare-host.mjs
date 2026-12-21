@@ -10,6 +10,9 @@
  *     package.json      ← copied from apps/infinia (readVersion reads it)
  *     dist/main.js      ← compiled composition root (apps/infinia/dist)
  *     web/dist/         ← built web bundle (packages/web/dist)
+ *     dist/app-bundles/ ← one self-contained HTML per built-in App
+ *                        (packages/*-app/dist/index.html); the host resolves
+ *                        them from here when it runs packaged
  *     node_modules/<…>  ← production dependency closure
  *
  * Native modules: `better-sqlite3` (the only native dependency) ships
@@ -17,7 +20,7 @@
  * embedded in Electron loads directly — no `electron-rebuild` step is needed
  * and none is run here.
  *
- * No dependencies: node:fs + node:path only.
+ * No dependencies: node:fs, node:path and node:url.
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
@@ -121,6 +124,22 @@ cpSync(appDist, join(stage, 'dist'), { recursive: true, dereference: true })
 cpSync(join(repoDir, 'apps', 'infinia', 'package.json'), join(stage, 'package.json'))
 cpSync(webDist, join(stage, 'web', 'dist'), { recursive: true, dereference: true })
 
+// Built-in App bundles (2026-12-21): every `packages/<name>-app` builds one
+// self-contained HTML. The host's `compose/app-bundles.ts` reads them from
+// `dist/app-bundles/<name>.html` when the checkout path does not exist, which
+// is the case for every packaged build — so a missing one is a broken
+// release, not a warning.
+const appBundleDir = join(stage, 'dist', 'app-bundles')
+mkdirSync(appBundleDir, { recursive: true })
+for (const entry of readdirSync(join(repoDir, 'packages')).sort()) {
+  if (!entry.endsWith('-app')) continue
+  const html = join(repoDir, 'packages', entry, 'dist', 'index.html')
+  if (!existsSync(html)) {
+    fail(`missing ${html} — run \`corepack yarn workspace @infinia/v2-${entry.slice(0, -4)}-app run build\` first.`)
+  }
+  cpSync(html, join(appBundleDir, `${entry.slice(0, -4)}.html`))
+}
+
 // Production closure over the app's dependencies. Workspace packages recurse
 // into their own prod deps; external packages are copied verbatim from the
 // install (nested node_modules included — yarn only nests bundled deps).
@@ -163,6 +182,7 @@ const manifest = {
   stagedAt: new Date().toISOString(),
   hostEntry: 'dist/main.js',
   webBundle: 'web/dist',
+  appBundles: 'dist/app-bundles',
   dependencies: Object.fromEntries([...copied.entries()].sort(([a], [b]) => a.localeCompare(b))),
   skippedOptional: skippedOptional.sort(),
 }

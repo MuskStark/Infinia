@@ -152,7 +152,7 @@ export function checkToolNode(
   checkOnFailure(node, byId, gotoEdges, errors)
 }
 
-function checkOnFailure(
+export function checkOnFailure(
   node: KnownNode,
   byId: Map<string, KnownNode>,
   gotoEdges: GotoEdge[],
@@ -191,11 +191,15 @@ function checkOnFailure(
     return
   }
   const kind = knownNodeType(targetNode)
-  if (kind !== 'tool' && kind !== 'condition') {
+  if (kind !== 'tool' && kind !== 'llm' && kind !== 'condition') {
     errors.push(
-      workflowDiagnostic('BAD_ONFAILURE', `onFailure goto target "${rawTarget}" must be a tool or condition node`, {
-        node: node.id,
-      }),
+      workflowDiagnostic(
+        'BAD_ONFAILURE',
+        `onFailure goto target "${rawTarget}" must be a tool, llm or condition node`,
+        {
+          node: node.id,
+        },
+      ),
     )
     return
   }
@@ -221,7 +225,14 @@ export function checkConditionNode(node: KnownNode, errors: WorkflowDiagnostic[]
     errors.push(workflowDiagnostic('BAD_EXPR', 'condition expr.left must be a template string', at))
     return
   }
-  if (op !== 'exists' && typeof expr.right !== 'string') {
+  // R27〔2026-12-15 补〕: exactly the two existence ops take no right operand.
+  if (op === 'exists' || op === 'not_exists') {
+    if (expr.right !== undefined) {
+      errors.push(workflowDiagnostic('BAD_EXPR', `condition op "${op}" takes no right operand`, at))
+    }
+    return
+  }
+  if (typeof expr.right !== 'string') {
     errors.push(workflowDiagnostic('BAD_EXPR', `condition op "${op}" requires a right operand`, at))
     return
   }
@@ -230,7 +241,7 @@ export function checkConditionNode(node: KnownNode, errors: WorkflowDiagnostic[]
   }
 }
 
-interface RefCheckContext {
+export interface RefCheckContext {
   readonly nodeId: string
   readonly byId: Map<string, KnownNode>
   readonly startFields: Map<string, string>
@@ -242,7 +253,7 @@ interface RefCheckContext {
 
 export type PredecessorLookup = (id: string) => Set<string>
 
-function checkTemplateValue(value: unknown, ctx: RefCheckContext, isWholeParam: boolean): void {
+export function checkTemplateValue(value: unknown, ctx: RefCheckContext, isWholeParam: boolean): void {
   if (typeof value === 'string') {
     const parsed = parseTemplateString(value)
     if (!parsed.ok) {
@@ -313,7 +324,7 @@ function checkRef(ref: TemplateRef, wholeRef: TemplateRef | null, ctx: RefCheckC
     ctx.errors.push(
       workflowDiagnostic(
         'DANGLING_REF',
-        `node "${ref.node}" cannot be referenced via nodes. (only tool and condition outputs can)`,
+        `node "${ref.node}" cannot be referenced via nodes. (only tool, llm and condition outputs can)`,
         at,
       ),
     )

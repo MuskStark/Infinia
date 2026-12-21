@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createApi } from './index.js'
-import { apiContext, envelopeError, jsonResponse, validGraph } from './test-support.js'
+import { apiContext, envelopeError, jsonResponse, textResponse, validGraph } from './test-support.js'
 
 // Workflow/template/run routes with the S-15 examples: E21 budget exhaustion
 // and the route-table conflicts (RUN_FINISHED_CONFLICT).
@@ -183,5 +183,54 @@ describe('workflows api', () => {
   it('answers valid for a clean graph', async () => {
     const { api } = withApi(() => jsonResponse(200, { valid: true, errors: [] }))
     await expect(api.workflows.validate(validGraph())).resolves.toEqual({ valid: true, errors: [] })
+  })
+
+  it('streams the assist events of one turn (ui-workflow R30)', async () => {
+    const canvas = { name: '周报生成', graph: validGraph() }
+    const RECEIPT = '"receipt":{"addedNodes":1,"removedNodes":0,"updatedNodes":0,"addedEdges":1,"removedEdges":0}'
+    const sse =
+      'event: assist.delta\ndata: {"type":"assist.delta","text":"好的"}\n\n' +
+      'event: assist.tool\ndata: {"type":"assist.tool","id":"c1","name":"inspect_current_flow","state":"calling"}\n\n' +
+      ': heartbeat\n\n' +
+      'event: assist.applied\ndata: {"type":"assist.applied","summary":"新增节点","changedNodeIds":["start"],' +
+      RECEIPT + ',"graph":' + JSON.stringify(validGraph()) + '}\n\n' +
+      'event: assist.done\ndata: {"type":"assist.done"}\n\n'
+    const { api, requests } = withApi(() => textResponse(200, sse, 'text/event-stream; charset=utf-8'))
+    const events = []
+    for await (const event of api.workflows.assist({ message: '加一个抓取节点', history: [], canvas })) {
+      events.push(event)
+    }
+    expect(events.map((event) => event.type)).toEqual([
+      'assist.delta',
+      'assist.tool',
+      'assist.applied',
+      'assist.done',
+    ])
+    expect(events[2]).toMatchObject({ type: 'assist.applied', summary: '新增节点', changedNodeIds: ['start'] })
+    expect(requests[0]!.method).toBe('POST')
+    expect(requests[0]!.url.pathname).toBe('/api/v1/workflows/assist')
+    expect(requests[0]!.headers.authorization).toBe('Bearer t0k3n')
+    expect(JSON.parse(requests[0]!.bodyText!)).toEqual({ message: '加一个抓取节点', history: [], canvas })
+  })
+
+  it('ends the assist iteration at the typed error event (mid-stream failure)', async () => {
+    const sse =
+      'event: assist.delta\ndata: {"type":"assist.delta","text":"一半"}\n\n' +
+      'event: error\ndata: {"type":"error","error":{"code":"LLM_REQUEST_FAILED","message":"upstream down"}}\n\n' +
+      'event: assist.done\ndata: {"type":"assist.done"}\n\n'
+    const { api } = withApi(() => textResponse(200, sse, 'text/event-stream'))
+    const events = []
+    for await (const event of api.workflows.assist({ message: 'm', history: [], canvas: { name: 'x', graph: validGraph() } })) {
+      events.push(event)
+    }
+    expect(events).toHaveLength(2)
+    expect(events[1]).toEqual({ type: 'error', error: { code: 'LLM_REQUEST_FAILED', message: 'upstream down' } })
+  })
+
+  it('maps HTTP failures of the assist route onto ApiError before the stream', async () => {
+    const { api } = withApi(() => envelopeError(401, 'UNAUTHORIZED', 'Missing or invalid bearer token.'))
+    await expect(
+      api.workflows.assist({ message: 'm', history: [], canvas: { name: 'x', graph: validGraph() } }).next(),
+    ).rejects.toMatchObject({ status: 401, code: 'UNAUTHORIZED' })
   })
 })

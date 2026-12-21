@@ -1,36 +1,28 @@
 /*
- * Composer (card F2.10; card anatomy revised by card U9 / specs/web R99;
- * visual source Cherry Studio's ComposerSurface.tsx + SendMessageButton.tsx
- * + tools/toolbarManifests.tsx — AGPL-3.0 read-only reference, structure
- * only): a 20px rounded card with a 0.5px border, the auto-growing textarea
- * (`6px 15px 0` padding, 1.4 line height, two-line minimum height per Cherry
- * composerSizing, capped at `maxLines`), Enter sends
- * / Shift+Enter newline / Esc stops (only while a turn is running), and the
- * bottom toolbar — Cherry's h-10 row with the tool slots on the left and
- * the mic + round send button on the right. Wired slots: the paperclip and
- * image entries (the shell's file picker) and the「＋」menu (inserts the
- * `/` skill or `@` reference trigger so the existing F2.11 panels open).
- * Slots without a feature render disabled where Cherry shows them: the
- * web-search globe (R33) and the dictation mic. With no model available
- * (`disabledReason: 'no-model'`) the field grays out and the hint offers a
- * settings entry; since card U-F an outstanding approval or question never
- * reaches this component — the shell swaps the box for the pending card
- * (PendingRequestSlot); the `blockedHint` slot stays with the type member.
- *
- * Controlled by design: the shell owns the draft string so later cards can
- * overwrite it (queue insert, F2.13). Submitting calls `onSubmit(text)` and
- * then `onChange('')` to clear. IME composition is respected: Enter while
- * composing confirms the candidate and never submits.
- *
- * Props-driven by design: nothing here calls HTTP — the shell owns sending
- * and stopping.
+ * Composer (card F2.10; anatomy revised by U9 / specs/web R99, R155 by card
+ * V-A; visual source Cherry Studio's ComposerSurface.tsx + SendMessageButton —
+ * AGPL-3.0 read-only reference, structure only): a 20px rounded card, the
+ * auto-growing textarea (two-line minimum, capped at `maxLines` or the R155
+ * custom height), Enter sends / Shift+Enter newline / Esc stops (while
+ * running), Cherry's h-10 toolbar (paperclip + image entries, the「＋」menu
+ * of F2.11, the R149 web-search globe, dictation mic disabled). No model →
+ * grayed field + settings hint; since U-F a pending approval/question never
+ * reaches this component (the shell swaps in PendingRequestSlot). R155: the
+ * intake (drop/paste files → `onIntakeFiles`), the resize handle + expand
+ * corner (ComposerResizeHandle.tsx), and the aria-disabled send control that
+ * reports the click reason via `onSendRejected`, its title carrying the
+ * active shortcut. IME-safe: Enter while composing never submits. The shell
+ * owns the draft (F2.13 can overwrite it); nothing here calls HTTP.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SessionStatus } from '@infinia/v2-client'
 
 import { ArrowUpIcon, CirclePauseIcon, GlobeIcon, ImageIcon, MicIcon, PaperclipIcon, PlusIcon } from '../messages/icons.js'
 import { McpAppMenuGroup, type McpAppMenuEntry } from '../mcp-apps/menu.js'
+import { ComposerResizeHandle, useComposerEditorSizing } from './ComposerResizeHandle.js'
+import { useComposerIntake } from './useComposerIntake.js'
+import { isApplePlatform } from '../../shortcuts/useGlobalShortcuts.js'
 
 export type ComposerDisabledReason = 'no-model' | 'awaiting-approval'
 
@@ -42,17 +34,14 @@ export interface ComposerToolbar {
   onPickImages?: (() => void) | undefined
   /** Inserts a `@` / `/` trigger token so the F2.11 panel opens. */
   onTrigger?: ((kind: 'mention' | 'skill') => void) | undefined
-  /**
-   * 〔2026-12-10 · S-07 R35〕MCP App launcher entries for the「工具」group —
-   * selecting one opens the App without the model.
-   */
+  /** 〔2026-12-10 · S-07 R35〕MCP App launcher entries for the「工具」group;
+   * selecting one opens the App without the model. */
   apps?: readonly McpAppMenuEntry[] | undefined
   onOpenApp?: ((entry: { serverId: string; resourceUri: string }) => void) | undefined
   /**
-   * 〔2026-12-13 补 · 代码审查; specs/settings R34 / specs/web R149〕the
-   * web-search globe: wired only when a provider is configured (SearXNG base
-   * URL in the settings); the toggle persists `client.webSearch.enabled` and
-   * applies live (the route reads the settings per request).
+   * 〔2026-12-13 补 · 代码审查; R34/R149〕the web-search globe: live only when
+   * a provider is configured; the toggle persists `client.webSearch.enabled`
+   * and applies live.
    */
   webSearch?: {
     configured: boolean
@@ -82,81 +71,104 @@ export interface ComposerProps {
   onOpenSettings?: (() => void) | undefined
   /** Chips/panels the shell renders between the hints and the field (F2.11). */
   topSlot?: ReactNode | undefined
-  /**
-   * The context-usage ring, rendered in the right-hand button group ahead of
-   * dictation and send (Cherry's composer order: context usage, dictation, send).
-   */
+  /** The context-usage ring, ahead of dictation and send (Cherry's order). */
   contextUsage?: ReactNode | undefined
   /**
-   * Which key sends (§9.4 遗留, general.sendKey): 'enter' (default) sends on
-   * Enter and keeps Shift+Enter for a newline; 'modEnter' sends on
-   * Ctrl/⌘+Enter and leaves plain/Shift+Enter as newlines.
+   * Which key sends (§9.4 遗留, general.sendKey): 'enter' (default) or
+   * 'modEnter' (Ctrl/⌘+Enter sends, plain/Shift+Enter are newlines).
    */
   sendKey?: 'enter' | 'modEnter' | null | undefined
-  /**
-   * First chance at every textarea keydown (the `@`/`/` panels of F2.11 use
-   * it for ArrowUp/ArrowDown/Enter/Esc). Returning true marks the key
-   * handled; the composer then skips its own Enter/Esc behaviour.
-   */
+  /** First chance at every textarea keydown (the `@`/`/` panels); returning
+   * true marks the key handled and skips the composer's Enter/Esc behaviour. */
   interceptKeyDown?: ((event: KeyboardEvent<HTMLTextAreaElement>) => boolean) | undefined
   /** Toolbar wiring (specs/web R99); the shell supplies the real actions. */
   toolbar?: ComposerToolbar | undefined
+  /** R155 intake: dropped/pasted files hand to the shell's attachment path
+   * (the paperclip's `addFiles`); absent = drag overlay and file paste off. */
+  onIntakeFiles?: ((files: readonly File[]) => void) | undefined
+  /** R155: the persisted custom composer height (px); null = the default. */
+  composerHeight?: number | null | undefined
+  /** R155: commits a resized height; null clears the custom height. */
+  onComposerHeightChange?: ((height: number | null) => void) | undefined
+  /** R155 (audit 3.6): fired for clicks on the aria-disabled send control —
+   * 'empty' (the shell toasts the reason) or 'blocked' (its hint is visible). */
+  onSendRejected?: ((reason: 'empty' | 'blocked') => void) | undefined
+  /** R161 (card W-D): placeholder override; '' suppresses it while the ghost
+   * suggestion is visible. Undefined = the default copy. */
+  placeholder?: string | undefined
 }
 
-/** Fallback when the measured line-height is not a usable number (jsdom). */
-const LINE_HEIGHT_FALLBACK_PX = 22
-
 const CARD_CLASS =
-  'pointer-events-auto w-full rounded-[20px] border-[0.5px] ' +
-  'border-[color:var(--border)] bg-[color:var(--bg)] pt-2 shadow-[var(--shadow-sm)]'
+  'pointer-events-auto relative w-full rounded-[20px] bg-[color:var(--bg)] pt-2 shadow-[var(--shadow-sm)]'
+
+// R155 (Cherry's isDragging frame): a 2px dashed success border + 3% success
+// tint replace the calm 0.5px border — separate strings, so no same-family
+// utility tie decides the winner.
+const CARD_CALM_CLASS = CARD_CLASS + ' border-[0.5px] border-[color:var(--border)]'
+const CARD_DRAG_CLASS =
+  CARD_CLASS +
+  ' border-2 border-dashed border-[color:var(--success)] before:pointer-events-none before:absolute ' +
+  'before:inset-0 before:z-5 before:rounded-[20px] before:bg-[color:var(--success)]/[0.03] before:content-[""]'
 
 const HINT_CLASS =
-  'mb-2 flex items-center justify-between gap-2 rounded-[var(--r-sm)] border ' +
-  'border-[color:var(--accent-line)] bg-[color:var(--accent-soft)] px-3 py-1.5 ' +
-  'text-[length:var(--fs-13)] text-[color:var(--text-2)]'
+  'mb-2 flex items-center justify-between gap-2 rounded-[var(--r-sm)] border border-[color:var(--accent-line)] ' +
+  'bg-[color:var(--accent-soft)] px-3 py-1.5 text-[length:var(--fs-13)] text-[color:var(--text-2)]'
 
 const TEXTAREA_CLASS =
-  'box-border block w-full min-w-0 resize-none border-0 bg-transparent text-[length:var(--fs-14)] ' +
-  'text-[color:var(--text)] placeholder:text-[color:var(--text-3)] ' +
-  'focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 '
+  'box-border block w-full min-w-0 resize-none border-0 bg-transparent text-[length:var(--fs-14)] text-[color:var(--text)] ' +
+  'placeholder:text-[color:var(--text-3)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 '
 
 const TOOLBAR_CLASS = 'relative z-2 flex h-10 shrink-0 flex-row justify-between gap-4 px-2 py-1.25'
 
 const TOOL_ICON_CLASS = 'h-[18px] w-[18px]'
 
 // Hover background is Cherry's accent tint (ComposerControlScaffolding's
-// `hover:bg-accent`, card U-D): the accent tint token, not --bg-hover.
+// `hover:bg-accent`, card U-D) — the tint token, not --bg-hover.
 const TOOL_BUTTON_CLASS =
   'flex size-[30px] flex-none cursor-pointer items-center justify-center rounded-full border-0 ' +
   'bg-transparent p-0 text-[color:var(--text-2)] transition-colors duration-150 ' +
   'hover:bg-[color:var(--accent-soft)] hover:text-[color:var(--text)] focus-visible:shadow-[var(--focus)] ' +
   'focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent'
 
-const SEND_CLASS =
-  'flex size-[30px] shrink-0 items-center justify-center border-0 bg-transparent p-0 leading-none'
+const SEND_CLASS = 'flex size-[30px] shrink-0 items-center justify-center border-0 bg-transparent p-0 leading-none'
 
 const MORE_MENU_CLASS =
   'absolute bottom-full left-0 z-20 mb-1 w-[168px] overflow-hidden rounded-[var(--r-md)] border ' +
   'border-[color:var(--border-strong)] bg-[color:var(--bg)] shadow-[var(--shadow-md)]'
 
 const MORE_ITEM_CLASS =
-  'flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-3 py-1.5 text-left ' +
-  'text-[length:var(--fs-13)] text-[color:var(--text)] hover:bg-[color:var(--bg-hover)] ' +
-  'focus-visible:shadow-[var(--focus)] focus-visible:outline-none'
+  'flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-3 py-1.5 text-left text-[length:var(--fs-13)] ' +
+  'text-[color:var(--text)] hover:bg-[color:var(--bg-hover)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none'
 
 const SETTINGS_CLASS =
-  'cursor-pointer whitespace-nowrap rounded-[6px] border border-[color:var(--border-strong)] ' +
-  'bg-[color:var(--bg)] px-2.5 py-1 text-[length:var(--fs-13)] text-[color:var(--text)] ' +
-  'transition-colors hover:bg-[color:var(--bg-subtle)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none'
+  'cursor-pointer whitespace-nowrap rounded-[6px] border border-[color:var(--border-strong)] bg-[color:var(--bg)] ' +
+  'px-2.5 py-1 text-[length:var(--fs-13)] text-[color:var(--text)] transition-colors hover:bg-[color:var(--bg-subtle)] ' +
+  'focus-visible:shadow-[var(--focus)] focus-visible:outline-none'
 
 /** Visible text lines of the draft; an empty draft is one line. */
 function lineCountOf(value: string): number {
   return value.length === 0 ? 1 : value.split('\n').length
 }
 
-/** The「＋」menu: the two trigger slots this repo can actually open (R99).
- * 〔2026-12-13 补 · 代码审查〕: it also closes on a pointerdown outside and on
- * Escape — previously only the button or picking an item closed it. */
+/** A toolbar slot button (the paperclip / image entries, R99). */
+function attachButton(part: string, label: string, icon: ReactNode, disabled: boolean, onPick: () => void): ReactNode {
+  return (
+    <button
+      type="button"
+      data-part={part}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      className={TOOL_BUTTON_CLASS}
+      onClick={onPick}
+    >
+      {icon}
+    </button>
+  )
+}
+
+/** The「＋」menu: the two trigger slots this repo can open (R99); closes on a
+ * pointerdown outside and on Escape. */
 function MoreMenu({
   onTrigger,
   apps,
@@ -189,6 +201,21 @@ function MoreMenu({
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [open])
+  const item = (part: string, token: string, label: string, kind: 'mention' | 'skill'): ReactNode => (
+    <button
+      type="button"
+      role="menuitem"
+      data-part={part}
+      className={MORE_ITEM_CLASS}
+      onClick={() => {
+        onTrigger(kind)
+        close()
+      }}
+    >
+      <span aria-hidden="true" className="w-4 text-center [font-family:var(--mono)]">{token}</span>
+      {label}
+    </button>
+  )
   return (
     <div className="relative" ref={rootRef}>
       <button
@@ -206,32 +233,8 @@ function MoreMenu({
       </button>
       {open ? (
         <div data-part="composer-more-menu" role="menu" aria-label={t('app.chat.composer.moreMenu')} className={MORE_MENU_CLASS}>
-          <button
-            type="button"
-            role="menuitem"
-            data-part="composer-more-skill"
-            className={MORE_ITEM_CLASS}
-            onClick={() => {
-              onTrigger('skill')
-              close()
-            }}
-          >
-            <span aria-hidden="true" className="w-4 text-center [font-family:var(--mono)]">/</span>
-            {t('app.chat.composer.moreSkills')}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            data-part="composer-more-mention"
-            className={MORE_ITEM_CLASS}
-            onClick={() => {
-              onTrigger('mention')
-              close()
-            }}
-          >
-            <span aria-hidden="true" className="w-4 text-center [font-family:var(--mono)]">@</span>
-            {t('app.chat.composer.moreMention')}
-          </button>
+          {item('composer-more-skill', '/', t('app.chat.composer.moreSkills'), 'skill')}
+          {item('composer-more-mention', '@', t('app.chat.composer.moreMention'), 'mention')}
           {/* S-07 R35 (card R6.7): the「工具」group of App launcher entries. */}
           <McpAppMenuGroup
             entries={apps}
@@ -261,6 +264,11 @@ export function Composer({
   sendKey = 'enter',
   interceptKeyDown,
   toolbar,
+  onIntakeFiles,
+  composerHeight = null,
+  onComposerHeightChange,
+  onSendRejected,
+  placeholder,
 }: ComposerProps): ReactNode {
   const { t } = useTranslation()
   const textAreaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -273,22 +281,16 @@ export function Composer({
   const lineCount = lineCountOf(value)
   const clamped = lineCount > lineLimit
 
-  // Auto-grow: measure once per draft change, clamp to the line limit; past
-  // it the textarea scrolls internally. Card U-D (Cherry composerSizing): the
-  // minimum is ceil(lineHeight × 2 + 6) — two lines of the measured height.
-  useLayoutEffect(() => {
-    const el = textAreaRef.current
-    if (el === null) return
-    const lineHeight = Number.parseFloat(window.getComputedStyle(el).lineHeight)
-    const perLine =
-      Number.isFinite(lineHeight) && lineHeight > 0 ? lineHeight : LINE_HEIGHT_FALLBACK_PX
-    const maxHeight = Math.round(perLine * lineLimit)
-    el.style.maxHeight = `${maxHeight}px`
-    el.style.minHeight = `${Math.ceil(perLine * 2 + 6)}px`
-    el.style.height = 'auto'
-    const measured = el.scrollHeight
-    if (measured > 0) el.style.height = `${Math.min(measured, maxHeight)}px`
-  }, [value, lineLimit])
+  // R155: intake (drag/paste) and editor sizing (auto-grow, custom height,
+  // handle geometry) live in their own files.
+  const intake = useComposerIntake({ onFiles: onIntakeFiles, value, onChange })
+  const sizing = useComposerEditorSizing({
+    textAreaRef,
+    value,
+    lineLimit,
+    height: composerHeight,
+    onHeightChange: onComposerHeightChange,
+  })
 
   const submit = (): void => {
     if (!canSubmit) return
@@ -297,8 +299,8 @@ export function Composer({
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
-    // IME composition: keys belong to the input method until the candidate is
-    // confirmed — neither the interceptor nor the send path may take that Enter.
+    // IME: keys belong to the input method until the candidate is confirmed —
+    // neither the interceptor nor the send path may take that Enter.
     const composing = composingRef.current || event.nativeEvent.isComposing
     if (composing) return
     if (interceptKeyDown?.(event) === true) return
@@ -306,7 +308,6 @@ export function Composer({
       if (sendKey === 'modEnter') {
         // Ctrl/⌘+Enter sends; plain Enter (and Shift+Enter) stay newlines.
         if (event.ctrlKey || event.metaKey) {
-          if (composing) return
           event.preventDefault()
           submit()
         }
@@ -325,17 +326,28 @@ export function Composer({
     }
   }
 
+  // R155 (audit 3.7, Cherry SendMessageButton): title/aria-label carry the
+  // ACTIVE sendKey shortcut, rendered like the shortcuts table (⌘/Ctrl).
+  const mod = isApplePlatform(window.navigator.userAgent) ? '⌘' : 'Ctrl'
+  const sendTitle = sendKey === 'modEnter' ? t('app.chat.composer.send.modEnter', { mod }) : t('app.chat.composer.send.enter')
+
   const pickFiles = toolbar?.onPickFiles
   const pickImages = toolbar?.onPickImages
   const trigger = toolbar?.onTrigger
 
   return (
     <div
+      onDragEnter={intake.onDragEnter}
+      onDragOver={intake.onDragOver}
+      onDragLeave={intake.onDragLeave}
+      onDrop={intake.onDrop}
       data-part="composer"
       data-status={status}
       data-disabled={blocked ? 'true' : 'false'}
-      className={CARD_CLASS + (blocked ? ' opacity-80' : '')}
+      data-dragging={intake.dragging ? 'true' : 'false'}
+      className={intake.dragging ? CARD_DRAG_CLASS : CARD_CALM_CLASS + (blocked ? ' opacity-80' : '')}
     >
+      <ComposerResizeHandle sizing={sizing} />
       {blocked && disabledReason === 'no-model' ? (
         <div data-part="composer-blocked" role="status" className={HINT_CLASS}>
           <span>{t('app.chat.composer.blocked.noModel')}</span>
@@ -364,13 +376,14 @@ export function Composer({
         data-clamped={clamped ? 'true' : 'false'}
         rows={1}
         aria-label={t('app.chat.composer.label')}
-        placeholder={t('app.chat.composer.placeholder')}
+        placeholder={placeholder ?? t('app.chat.composer.placeholder')}
         value={value}
         disabled={blocked}
         onChange={(event) => {
           onChange(event.target.value)
         }}
         onKeyDown={handleKeyDown}
+        onPaste={intake.onPaste}
         onCompositionStart={() => {
           composingRef.current = true
         }}
@@ -381,38 +394,17 @@ export function Composer({
         className={TEXTAREA_CLASS + (clamped ? 'overflow-y-auto' : 'overflow-y-hidden')}
       />
       <div className={TOOLBAR_CLASS}>
-        {/* No `overflow-hidden` here: the 「＋」 menu is absolutely positioned
-            inside this row and would be clipped to the row's 30 px height. */}
+        {/* No `overflow-hidden`: the「＋」menu would clip to this row's 30px height. */}
         <div className="flex min-w-0 flex-1 items-center gap-1">
-          <button
-            type="button"
-            data-part="composer-attach"
-            aria-label={t('app.chat.attach.pick')}
-            title={t('app.chat.attach.pick')}
-            disabled={pickFiles === undefined}
-            className={TOOL_BUTTON_CLASS}
-            onClick={() => {
-              pickFiles?.()
-            }}
-          >
-            <PaperclipIcon className={TOOL_ICON_CLASS} />
-          </button>
-          <button
-            type="button"
-            data-part="composer-attach-image"
-            aria-label={t('app.chat.attach.pickImage')}
-            title={t('app.chat.attach.pickImage')}
-            disabled={pickImages === undefined}
-            className={TOOL_BUTTON_CLASS}
-            onClick={() => {
-              pickImages?.()
-            }}
-          >
-            <ImageIcon className={TOOL_ICON_CLASS} />
-          </button>
+          {attachButton('composer-attach', t('app.chat.attach.pick'), <PaperclipIcon className={TOOL_ICON_CLASS} />, pickFiles === undefined, () => {
+            pickFiles?.()
+          })}
+          {attachButton('composer-attach-image', t('app.chat.attach.pickImage'), <ImageIcon className={TOOL_ICON_CLASS} />, pickImages === undefined, () => {
+            pickImages?.()
+          })}
           {/* specs/settings R34 / specs/web R149: the globe is live when a
               provider is configured — pressed = enabled, clicking persists
-              the toggle. Unconfigured, it renders disabled, settings-bound. */}
+              the toggle; unconfigured it renders disabled, settings-bound. */}
           <button
             type="button"
             data-part="composer-web-search"
@@ -428,8 +420,8 @@ export function Composer({
             disabled={toolbar?.webSearch === undefined || !toolbar.webSearch.configured}
             className={
               TOOL_BUTTON_CLASS +
-              // Card U-D (Cherry `aria-pressed:bg-accent`): the active toggle
-              // takes the accent tint background + accent text.
+              // Card U-D (Cherry `aria-pressed:bg-accent`): the pressed
+              // toggle takes the accent tint background + accent text.
               (toolbar?.webSearch?.configured === true && toolbar.webSearch.enabled
                 ? ' !bg-[color:var(--accent-soft)] !text-[color:var(--accent)]'
                 : '')
@@ -475,19 +467,25 @@ export function Composer({
             <button
               type="button"
               data-part="composer-send"
-              aria-label={t('app.chat.composer.send')}
-              title={t('app.chat.composer.send')}
-              disabled={!canSubmit}
+              aria-label={sendTitle}
+              title={sendTitle}
+              aria-disabled={!canSubmit}
               className={
                 SEND_CLASS +
                 (canSubmit
                   ? ' cursor-pointer text-[color:var(--accent)]'
                   : ' cursor-not-allowed text-[color:var(--text-3)]')
               }
-              onClick={submit}
+              onClick={() => {
+                if (!canSubmit) {
+                  onSendRejected?.(blocked ? 'blocked' : 'empty')
+                  return
+                }
+                submit()
+              }}
             >
-              {/* Cherry's SendMessageButton: a filled round chip carrying the
-                  up arrow; `bg-current` paints it with the button colour. */}
+              {/* Cherry's SendMessageButton: a filled round chip carrying the up
+                  arrow; `bg-current` paints it with the button colour. */}
               <span aria-hidden="true" className="flex size-5 items-center justify-center rounded-full bg-current">
                 <ArrowUpIcon className="h-4 w-4 text-[color:var(--bg)]" />
               </span>

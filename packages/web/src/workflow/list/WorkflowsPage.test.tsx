@@ -182,6 +182,11 @@ function DetailStub(): ReactNode {
   return <div data-testid="detail-stub" />
 }
 
+/** Card E2: create/import/template instantiations land in the builder. */
+function BuilderStub(): ReactNode {
+  return <div data-testid="builder-stub" />
+}
+
 function renderWorkflows(world: ListWorld): Recorded[] {
   const fake = createFakeApi(world.handler)
   const queryClient = new QueryClient({
@@ -198,13 +203,19 @@ function renderWorkflows(world: ListWorld): Recorded[] {
     path: '/workflows/$id',
     component: DetailStub,
   })
+  // Card E2: the row click and the 编辑 chip navigate to the builder.
+  const builderRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/workflows/$id/builder',
+    component: BuilderStub,
+  })
   // R105 (card U13): the page header's 定时任务 entry lands here.
   const schedulesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/schedules',
     component: () => <div data-testid="schedules-stub" />,
   })
-  rootRoute.addChildren([listRoute, detailRoute, schedulesRoute])
+  rootRoute.addChildren([listRoute, detailRoute, builderRoute, schedulesRoute])
   const router = createRouter({
     routeTree: rootRoute,
     history: createMemoryHistory({ initialEntries: ['/workflows'] }),
@@ -286,7 +297,7 @@ describe('WorkflowsPage (F3.1)', () => {
     const nameInput = await waitFor(() => part('workflow-create-name'))
     fireEvent.change(nameInput, { target: { value: '周报整理' } })
     fireEvent.click(part('workflow-create-confirm'))
-    await screen.findByTestId('detail-stub')
+    await screen.findByTestId('builder-stub')
     const post = requests.find((request) => request.method === 'POST' && request.pathname === '/api/v1/workflows')
     expect(post?.pathname).toBe('/api/v1/workflows')
     expect(JSON.parse(post?.bodyText ?? '{}')).toEqual({ name: '周报整理', graph: EMPTY_GRAPH })
@@ -358,7 +369,7 @@ describe('WorkflowsPage (F3.1)', () => {
     stubPlatformWithFile(new File([JSON.stringify(IPK_DOCUMENT)], 'w.ipk'))
     fireEvent.click(screen.getByRole('button', { name: '导入 .ipk' }))
     expect(await screen.findByText('导入失败：缺工具 ghost-tool（节点 n2）')).toBeTruthy()
-    expect(screen.queryByTestId('detail-stub')).toBeNull()
+    expect(screen.queryByTestId('builder-stub')).toBeNull()
     expect(
       world.requests.some((request) => request.method === 'POST' && request.pathname === '/api/v1/workflows/import'),
     ).toBe(true)
@@ -374,7 +385,7 @@ describe('WorkflowsPage (F3.1)', () => {
     const nameInput = await waitFor(() => part('workflow-create-name')) as HTMLInputElement
     expect(nameInput.value).toBe('每日抓取')
     fireEvent.click(part('workflow-create-confirm'))
-    await screen.findByTestId('detail-stub')
+    await screen.findByTestId('builder-stub')
     const post = requests.find((request) => request.method === 'POST' && request.pathname === '/api/v1/workflows')
     expect(JSON.parse(post?.bodyText ?? '{}')).toEqual({ name: '每日抓取', graph: TEMPLATE.graph })
   })

@@ -43,6 +43,9 @@ describe('parseChatPrefs (R151 ①)', () => {
       [CHAT_PREF_KEYS.showLineNumbers]: true,
       [CHAT_PREF_KEYS.codeCollapsible]: true,
       [CHAT_PREF_KEYS.codeWrappable]: true,
+      [CHAT_PREF_KEYS.composerHeight]: 96,
+      // R161 (card W-D): the composer's input-suggestion switch.
+      [CHAT_PREF_KEYS.promptSuggestion]: false,
     })
     expect(prefs).toEqual({
       menuStyle: 'native',
@@ -67,6 +70,8 @@ describe('parseChatPrefs (R151 ①)', () => {
       showLineNumbers: true,
       codeCollapsible: true,
       codeWrappable: true,
+      composerHeight: 96,
+      promptSuggestion: false,
     })
   })
 
@@ -77,6 +82,19 @@ describe('parseChatPrefs (R151 ①)', () => {
     expect(parseChatPrefs({ [CHAT_PREF_KEYS.narrowWidth]: 99999 }).narrowWidth).toBe(1280)
     expect(parseChatPrefs({ [CHAT_PREF_KEYS.narrowWidth]: 12 }).narrowWidth).toBe(640)
     expect(parseChatPrefs({ [CHAT_PREF_KEYS.customCss]: 42 }).customCss).toBe('')
+    // R155: a corrupt composer height falls back to the default (null = the
+    // two-line auto-grow behaviour); a usable one is kept, rounded.
+    expect(parseChatPrefs({}).composerHeight).toBeNull()
+    expect(parseChatPrefs({ [CHAT_PREF_KEYS.composerHeight]: 'tall' }).composerHeight).toBeNull()
+    expect(parseChatPrefs({ [CHAT_PREF_KEYS.composerHeight]: -5 }).composerHeight).toBeNull()
+    expect(parseChatPrefs({ [CHAT_PREF_KEYS.composerHeight]: 12.7 }).composerHeight).toBe(13)
+    expect(parseChatPrefs({ [CHAT_PREF_KEYS.composerHeight]: 120 }).composerHeight).toBe(120)
+    // R161 (Cherry preferenceSchemas default): the suggestion switch is ON
+    // unset, and only a real boolean overrides it.
+    expect(DEFAULT_CHAT_PREFS.promptSuggestion).toBe(true)
+    expect(parseChatPrefs({}).promptSuggestion).toBe(true)
+    expect(parseChatPrefs({ [CHAT_PREF_KEYS.promptSuggestion]: 'yes' }).promptSuggestion).toBe(true)
+    expect(parseChatPrefs({ [CHAT_PREF_KEYS.promptSuggestion]: false }).promptSuggestion).toBe(false)
   })
 
   it('maps a partial change onto exactly its client keys (siblings untouched)', () => {
@@ -86,7 +104,24 @@ describe('parseChatPrefs (R151 ①)', () => {
       [CHAT_PREF_KEYS.menuStyle]: 'native',
       [CHAT_PREF_KEYS.serifFont]: true,
     })
+    // R161: the suggestion switch rides the same client-group seam.
+    expect(chatPrefsToClientKeys({ promptSuggestion: false })).toEqual({
+      [CHAT_PREF_KEYS.promptSuggestion]: false,
+    })
     expect(chatPrefsToClientKeys({})).toEqual({})
+  })
+
+  // R155: the composer height persists like narrowWidth, except that clearing
+  // WRITES null so the restored default survives the next boot sync (a stale
+  // saved height must not come back).
+  it('writes the composer height and writes null on clear (R155)', () => {
+    expect(chatPrefsToClientKeys({ composerHeight: 120 })).toEqual({
+      [CHAT_PREF_KEYS.composerHeight]: 120,
+    })
+    expect(chatPrefsToClientKeys({ composerHeight: null })).toEqual({
+      [CHAT_PREF_KEYS.composerHeight]: null,
+    })
+    expect(chatPrefsToClientKeys({ narrowWidth: null })).toEqual({})
   })
 })
 

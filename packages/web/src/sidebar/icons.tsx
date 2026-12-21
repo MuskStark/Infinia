@@ -105,3 +105,18 @@ export function AlertCircleIcon() {
     </SidebarGlyph>
   )
 }
+
+/**
+ * Pushpin — the session row's trailing pin affordance (card V-E, specs/web
+ * R158; Cherry `TopicListBody.tsx` renders lucide's PinIcon at 14px). The
+ * row turns the glyph filled (`[&_svg]:fill-current`) while the session is
+ * pinned — the closed head fills solid, the needle stays a stroke.
+ */
+export function PinIcon() {
+  return (
+    <SidebarGlyph>
+      <path d="M8.5 4.5h7l-1.2 6.2 2.7 2.8H7l2.7-2.8Z" />
+      <path d="M12 13.5v6" />
+    </SidebarGlyph>
+  )
+}

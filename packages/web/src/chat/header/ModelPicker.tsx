@@ -13,7 +13,10 @@
  * the `field` variant: Cherry's DefaultModelSelector trigger over the same
  * panel, for the 默认模型 page. Card U-B (2026-12-14) retoned the trigger
  * after Cherry's SelectedModelsTrigger (20px provider avatar, truncated
- * `model name | provider name`, 28px entry geometry).
+ * `model name | provider name`, 28px entry geometry). Card W-H
+ * (specs/web R167): the follow row's title and the field trigger's unset
+ * label read 「跟随默认（<默认模型名>）」 while a default model exists
+ * (E290), via the `followLabel` prop or derived from `defaultModelId`.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
@@ -39,7 +42,12 @@ export interface ModelPickerProps {
   value: string | null
   /** Settings `chat.defaultModelId`; marked 默认 in its group when present. */
   defaultModelId: string | null
-  onChange(modelId: string): void
+  /**
+   * Card V-F (audit's 10th known gap): `null` means "follow the default /
+   * clear the override" — the follow-default row fires it instead of pinning
+   * the default model's id. Model rows fire the model id as before.
+   */
+  onChange(modelId: string | null): void
   /**
    * Overrides the follow-default label shown while `value` is `null`
    * (specs/web R28: the settings page binds `value` to the default model
@@ -47,6 +55,16 @@ export interface ModelPickerProps {
    * Absent keeps the chat header's follow-default wording unchanged.
    */
   unsetLabel?: string
+  /**
+   * Card W-H (specs/web R167): the richer follow-default label — the field
+   * trigger renders it while `value` is `null` and a default model exists
+   * (E290 ①: instead of the placeholder), and the follow row carries it as
+   * its title. Absent, the 「跟随默认（<默认模型名>）」 wording derives from
+   * `defaultModelId`, so the session header's follow row gains the name
+   * without a caller change (E290 ③: no default model — no follow wording,
+   * the placeholder stays). Role rows pass it; the 默认助手模型 row does not.
+   */
+  followLabel?: string | undefined
   /**
    * R79: `field` renders Cherry's DefaultModelSelector trigger (brand icon
    * · model name · provider name · chevron) instead of the header pill;
@@ -104,6 +122,7 @@ export function ModelPicker({
   defaultModelId,
   onChange,
   unsetLabel,
+  followLabel,
   variant = 'pill',
   placeholder,
   disabled = false,
@@ -158,8 +177,8 @@ export function ModelPicker({
   // Card U-E: the follow-default entry heads a small ungrouped block at the
   // top, only while a default model is configured — the label plus the
   // followed model's name in the muted second slot (未设置 replaces both,
-  // specs/web R28). Selecting it pins the default model id, which is the
-  // closest the string-valued onChange can express "use the default".
+  // specs/web R28). Card V-F: selecting it fires onChange(null) — "follow
+  // the default / clear the override" — instead of pinning the default id.
   const followedModel =
     defaultModelId !== null ? (models.find((candidate) => candidate.id === defaultModelId) ?? null) : null
   const followedProvider =
@@ -175,13 +194,22 @@ export function ModelPicker({
     (defaultModelId !== null
       ? t('app.chat.picker.model.followDefaultWith', { model: labelOf(defaultModelId) })
       : t('app.chat.picker.model.followDefault'))
+  // Card W-H (R167): the effective follow label — the caller's prop wins;
+  // absent, the 「跟随默认（<model>）」 wording derives from the default
+  // model, so the follow row title (and the field trigger) carry the name
+  // without a caller change. No default model — no follow wording (E290 ③).
+  const effectiveFollowLabel =
+    followLabel ??
+    (defaultModelId !== null
+      ? t('app.chat.picker.model.followDefaultWith', { model: labelOf(defaultModelId) })
+      : null)
   const followRow: PickerRow | null =
     defaultModelId === null
       ? null
       : {
           key: FOLLOW_ROW_KEY,
           modelId: null,
-          title: unsetLabel ?? t('app.chat.picker.model.followDefault'),
+          title: unsetLabel ?? effectiveFollowLabel ?? t('app.chat.picker.model.followDefault'),
           mutedTitle: unsetLabel === undefined ? labelOf(defaultModelId) : null,
           provider: followedProvider,
           providerLabel: followedProviderLabel,
@@ -190,14 +218,20 @@ export function ModelPicker({
           searchText: `${followDefaultLabel} ${followedModel !== null ? `${followedModel.label} ` : ''}${followedProviderLabel}`,
         }
 
-  const select = (modelId: string): void => {
+  const select = (modelId: string | null): void => {
     if (modelId !== value) onChange(modelId)
   }
   const choose = (row: PickerRow): void => {
     // Card U-E: every selection closes the panel; the change handler fires
     // only when the value actually moves (the old menu's discipline).
+    // Card V-F: the follow row expresses following — `null` clears the
+    // override. It only renders while a default model is configured.
+    // Card W-H (E290 ②): on the settings page the follow row is the save
+    // action — the field variant re-saves `null` even while already
+    // following, so the whole-group PATCH fires; the pill keeps its no-op.
     if (row.modelId !== null) select(row.modelId)
-    else if (value !== null && defaultModelId !== null) select(defaultModelId)
+    else if (value !== null) select(null)
+    else if (variant === 'field') onChange(null)
     setOpen(false)
   }
 
@@ -325,7 +359,11 @@ export function ModelPicker({
             </span>
           ) : null}
           <span data-part="model-picker-label" className="min-w-0 flex-1 truncate">
-            {selectedModel !== null ? selectedModel.label : (placeholder ?? followDefaultLabel)}
+            {selectedModel !== null
+              ? selectedModel.label
+              : value === null && defaultModelId !== null && effectiveFollowLabel !== null
+                ? effectiveFollowLabel
+                : (placeholder ?? followDefaultLabel)}
           </span>
           {selectedModel !== null && fieldProviderName !== '' ? (
             <span data-part="model-picker-provider" className={FIELD_PROVIDER_CLASS}>

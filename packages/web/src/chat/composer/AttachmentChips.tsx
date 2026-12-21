@@ -10,15 +10,18 @@
  *   `failed` (removable + retryable). Reference chips (`@` files, `/` skills)
  *   are done-the-moment-they-are-added and only removable.
  * - `SentChips` — the read-only attachment cards the F2.3 bubble renders
- *   above a sent message from `SessionView`'s user-message `attachments`
- *   (attachment ids — the event stream carries ids only; see the TODO on
- *   mentions display in MessageList). 288px cards with a 40px file-type icon,
- *   the 14px name and a muted 12px meta line.
+ *   above a sent message from `SessionView`'s user-message
+ *   `attachmentDetails` (card V-F: the rich `{id, name?, mediaType?}` refs —
+ *   the send route enriches each id from the upload store, so the cards show
+ *   the real name and the mediaType meta line; bare ids from old sessions or
+ *   replayed logs fall back to the id + the generic label). 288px cards with
+ *   a 40px file-type icon, the 14px name and a muted 12px meta line.
  *
  * Pure display: every mutation is a callback; nothing here calls HTTP.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { AttachmentRef } from '@infinia/v2-client'
 
 import { FileIcon } from '../messages/icons.js'
 
@@ -131,16 +134,20 @@ export function ComposerChips({ chips, onRemove, onRetry }: ComposerChipsProps):
 }
 
 export interface SentChipsProps {
-  /** Attachment ids from the user-message timeline entry. */
-  attachments: readonly string[]
+  /**
+   * The attachment refs of a user-message timeline entry (card V-F): the
+   * rich `{id, name?, mediaType?}` shape; a bare string id stays legal for
+   * old sessions and replayed logs and reads as the name fallback.
+   */
+  attachments: ReadonlyArray<AttachmentRef | string>
 }
 
 /**
  * One sent attachment card (Cherry MessageAttachments, card U-D): 288px wide,
  * 16px radius, muted ground, 12px padding, a 40px file-type icon slot, the
- * 14px name and the muted 12px meta line. The timeline entry carries ids
- * only, so the id stands in for the name and the meta line shows the generic
- * attachment label.
+ * 14px name and the muted 12px meta line. Card V-F: a rich ref shows the
+ * real name and the mediaType in the meta line; a bare id keeps today's
+ * id-as-name with the generic attachment label.
  */
 const SENT_CARD_CLASS =
   'flex w-72 max-w-full items-center gap-3 rounded-[16px] bg-[color:var(--bg-muted)] p-3 text-left'
@@ -148,33 +155,41 @@ const SENT_CARD_CLASS =
 const SENT_ICON_CLASS =
   'flex size-10 flex-none items-center justify-center text-[color:var(--text-2)]'
 
-/** Read-only attachment cards above a sent user bubble; ids until a name lookup exists. */
+/** A bare wire id normalized into the ref shape (the name/meta fallbacks). */
+const refOf = (attachment: AttachmentRef | string): AttachmentRef =>
+  typeof attachment === 'string' ? { id: attachment } : attachment
+
+/** Read-only attachment cards above a sent user bubble. */
 export function SentChips({ attachments }: SentChipsProps): ReactNode {
   const { t } = useTranslation()
   if (attachments.length === 0) return null
   return (
     <div data-part="sent-chips" role="list" aria-label={t('app.chat.attach.sent.aria')} className="flex w-full flex-wrap items-center justify-end gap-1.5">
-      {attachments.map((attachment) => (
-        <span
-          key={attachment}
-          role="listitem"
-          data-part="sent-chip"
-          className={SENT_CARD_CLASS}
-          title={attachment}
-        >
-          <span aria-hidden="true" className={SENT_ICON_CLASS}>
-            <FileIcon className="h-6 w-6" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[length:var(--fs-14)] text-[color:var(--text)]">
-              {attachment}
+      {attachments.map((attachment) => {
+        const ref = refOf(attachment)
+        const label = ref.name ?? ref.id
+        return (
+          <span
+            key={ref.id}
+            role="listitem"
+            data-part="sent-chip"
+            className={SENT_CARD_CLASS}
+            title={label}
+          >
+            <span aria-hidden="true" className={SENT_ICON_CLASS}>
+              <FileIcon className="h-6 w-6" />
             </span>
-            <span className="mt-0.5 block truncate text-[length:var(--fs-12)] text-[color:var(--text-3)]">
-              {t('app.chat.attach.sent.meta')}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[length:var(--fs-14)] text-[color:var(--text)]">
+                {label}
+              </span>
+              <span className="mt-0.5 block truncate text-[length:var(--fs-12)] text-[color:var(--text-3)]">
+                {ref.mediaType ?? t('app.chat.attach.sent.meta')}
+              </span>
             </span>
           </span>
-        </span>
-      ))}
+        )
+      })}
     </div>
   )
 }

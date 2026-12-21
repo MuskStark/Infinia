@@ -188,7 +188,7 @@ export function buildSectionFromCommits(commits, { repo, from, to, version, note
   // card, 2026-12-14) — before any commit sections. The hand-written notes
   // file may already carry the banner line; never print it twice.
   if (preview !== null && preview.preview !== null) {
-    const banner = previewBanner(preview.preview);
+    const banner = previewBanner(preview.preview, preview.channel ?? 'preview');
     lines.push(banner, '');
     if (notes !== null && notes.startsWith(banner)) {
       const rest = notes.slice(banner.length).replace(/^\s+/, '');

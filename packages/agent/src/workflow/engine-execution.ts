@@ -1,12 +1,14 @@
 import { JsonValueSchema } from '@infinia/v2-protocol'
 import type { ClockTimer, Effect, JsonValue, SessionEventInput } from '@infinia/v2-protocol'
 
+import { evaluateCondition } from './expr.js'
 import { isPlainObject } from './model.js'
 import type { CompiledStep, TemplateContext } from './model.js'
 import { stepUpdatedFrame, runUpdatedFrame } from './engine-frames.js'
 import type { FrameBase } from './engine-frames.js'
 import { WorkflowRunStore } from './run-store.js'
 import type { WorkflowRunRecord } from './run-store.js'
+import { renderTemplate } from './template.js'
 import { createReadFileStateMap } from '../tools/internal/read-state.js'
 import type { ReadFileStateMap } from '../tools/internal/read-state.js'
 import type { Tool } from '../tools/types.js'
@@ -184,6 +186,47 @@ export function isStepReady(execution: Execution, step: CompiledStep): boolean {
 export function toJsonValue(value: unknown): JsonValue {
   const parsed = JsonValueSchema.safeParse(value)
   return parsed.success ? parsed.data : null
+}
+
+/** Callbacks the condition-step body needs from the engine. */
+export interface ConditionStepHooks {
+  fail: (exec: Execution, step: CompiledStep, error: { code: string; message: string }) => void
+  complete: (exec: Execution, step: CompiledStep, output: JsonValue) => Promise<void>
+}
+
+/**
+ * The condition-step body (S-10 §条件真值表, card R2.8b; extracted from the
+ * engine for the 500-line gate): renders both sides against the run context,
+ * evaluates the truth table and completes with `{branch:"then"/"else"}`. A
+ * render failure (TEMPLATE_SYNTAX/TEMPLATE_UNRESOLVED) fails the step.
+ */
+export async function runConditionStep(
+  exec: Execution,
+  step: CompiledStep,
+  hooks: ConditionStepHooks,
+): Promise<void> {
+  const expr = step.expr
+  if (expr === undefined) {
+    hooks.fail(exec, step, { code: 'BAD_EXPR', message: `condition "${step.stepId}" has no expression` })
+    return
+  }
+  const context = templateContextOf(exec)
+  const left = renderTemplate(expr.left, context)
+  if (!left.ok) {
+    hooks.fail(exec, step, { code: left.code, message: `step "${step.stepId}": ${left.message}` })
+    return
+  }
+  let right: JsonValue | undefined
+  if (expr.right !== undefined) {
+    const resolvedRight = renderTemplate(expr.right, context)
+    if (!resolvedRight.ok) {
+      hooks.fail(exec, step, { code: resolvedRight.code, message: `step "${step.stepId}": ${resolvedRight.message}` })
+      return
+    }
+    right = resolvedRight.value
+  }
+  const branch = evaluateCondition({ left: left.value, op: expr.op, right }) ? 'then' : 'else'
+  await hooks.complete(exec, step, { branch })
 }
 
 /**

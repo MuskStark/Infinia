@@ -66,16 +66,17 @@ const STATE_LABEL: Record<StepState, StateKey> = {
 }
 
 /**
- * Status text tones (Cherry GenericTools' plain StatusIndicator, card U-D):
- * no pill background or padding — plain coloured 12px text with the icon.
- * Live invocations read as the accent colour, approval waits as the warning
- * colour (our tokens have no --warning, so the card's fallback --accent
- * applies), success green, failures in the muted tone with the triangle, and
- * the neutral outcomes grey.
+ * Status text tones (Cherry GenericTools' plain StatusIndicator, card U-D;
+ * card V-D / R154: the tokens carry --warning now, Cherry providers.css
+ * amber): no pill background or padding — plain coloured 12px text with the
+ * icon. Live invocations read as the accent colour, approval waits as the
+ * warning colour, success green, failures in the muted tone with the
+ * triangle, and the neutral outcomes grey.
  */
 function statusClass(state: StepState): string {
   switch (state) {
     case 'awaiting-approval':
+      return 'text-[color:var(--warning)]'
     case 'running':
       return 'text-[color:var(--accent)]'
     case 'succeeded':
@@ -184,7 +185,7 @@ function ToolCard({
             statusClass(state)
           }
         >
-          {state === 'failed' ? <AlertTriangleIcon className="h-3 w-3 flex-none" /> : null}
+          {state === 'failed' ? <AlertTriangleIcon className="h-[13px] w-[13px] flex-none" /> : null}
           {t(STATE_LABEL[state])}
         </span>
       </button>

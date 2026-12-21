@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import {
   CreateSessionBodySchema,
+  EditMessageBodySchema,
   RewindBodySchema,
   SendMessageBodySchema,
+  SessionPreviewSchema,
   SessionSchema,
+  SuggestResultSchema,
   TurnSchema,
   UpdateSessionBodySchema,
   UpdateQueuedTurnBodySchema,
@@ -32,6 +35,12 @@ describe('SessionSchema', () => {
     const parsed = SessionSchema.safeParse(E2_SESSION)
     expect(parsed.success).toBe(true)
     if (parsed.success) expect(parsed.data.status).toBe('idle')
+  })
+
+  it('accepts the specs/http R46 order key with and without it, rejects a non-number', () => {
+    expect(SessionSchema.safeParse(E2_SESSION).success).toBe(true)
+    expect(SessionSchema.safeParse({ ...E2_SESSION, order: 15 }).success).toBe(true)
+    expect(SessionSchema.safeParse({ ...E2_SESSION, order: 'x' }).success).toBe(false)
   })
 
   it('rejects unknown sandbox levels and wrong id prefixes', () => {
@@ -162,5 +171,42 @@ describe('UpdateQueuedTurnBodySchema', () => {
   it('requires the new text (R10)', () => {
     expect(UpdateQueuedTurnBodySchema.safeParse({ text: '改文本' }).success).toBe(true)
     expect(UpdateQueuedTurnBodySchema.safeParse({}).success).toBe(false)
+  })
+})
+
+describe('UpdateSessionBodySchema order (specs/http R46)', () => {
+  it('accepts the R46 sort key beside the other patch fields', () => {
+    expect(UpdateSessionBodySchema.safeParse({ order: 15 }).success).toBe(true)
+    expect(UpdateSessionBodySchema.safeParse({ title: 'x', order: -3.5 }).success).toBe(true)
+    expect(UpdateSessionBodySchema.safeParse({ order: 'x' }).success).toBe(false)
+  })
+})
+
+describe('EditMessageBodySchema (specs/http R31 / specs/web R166)', () => {
+  it('accepts `{text}` and `{text, attachments}` (E289)', () => {
+    expect(EditMessageBodySchema.safeParse({ text: '改成这样' }).success).toBe(true)
+    expect(EditMessageBodySchema.safeParse({ text: '改成这样', attachments: ['at_1', 'at_2'] }).success).toBe(true)
+  })
+
+  it('rejects an unknown extra key (mentions included), a non-array and a non-string attachment', () => {
+    expect(EditMessageBodySchema.safeParse({ text: 'x', mentions: ['@file:README.md'] }).success).toBe(false)
+    expect(EditMessageBodySchema.safeParse({ text: 'x', attachments: 'at_1' }).success).toBe(false)
+    expect(EditMessageBodySchema.safeParse({ text: 'x', attachments: [1] }).success).toBe(false)
+    expect(EditMessageBodySchema.safeParse({}).success).toBe(false)
+  })
+})
+
+describe('SuggestResultSchema / SessionPreviewSchema (specs/http R47/R48)', () => {
+  it('parses the suggest answer and rejects unknown fields', () => {
+    expect(SuggestResultSchema.safeParse({ text: '再帮我看看性能', modelId: 'm-q' }).success).toBe(true)
+    expect(SuggestResultSchema.safeParse({ text: '', modelId: 'm-q' }).success).toBe(true)
+    expect(SuggestResultSchema.safeParse({ text: 'x', modelId: 'm-q', extra: 1 }).success).toBe(false)
+    expect(SuggestResultSchema.safeParse({ text: 'x' }).success).toBe(false)
+  })
+
+  it('parses the preview answer with nullable texts and rejects missing fields', () => {
+    expect(SessionPreviewSchema.safeParse({ firstUserText: '帮我写一个脚本 注意换行', lastAssistantText: null }).success).toBe(true)
+    expect(SessionPreviewSchema.safeParse({ firstUserText: null, lastAssistantText: null }).success).toBe(true)
+    expect(SessionPreviewSchema.safeParse({ firstUserText: null }).success).toBe(false)
   })
 })

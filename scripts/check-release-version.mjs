@@ -16,13 +16,13 @@ import { fileURLToPath } from 'node:url';
 
 import { parseTag, parseVersion, VersionFormatError } from './lib/version.mjs';
 
-const USAGE = `usage: node scripts/check-release-version.mjs --tag <vX.Y.Z[-preview.N]> [--package <package.json>] [--json]
-       node scripts/check-release-version.mjs --version <X.Y.Z[-preview.N]> [--json]
+const USAGE = `usage: node scripts/check-release-version.mjs --tag <vX.Y.Z[-preview.N|-alpha.N]> [--package <package.json>] [--json]
+       node scripts/check-release-version.mjs --version <X.Y.Z[-preview.N|-alpha.N]> [--json]
 
 Validates the release version grammar (X.Y.Z stable, X.Y.Z-preview.N
-developer preview). With --package, the tag (without the leading v) must
+developer preview, X.Y.Z-alpha.N alpha). With --package, the tag (without the leading v) must
 equal that package.json's version — the desktop release gate. --json prints
-{"tag","version","preview"} for callers that render titles.
+{"tag","version","channel","preview"} for callers that render titles.
 
 exit codes: 0 ok, 2 invalid input or version mismatch`;
 
@@ -77,10 +77,13 @@ export function main(argv, stdout, stderr, readFile = readFileSync) {
     return 2;
   }
   if (args.json) {
-    stdout.write(`${JSON.stringify({ tag: parsed.tag, version: parsed.version, preview: parsed.preview })}\n`);
+    stdout.write(`${JSON.stringify({ tag: parsed.tag, version: parsed.version, channel: parsed.channel, preview: parsed.preview })}\n`);
   } else {
-    const kind = parsed.preview === null ? 'stable release' : `developer preview ${String(parsed.preview)}`;
-    stdout.write(`check-release-version: ${parsed.tag} is a ${kind} (version ${parsed.version})\n`);
+    const kind =
+      parsed.preview === null
+        ? 'stable release'
+        : `${parsed.channel === 'alpha' ? 'an alpha' : 'a developer preview'} ${String(parsed.preview)}`;
+    stdout.write(`check-release-version: ${parsed.tag} is ${kind} (version ${parsed.version})\n`);
   }
   return 0;
 }

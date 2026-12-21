@@ -6,9 +6,16 @@
  * ArrowUp/ArrowDown, Enter confirms, Esc closes — the keys arrive at the
  * textarea and the shell forwards them via `Composer`'s panel-key seam, so
  * this component is display-only plus click-to-confirm.
+ *
+ * Card V-B moves the surface onto Cherry's translucent blur card
+ * (QuickPanelView.tsx:1136-1140) and mounts it with the enter motion
+ * (translate-y/opacity over the 140ms in-ease), gated by the app's
+ * reduced-motion hook and the motion-reduce class variants.
  */
 import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+
+import { useReducedMotion } from '../messages/useReducedMotion.js'
 
 export interface TriggerItem {
   /** Stable identity (workspace path or skill id). */
@@ -27,10 +34,22 @@ export interface TriggerPanelProps {
   onPick(index: number): void
 }
 
+// Card V-B (audit 3.8; Cherry QuickPanelView.tsx:1136-1140): the panel is
+// Cherry's translucent blur card — a 76% --bg ground over backdrop-blur-2xl,
+// a 0.5px border in --border, no shadow. The motion-reduce variants stay in
+// the base class so reduced motion is inert at the CSS level too.
 const PANEL_CLASS =
   'absolute bottom-full left-1/2 z-20 mb-2 w-[min(420px,100%)] -translate-x-1/2 overflow-hidden ' +
-  'rounded-[var(--r-md)] border border-[color:var(--border-strong)] bg-[color:var(--bg)] ' +
-  'shadow-[var(--shadow-md)]'
+  'rounded-[var(--r-md)] border-[0.5px] border-[color:var(--border)] ' +
+  'bg-[color:color-mix(in_srgb,var(--bg)_76%,transparent)] backdrop-blur-2xl ' +
+  'motion-reduce:translate-y-0 motion-reduce:transition-none'
+
+// The enter state, applied at mount (the panel renders conditionally): a
+// 140ms rise with Cherry's out-look ease. Under reduced motion the hook drops
+// the whole motion pair — only the reduced variants above remain.
+const PANEL_ENTER_CLASS =
+  'translate-y-0 opacity-100 transition-[translate,opacity] duration-[140ms] ' +
+  'ease-[cubic-bezier(0.16,1,0.3,1)]'
 
 const ROW_CLASS =
   'flex w-full cursor-pointer items-baseline gap-2 border-0 bg-transparent px-3 py-1.5 text-left ' +
@@ -38,6 +57,7 @@ const ROW_CLASS =
 
 export function TriggerPanel({ kind, items, activeIndex, onPick }: TriggerPanelProps): ReactNode {
   const { t } = useTranslation()
+  const reducedMotion = useReducedMotion()
   const label = kind === 'mention' ? t('app.chat.mention.files.aria') : t('app.chat.mention.skills.aria')
 
   // Keep the highlighted row in view; hosts without scrollIntoView skip it.
@@ -48,9 +68,11 @@ export function TriggerPanel({ kind, items, activeIndex, onPick }: TriggerPanelP
     }
   }, [activeIndex])
 
+  const panelClass = PANEL_CLASS + (reducedMotion ? '' : ' ' + PANEL_ENTER_CLASS)
+
   if (items.length === 0) {
     return (
-      <div data-part="trigger-panel" data-kind={kind} role="listbox" aria-label={label} className={PANEL_CLASS}>
+      <div data-part="trigger-panel" data-kind={kind} role="listbox" aria-label={label} className={panelClass}>
         <div className="px-3 py-2 text-[length:var(--fs-13)] text-[color:var(--text-3)]">
           {kind === 'mention' ? t('app.chat.mention.files.empty') : t('app.chat.mention.skills.empty')}
         </div>
@@ -59,7 +81,7 @@ export function TriggerPanel({ kind, items, activeIndex, onPick }: TriggerPanelP
   }
 
   return (
-    <div data-part="trigger-panel" data-kind={kind} role="listbox" aria-label={label} className={PANEL_CLASS}>
+    <div data-part="trigger-panel" data-kind={kind} role="listbox" aria-label={label} className={panelClass}>
       {items.map((item, index) => (
         <button
           key={item.id}

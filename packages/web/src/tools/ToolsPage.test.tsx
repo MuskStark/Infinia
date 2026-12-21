@@ -20,10 +20,11 @@ import type { McpResourceReadResult, McpServerList } from '@infinia/v2-protocol'
 import type { Api } from '@infinia/v2-client'
 
 import { ApiProvider } from '../chat/session/api.js'
+import { postFromFrame } from '../chat/mcp-apps/AppCardTestSupport.js'
 import { initI18n } from '../i18n/index.js'
 import { PlatformProvider } from '../platform/PlatformProvider.js'
 import { createFakePlatform } from '../test/fakePlatform.js'
-import { ToolsPage } from './ToolsPage.js'
+import { stageMaxHeightOf, ToolsPage } from './ToolsPage.js'
 
 beforeAll(async () => {
   await initI18n()
@@ -158,6 +159,27 @@ describe('ToolsPage (R124/E239)', () => {
     expect(container.querySelectorAll('[data-part="mcp-app-frame"]')).toHaveLength(1)
     // The card names the built-in splitter like the rail and the「＋」menu do, not "Excel Splitter".
     await waitFor(() => expect(container.querySelector('[data-part="mcp-app-server"]')?.textContent).toBe('Excel 拆分'))
+  })
+
+  // specs/qrsync R17: on the tools page the App card's height ceiling is the
+  // stage — a card that reports a tall size grows past the chat's 640 cap.
+  it('②b the stage card grows past the chat 640 cap up to the stage height', async () => {
+    const { container } = renderToolsPage(toolsApi())
+    await waitFor(() => expect(rows(container)).toHaveLength(2))
+    const frame = await waitFor(() => {
+      const node = container.querySelector<HTMLIFrameElement>('[data-part="mcp-app-frame"]')
+      expect(node).not.toBeNull()
+      return node as HTMLIFrameElement
+    })
+    await postFromFrame(frame.contentWindow, { jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} })
+    await postFromFrame(frame.contentWindow, {
+      jsonrpc: '2.0',
+      method: 'ui/notifications/size-changed',
+      params: { height: 2000 },
+    })
+    const expected = `${stageMaxHeightOf(window.innerHeight)}px`
+    expect(expected).not.toBe('640px')
+    await waitFor(() => expect(frame.style.height).toBe(expected))
   })
 
   it('③ typing FILES keeps only the files row and clears the filtered-out selection', async () => {

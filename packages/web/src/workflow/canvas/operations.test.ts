@@ -80,7 +80,8 @@ describe('canConnect — the R17 refusals (E18)', () => {
 
   it('refuses edges that close a cycle along document edges (EDGE_CYCLE, S-10 R3)', () => {
     expect(canConnect(canvasDoc(), 'b', undefined, 'a')).toBe('EDGE_CYCLE')
-    expect(canConnect(canvasDoc(), 'b', undefined, 'start')).toBe('EDGE_CYCLE')
+    // Into the start node the more specific refusal wins: it has no input at all.
+    expect(canConnect(canvasDoc(), 'b', undefined, 'start')).toBe('EDGE_TO_START')
   })
 
   it('counts implicit goto edges when detecting cycles (S-10 R3)', () => {
@@ -111,6 +112,22 @@ describe('canConnect — the R17 refusals (E18)', () => {
     }
     // S-10 E7: a node may receive several incoming edges (fan-in).
     expect(canConnect(withoutGoto, 'p', undefined, 'q')).toBeNull()
+  })
+
+  it('an AI generation node is a legal source; the start node is never a target', () => {
+    const doc: EditorDocumentData = {
+      name: 'd',
+      graph: {
+        nodes: [
+          { id: 'start', type: 'start', inputs: [] },
+          { id: 'gen', type: 'llm', prompt: 'Summarise' },
+          { id: 'w', type: 'tool', tool: 'write-file', params: {} },
+        ],
+        edges: [],
+      },
+    }
+    expect(canConnect(doc, 'gen', undefined, 'w')).toBeNull()
+    expect(canConnect(doc, 'w', undefined, 'start')).toBe('EDGE_TO_START')
   })
 
   it('refuses endpoints that are not in the graph (UNKNOWN_NODE)', () => {

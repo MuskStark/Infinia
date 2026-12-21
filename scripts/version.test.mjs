@@ -23,30 +23,41 @@ import {
 
 // --- parseVersion ----------------------------------------------------------------
 
-test('parseVersion accepts stable and preview versions', () => {
-  assert.deepEqual(parseVersion('0.1.0'), { version: '0.1.0', major: 0, minor: 1, patch: 0, preview: null });
-  assert.deepEqual(parseVersion('0.1.0-preview.1'), { version: '0.1.0-preview.1', major: 0, minor: 1, patch: 0, preview: 1 });
-  assert.deepEqual(parseVersion('2.10.3-preview.12'), { version: '2.10.3-preview.12', major: 2, minor: 10, patch: 3, preview: 12 });
+test('parseVersion accepts stable, preview and alpha versions', () => {
+  assert.deepEqual(parseVersion('0.1.0'), { version: '0.1.0', major: 0, minor: 1, patch: 0, channel: null, preview: null });
+  assert.deepEqual(parseVersion('0.1.0-preview.1'), { version: '0.1.0-preview.1', major: 0, minor: 1, patch: 0, channel: 'preview', preview: 1 });
+  assert.deepEqual(parseVersion('2.10.3-preview.12'), { version: '2.10.3-preview.12', major: 2, minor: 10, patch: 3, channel: 'preview', preview: 12 });
+  assert.deepEqual(parseVersion('0.2.0-alpha.1'), { version: '0.2.0-alpha.1', major: 0, minor: 2, patch: 0, channel: 'alpha', preview: 1 });
 });
 
 test('parseVersion rejects everything outside the grammar with an English message', () => {
-  for (const bad of ['1.2', 'v1.2.3', '1.2.3.4', '1.2.3-rc.1', '1.2.3-beta', '1.2.3-preview', '1.2.3-preview.x', '1.2.3+build.1', 'latest', '', '01.2.3', '1.02.3', '1.2.3-preview.01']) {
+  for (const bad of ['1.2', 'v1.2.3', '1.2.3.4', '1.2.3-rc.1', '1.2.3-beta', '1.2.3-preview', '1.2.3-preview.x', '1.2.3+build.1', 'latest', '', '01.2.3', '1.02.3', '1.2.3-preview.01', '1.2.3-alpha', '1.2.3-alpha.x', '1.2.3-alpha.01', '1.2.3-beta.1']) {
     assert.throws(() => parseVersion(bad), VersionFormatError, `expected ${JSON.stringify(bad)} to be rejected`);
   }
-  assert.throws(() => parseVersion('1.2.3-rc.1'), /expected X\.Y\.Z or X\.Y\.Z-preview\.N/);
+  assert.throws(() => parseVersion('1.2.3-rc.1'), /expected X\.Y\.Z, X\.Y\.Z-preview\.N .* or X\.Y\.Z-alpha\.N/);
   assert.throws(() => parseVersion('01.2.3'), /leading zero/);
 });
 
 // --- parseTag ----------------------------------------------------------------------
 
 test('parseTag strips the leading v and keeps the numbers', () => {
-  assert.deepEqual(parseTag('v0.1.0'), { tag: 'v0.1.0', version: '0.1.0', major: 0, minor: 1, patch: 0, preview: null });
+  assert.deepEqual(parseTag('v0.1.0'), { tag: 'v0.1.0', version: '0.1.0', major: 0, minor: 1, patch: 0, channel: null, preview: null });
   assert.deepEqual(parseTag('v0.1.0-preview.1'), {
     tag: 'v0.1.0-preview.1',
     version: '0.1.0-preview.1',
     major: 0,
     minor: 1,
     patch: 0,
+    channel: 'preview',
+    preview: 1,
+  });
+  assert.deepEqual(parseTag('v0.2.0-alpha.1'), {
+    tag: 'v0.2.0-alpha.1',
+    version: '0.2.0-alpha.1',
+    major: 0,
+    minor: 2,
+    patch: 0,
+    channel: 'alpha',
     preview: 1,
   });
   assert.throws(() => parseTag('0.1.0'), /start with "v"/);
@@ -61,17 +72,28 @@ test('previewBanner is the fixed English line the preview body starts with', () 
     'This is Developer Preview 1 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.',
   );
   assert.equal(previewBanner(2).startsWith('This is Developer Preview 2 —'), true);
+  assert.equal(
+    previewBanner(1, 'alpha'),
+    'This is Alpha 1 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.',
+  );
 });
 
 test('releaseTitle marks previews and leaves stable plain', () => {
   assert.equal(releaseTitle('v0.1.0-preview.1'), 'Infinia v0.1.0-preview.1 — Developer Preview 1');
   assert.equal(releaseTitle('v0.1.0'), 'Infinia v0.1.0');
+  assert.equal(releaseTitle('v0.2.0-alpha.1'), 'Infinia v0.2.0-alpha.1 — Alpha 1');
   assert.throws(() => releaseTitle('infinia-1.0'), VersionFormatError);
 });
 
 test('changelogHeading appends the Developer Preview marker only for previews', () => {
   assert.equal(changelogHeading('0.1.0-preview.1', '2026-12-14'), '## 0.1.0-preview.1 (2026-12-14) — Developer Preview 1');
   assert.equal(changelogHeading('0.1.0', '2026-12-14'), '## 0.1.0 (2026-12-14)');
+});
+
+test('changelogHeading names the alpha channel like previews', () => {
+  assert.equal(changelogHeading('0.2.0-alpha.1', '2026-12-21'), '## 0.2.0-alpha.1 (2026-12-21) — Alpha 1');
+  assert.equal(compareVersions('0.2.0-alpha.1', '0.2.0'), -1);
+  assert.equal(compareVersions('0.1.0-preview.2', '0.2.0-alpha.1'), -1);
 });
 
 // --- compareVersions (SemVer precedence incl. prerelease) ---------------------------

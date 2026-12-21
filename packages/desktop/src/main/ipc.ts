@@ -8,6 +8,7 @@ import {
   CapabilitiesRequestSchema,
   CopyImageRequestSchema,
   CopyTextRequestSchema,
+  CaptureFrameRequestSchema,
   IpcError,
   NotifyRequestSchema,
   OpenDevToolsRequestSchema,
@@ -26,6 +27,7 @@ import {
   type AdjustZoomRequest,
   type AdjustZoomResponse,
   type BootstrapResponse,
+  type CaptureFrameResponse,
   type CapabilitiesResponse,
   type EmptyIpcResponse,
   type IpcResult,
@@ -57,6 +59,7 @@ export interface ChannelDeps {
   pickFiles(input: PickFilesRequest): Promise<PickFilesResponse>
   pickDirectory(input: PickDirectoryRequest): Promise<PickDirectoryResponse>
   pickFilePath(input: PickFilePathRequest): Promise<PickFilePathResponse>
+  captureFrame(input: Record<string, never>): Promise<CaptureFrameResponse>
   openExternal(input: OpenExternalRequest): Promise<{ ok: true }>
   revealInFolder(input: RevealInFolderRequest): Promise<{ revealed: boolean }>
   copyText(input: { text: string }): Promise<EmptyIpcResponse>
@@ -109,6 +112,7 @@ export function createChannelRegistry(deps: ChannelDeps): ChannelRegistry {
     IPC_CHANNELS.pickFilePath,
     channel(PickFilePathRequestSchema, (input) => deps.pickFilePath(input)),
   )
+  add(IPC_CHANNELS.captureFrame, channel(CaptureFrameRequestSchema, () => deps.captureFrame({})))
   add(
     IPC_CHANNELS.openExternal,
     channel(OpenExternalRequestSchema, (input) => {

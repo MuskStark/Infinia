@@ -166,12 +166,12 @@ function groupTitles(): string[] {
  * shared provider/model catalogs. PATCH deep-merges both groups so a
  * refetch reflects the saved truth (same discipline as the memory world).
  */
-function renderChatSection(options: { models?: Model[] } = {}): {
+function renderChatSection(options: { models?: Model[]; chat?: Record<string, unknown> } = {}): {
   requests: RecordedRequest[]
   queryClient: QueryClient
 } {
   const record: RecordedRequest[] = []
-  const chat: Record<string, unknown> = { ...DOC.chat }
+  const chat: Record<string, unknown> = { ...DOC.chat, ...options.chat }
   const memory: Record<string, unknown> = { ...DOC.memory }
   const models = options.models ?? MODELS
   const { api } = createFakeApi((request) => {
@@ -245,6 +245,29 @@ describe('ChatSettingsPage default model + sandbox (specs/web R28)', () => {
     })
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '选择模型' }).textContent).toContain('GPT-5')
+    })
+  })
+
+  // Card V-F (audit's 10th known gap): the 未设置 row clears the default —
+  // its click PATCHes chat.defaultModelId: null (schema-nullable) instead of
+  // pinning the default model's id.
+  it('the 未设置 row PATCHes chat.defaultModelId null and the pill falls back (card V-F)', async () => {
+    const { requests } = renderChatSection({ chat: { defaultModelId: 'gpt-5' } })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '选择模型' }).textContent).toContain('GPT-5')
+    })
+    await openModelMenu()
+    const follow = document.querySelector('[data-part="model-picker-follow"]')
+    expect(follow).not.toBeNull()
+    expect(follow?.textContent).toContain('未设置')
+    fireEvent.click(follow?.querySelector('[data-part="model-picker-option"]') as HTMLElement)
+    await waitFor(() => {
+      const patches = requests.filter((r) => r.method === 'PATCH' && r.url.pathname === '/api/v1/settings')
+      expect(patches).toHaveLength(1)
+      expect(patches[0]!.bodyText).toBe(JSON.stringify({ chat: { defaultModelId: null } }))
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '选择模型' }).textContent).toContain('未设置')
     })
   })
 

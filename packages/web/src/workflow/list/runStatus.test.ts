@@ -3,10 +3,14 @@
  * `finishedAt − startedAt` when the snapshot carries both timestamps; any
  * missing (old records, skipped steps) or unparseable value yields null so
  * the UI hides the duration instead of showing a wrong one.
+ *
+ * Card V-H also pins the run status colours here (specs/web R154):
+ * awaiting-approval wears the warning pair everywhere, no longer the brand
+ * accent; running keeps info and failed keeps danger.
  */
 import { describe, expect, it } from 'vitest'
 
-import { stepWallMs } from './runStatus.js'
+import { RUN_DOT_CLASS, runBadgeClass, stepWallMs } from './runStatus.js'
 
 describe('stepWallMs (ui-workflow R27)', () => {
   it('measures finishedAt − startedAt when both exist', () => {
@@ -27,5 +31,25 @@ describe('stepWallMs (ui-workflow R27)', () => {
     expect(
       stepWallMs({ startedAt: '2026-12-01T08:00:05Z', finishedAt: '2026-12-01T08:00:02Z' }),
     ).toBe(0)
+  })
+})
+
+// Card V-H (specs/web R154): awaiting-approval is the warning colour
+// everywhere — the dot loses the brand accent; running stays info, failed
+// stays danger (asserted so a future recolour cannot slip past silently).
+describe('run status colours (card V-H · R154)', () => {
+  it('the list-bar dot maps awaiting-approval to --warning, not the accent', () => {
+    expect(RUN_DOT_CLASS['awaiting-approval']).toBe('bg-[color:var(--warning)]')
+    expect(RUN_DOT_CLASS['awaiting-approval']).not.toContain('--accent')
+    expect(RUN_DOT_CLASS.running).toBe('bg-[color:var(--info)]')
+    expect(RUN_DOT_CLASS.completed).toBe('bg-[color:var(--success)]')
+    expect(RUN_DOT_CLASS.failed).toBe('bg-[color:var(--danger)]')
+  })
+
+  it('the run badge maps awaiting-approval to the warning soft pair', () => {
+    expect(runBadgeClass('awaiting-approval')).toBe('bg-[color:var(--warning-soft)] text-[color:var(--warning)]')
+    expect(runBadgeClass('awaiting-approval')).not.toContain('--accent')
+    expect(runBadgeClass('running')).toBe('bg-[color:var(--info-soft)] text-[color:var(--info)]')
+    expect(runBadgeClass('failed')).toBe('bg-[color:var(--danger-soft)] text-[color:var(--danger)]')
   })
 })

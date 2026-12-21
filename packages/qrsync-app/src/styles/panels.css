@@ -1,0 +1,169 @@
+/* Offline Transfer App — stage, receiver and history panels (specs/qrsync
+   R13–R16). Colours, shadows and font sizes are tokens from ./tokens.css.
+   Every class is prefixed `qs-` and defined in one sheet (classes.test.ts). */
+
+.qs-stage {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: #ffffff;
+  display: block;
+}
+
+/* The code never outgrows the frame: the controls and the status line stay in
+ * view whatever height the host gives the App (real-host finding — a
+ * width-sized code pushed the control bar below the card). */
+canvas.qs-stage {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 250px);
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+}
+
+.qs-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.qs-statusline {
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font-size: var(--fs-12);
+}
+
+/* ── Receiver (R14): preview, region drag, progress ───────────────────────── */
+
+.qs-preview {
+  position: relative;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg-muted);
+  overflow: hidden;
+}
+
+.qs-preview canvas {
+  display: block;
+  width: 100%;
+}
+
+.qs-region-box {
+  position: absolute;
+  border: 1px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  pointer-events: none;
+}
+
+.qs-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-muted);
+  overflow: hidden;
+}
+
+.qs-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+
+/* ── History (digest §1: collapsible panel at the bottom of the receive tab) ─ */
+
+.qs-hist {
+  margin-top: 18px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.qs-hist-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qs-hist-title {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  font-weight: 500;
+}
+
+.qs-hist-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.qs-hist-row:last-child {
+  border-bottom: 0;
+}
+
+.qs-tag {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--bg-muted);
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.qs-hist-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qs-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: var(--fs-12);
+  background: var(--bg-muted);
+  color: var(--text-2);
+}
+
+.qs-badge-ok {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.qs-badge-bad {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.qs-spin {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: qs-spin 0.8s linear infinite;
+}
+
+.qs-spin-sm {
+  width: 12px;
+  height: 12px;
+}
+
+@keyframes qs-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

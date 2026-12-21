@@ -3,7 +3,7 @@
 # 触发：tag `v*`（正式发布），或 workflow_dispatch（`dry_run` 默认 true：
 # 全流程构建但不发布任何东西）。四个阶段：
 #   notes  → 版本校验（scripts/check-release-version.mjs：tag 必须是
-#            vX.Y.Z 或 vX.Y.Z-preview.N，且 = packages/desktop 的版本——桌面
+#            vX.Y.Z、vX.Y.Z-preview.N 或 vX.Y.Z-alpha.N，且 = packages/desktop 的版本——桌面
 #            应用 `app.getVersion()` 报的就是它；版本提升是发布提交自己的事）
 #            → 上一 tag..本 tag 的提交信息门禁（第一个 tag：区间从根提交算起）
 #            → changelog.mjs 生成发布说明（无 feat/fix 且无 release-notes/
@@ -233,6 +233,17 @@ jobs:
 
       - name: Build vendored Cherry UI
         run: corepack yarn workspace @cherrystudio/ui run build
+
+      # The built-in tools' interfaces: prepare-host.mjs stages every
+      # packages/*-app/dist/index.html into the packaged app and fails without them.
+      # The built-in tools' interfaces: prepare-host.mjs stages every
+      # packages/*-app/dist/index.html into the packaged app and fails without them.
+      # The protocol library comes first: the apps import its built output.
+      - name: Build built-in App bundles
+        run: >
+          corepack yarn workspaces foreach --all --topological-dev
+          --include '@infinia/v2-qrsync-protocol'
+          --include '@infinia/v2-*-app' run build
 
       - name: Build infinia host
         run: corepack yarn workspace @infinia/v2-infinia run build

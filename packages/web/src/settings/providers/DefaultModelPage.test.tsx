@@ -4,6 +4,10 @@
  * bound to `chat.defaultModelId` (PATCH exactly the touched chat key,
  * E45/E46 discipline); 快速模型 / 翻译模型 bind `ext.models` (R43, card
  * 灰色设置): each pick PATCHes the whole group with its sibling kept.
+ * Card W-H (specs/web R167, E290): the role rows' follow-default display —
+ * an unset role trigger reads 跟随默认（<默认模型名>） while a default model
+ * exists, the follow row disappears with the default, and choosing it
+ * writes the role back to null through the whole-group PATCH.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -91,17 +95,23 @@ const optionOf = (modelId: string): HTMLElement =>
 
 /**
  * R79 world: mutable `chat` group + the provider/model catalogs; PATCH
- * deep-merges the chat group so a refetch reflects the saved truth.
+ * deep-merges the chat group so a refetch reflects the saved truth. The
+ * optional `extensionsOverride` reshapes the stored `ext.models` group
+ * (card W-H: the all-null roles of E290 ③).
  */
-function renderPage(): {
+function renderPage(
+  chatOverrides: Record<string, unknown> = {},
+  extensionsOverride: Record<string, unknown> = {},
+): {
   requests: RecordedRequest[]
   queryClient: QueryClient
 } {
   const record: RecordedRequest[] = []
-  const chat: Record<string, unknown> = { ...DOC.chat }
+  const chat: Record<string, unknown> = { ...DOC.chat, ...chatOverrides }
   const extensions: Record<string, unknown> = {
     quickModelId: null,
     translateModelId: 'm-b',
+    ...extensionsOverride,
   }
   const { api } = createFakeApi((request) => {
     record.push(request)
@@ -223,5 +233,86 @@ describe('DefaultModelPage (specs/web R79, card U3)', () => {
     })
     // No settings/重置 side buttons (R79).
     expect(document.querySelector('[data-part="default-model-side-button"]')).toBeNull()
+  })
+
+  // Card V-F (audit's 10th known gap): with a default configured, the
+  // follow-default row clears it — the assistant row PATCHes
+  // chat.defaultModelId: null and the trigger falls back to the placeholder.
+  it('the assistant row\'s follow-default click PATCHes chat.defaultModelId null (card V-F)', async () => {
+    const { requests, queryClient } = renderPage({ defaultModelId: 'm-a' })
+    await waitFor(() => {
+      expect(queryClient.getQueryState(SETTINGS_QUERY_KEY)?.status).toBe('success')
+    })
+    await waitFor(() => {
+      expect(wiredTrigger().textContent).toContain('DeepSeek Chat')
+    })
+    fireEvent.click(wiredTrigger())
+    await screen.findByRole('dialog')
+    const follow = document.querySelector('[data-part="model-picker-follow"]')
+    expect(follow).not.toBeNull()
+    fireEvent.click(follow?.querySelector('[data-part="model-picker-option"]') as HTMLElement)
+    await waitFor(() => {
+      const patches = requests.filter((r) => r.method === 'PATCH' && r.url.pathname === '/api/v1/settings')
+      expect(patches).toHaveLength(1)
+      expect(patches[0]!.bodyText).toBe(JSON.stringify({ chat: { defaultModelId: null } }))
+    })
+    await waitFor(() => {
+      expect(wiredTrigger().textContent).toContain('请选择模型')
+    })
+  })
+})
+
+// Card W-H (specs/web R167, E290): the role rows' follow-default display.
+describe('DefaultModelPage follow-default display (specs/web R167, card W-H)', () => {
+  it('shows 跟随默认（<默认模型名>） on an unset role trigger while a default exists (E290 ①)', async () => {
+    const { queryClient } = renderPage({ defaultModelId: 'm-a' })
+    await waitFor(() => {
+      expect(queryClient.getQueryState(SETTINGS_QUERY_KEY)?.status).toBe('success')
+    })
+    expect(triggerOf('quick').textContent).toContain('跟随默认（DeepSeek Chat）')
+    // The translate row keeps its stored model; the 默认助手模型 row still
+    // shows the default model itself — unchanged (R79).
+    expect(triggerOf('translate').textContent).toContain('DeepSeek Reasoner')
+    expect(wiredTrigger().textContent).toContain('DeepSeek Chat')
+  })
+
+  it('falls back to the 请选择模型 placeholder on both role triggers and drops the follow row once the default is unset too (E290 ③)', async () => {
+    const { queryClient } = renderPage({ defaultModelId: null }, { quickModelId: null, translateModelId: null })
+    await waitFor(() => {
+      expect(queryClient.getQueryState(SETTINGS_QUERY_KEY)?.status).toBe('success')
+    })
+    expect(triggerOf('quick').textContent).toContain('请选择模型')
+    expect(triggerOf('translate').textContent).toContain('请选择模型')
+    expect(wiredTrigger().textContent).toContain('请选择模型')
+    fireEvent.click(triggerOf('quick'))
+    await screen.findByRole('dialog')
+    expect(document.querySelector('[data-part="model-picker-follow"]')).toBeNull()
+  })
+
+  it('choosing the follow row writes the role back to null through the whole-group PATCH (E290 ②)', async () => {
+    const { requests, queryClient } = renderPage({ defaultModelId: 'm-a' })
+    await waitFor(() => {
+      expect(queryClient.getQueryState(SETTINGS_QUERY_KEY)?.status).toBe('success')
+    })
+    fireEvent.click(triggerOf('quick'))
+    await screen.findByRole('dialog')
+    const follow = document.querySelector('[data-part="model-picker-follow"]')
+    expect(follow).not.toBeNull()
+    // R167 ③: the follow row's title names the followed model too.
+    expect(follow?.querySelector('[data-part="model-picker-option-title"]')?.textContent).toBe(
+      '跟随默认（DeepSeek Chat）',
+    )
+    fireEvent.click(follow?.querySelector('[data-part="model-picker-option"]') as HTMLElement)
+    await waitFor(() => {
+      const patches = requests.filter((r) => r.method === 'PATCH' && r.url.pathname === '/api/v1/settings')
+      expect(patches).toHaveLength(1)
+      expect(patches[0]!.bodyText).toBe(
+        JSON.stringify({ 'ext.models': { quickModelId: null, translateModelId: 'm-b' } }),
+      )
+    })
+    // The invalidated settings cache keeps the follow wording on the trigger.
+    await waitFor(() => {
+      expect(triggerOf('quick').textContent).toContain('跟随默认（DeepSeek Chat）')
+    })
   })
 })

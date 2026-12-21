@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { Composer, type ComposerProps } from './Composer.js'
+import { isApplePlatform } from '../../shortcuts/useGlobalShortcuts.js'
 import { initI18n } from '../../i18n/index.js'
 
 const base = (overrides: Partial<ComposerProps> = {}): ComposerProps => ({
@@ -79,27 +80,75 @@ describe('Composer keyboard behaviour', () => {
 })
 
 describe('Composer send/stop buttons', () => {
-  it('idle renders the send button: disabled when empty, submits on click', () => {
+  // Card V-A (audit 3.6, Cherry SendMessageButton.tsx:22-29): the empty state
+  // is `aria-disabled` + cursor-not-allowed — the control stays clickable so
+  // the click can surface the reason — instead of a dead `disabled` button.
+  it('idle renders the send button: aria-disabled when empty, submits on click', () => {
     const props = base({ value: '' })
     const { rerender } = render(<Composer {...props} />)
-    const send = screen.getByRole('button', { name: '发送' }) as HTMLButtonElement
+    const send = screen.getByRole('button', { name: '发送（Enter）' }) as HTMLButtonElement
     expect(screen.queryByRole('button', { name: '停止' })).toBeNull()
-    expect(send.disabled).toBe(true)
+    expect(send.getAttribute('aria-disabled')).toBe('true')
+    expect(send.hasAttribute('disabled')).toBe(false)
+    expect(send.className).toContain('cursor-not-allowed')
 
     const filled = base({ value: 'hi' })
     rerender(<Composer {...filled} />)
-    const enabled = screen.getByRole('button', { name: '发送' }) as HTMLButtonElement
-    expect(enabled.disabled).toBe(false)
+    const enabled = screen.getByRole('button', { name: '发送（Enter）' }) as HTMLButtonElement
+    expect(enabled.getAttribute('aria-disabled')).toBe('false')
     fireEvent.click(enabled)
     expect(filled.onSubmit).toHaveBeenCalledTimes(1)
     expect(filled.onSubmit).toHaveBeenCalledWith('hi')
     expect(filled.onChange).toHaveBeenCalledWith('')
   })
 
+  it('clicking the aria-disabled send surfaces the empty reason, not a submit', () => {
+    const onSendRejected = vi.fn()
+    const props = base({ value: '   ', onSendRejected })
+    render(<Composer {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: '发送（Enter）' }))
+    expect(onSendRejected).toHaveBeenCalledTimes(1)
+    expect(onSendRejected).toHaveBeenCalledWith('empty')
+    expect(props.onSubmit).not.toHaveBeenCalled()
+    expect(props.onChange).not.toHaveBeenCalled()
+  })
+
+  it('the blocked state reports "blocked" and works without the callback', () => {
+    const onSendRejected = vi.fn()
+    const props = base({ value: '', disabledReason: 'no-model', onSendRejected })
+    render(<Composer {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: '发送（Enter）' }))
+    expect(onSendRejected).toHaveBeenCalledWith('blocked')
+    expect(props.onSubmit).not.toHaveBeenCalled()
+
+    // The callback is optional: a bare composer must not crash on the click.
+    cleanup()
+    const bare = base({ value: '', disabledReason: 'no-model' })
+    render(<Composer {...bare} />)
+    fireEvent.click(screen.getByRole('button', { name: '发送（Enter）' }))
+    expect(bare.onSubmit).not.toHaveBeenCalled()
+  })
+
+  // Card V-A (audit 3.7, Cherry SendMessageButton.tsx:40-43
+  // TooltipLabelWithShortcut): the title/aria-label carries the ACTIVE send
+  // shortcut from general.sendKey.
+  it('the send title carries the active shortcut label', () => {
+    const mod = isApplePlatform(window.navigator.userAgent) ? '⌘' : 'Ctrl'
+    const first = base({ value: 'x', sendKey: 'enter' })
+    const { rerender } = render(<Composer {...first} />)
+    const enter = screen.getByRole('button', { name: '发送（Enter）' }) as HTMLButtonElement
+    expect(enter.getAttribute('title')).toBe('发送（Enter）')
+    expect(enter.getAttribute('aria-label')).toBe('发送（Enter）')
+
+    rerender(<Composer {...base({ value: 'x', sendKey: 'modEnter' })} />)
+    const modEnter = screen.getByRole('button', { name: `发送（${mod}+Enter）` }) as HTMLButtonElement
+    expect(modEnter.getAttribute('title')).toBe(`发送（${mod}+Enter）`)
+  })
+
   it('running renders the stop button which calls onStop', () => {
     const props = base({ status: 'running' })
     render(<Composer {...props} />)
-    expect(screen.queryByRole('button', { name: '发送' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '发送（Enter）' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '停止' }))
     expect(props.onStop).toHaveBeenCalledTimes(1)
   })
@@ -252,5 +301,17 @@ describe('composer textarea minimum height (card U-D)', () => {
   it('keeps the two-line minimum when the draft grows past it', () => {
     render(<Composer {...base({ value: lines(3) })} />)
     expect(textarea().style.minHeight).toBe('51px')
+  })
+})
+
+// R161 (card W-D): the ghost's placeholder suppression — the shell passes ''
+// while the suggestion overlay is visible and nothing (default copy) otherwise.
+describe('composer placeholder override (R161)', () => {
+  it("accepts a placeholder override; absent reads the default copy", () => {
+    render(<Composer {...base({ placeholder: '' })} />)
+    expect(textarea().placeholder).toBe('')
+    cleanup()
+    render(<Composer {...base()} />)
+    expect(textarea().placeholder).toContain('输入消息')
   })
 })

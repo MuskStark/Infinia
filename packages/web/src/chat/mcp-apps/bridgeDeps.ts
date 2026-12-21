@@ -9,6 +9,7 @@ import type { JsonValue } from '@infinia/v2-protocol'
 
 import type { AppBridgeDeps, HostedAppBridge } from './bridge.js'
 import type { McpAppsContextValue } from './context.js'
+import { getDesktopBridge } from '../../platform/desktopBridge.js'
 
 export interface BridgeWiring {
   hostContext: McpUiHostContext
@@ -25,6 +26,18 @@ export interface BridgeWiring {
    */
   pathPick: boolean
   pathPickAllowed(): boolean
+  /**
+   * 〔卡「QRSync App + host」· S-07 R30b〕Whether the handshake declares the
+   * capture extension (specs/qrsync R11), and the per-request check that
+   * enforces it — the same declare-from-cache / enforce-per-request split.
+   */
+  captureFrame: boolean
+  captureFrameAllowed(): boolean
+  /**
+   * 〔卡 R17 · specs/qrsync〕The card's height clamp ceiling: undefined (=
+   * 640) in chat; the tools page passes its stage height.
+   */
+  maxHeightPx?: number | undefined
 }
 
 export function bridgeDepsOf(
@@ -60,6 +73,17 @@ export function bridgeDepsOf(
       kind === 'directory'
         ? apps.platform.pickDirectory()
         : apps.platform.pickFilePath(accept === undefined ? undefined : { accept: [...accept] }),
+    captureFrame: wiring.captureFrame,
+    captureFrameAllowed: wiring.captureFrameAllowed,
+    maxHeightPx: wiring.maxHeightPx,
+    // S-07 R30b (specs/qrsync R11): the frame grab rides the desktop bridge
+    // directly (it is a host-only extra, not a Platform method); null when
+    // the bridge is missing or stale — the handler answers the failure.
+    captureFrameOnce: () => {
+      const bridge = getDesktopBridge()
+      if (bridge?.captureFrame === undefined) return Promise.resolve(null)
+      return bridge.captureFrame()
+    },
     hostContext: wiring.hostContext,
     confirm: wiring.confirm,
     log: wiring.log,

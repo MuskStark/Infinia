@@ -84,7 +84,7 @@ export interface ConditionPlanExpr {
  */
 export interface CompiledStep {
   stepId: string
-  kind: 'tool' | 'condition'
+  kind: 'tool' | 'condition' | 'llm'
   /** Direct predecessor step ids (goto recovery sources included; start excluded). */
   deps: string[]
   /** Every incoming edge, explicit ones first then implicit `goto` error edges. */
@@ -97,6 +97,14 @@ export interface CompiledStep {
   tool?: string
   /** `kind: "tool"` only: raw params, templates still unresolved. Absent keys mean `{}`. */
   params?: JsonValue
+  /** `kind: "llm"` only (R26): raw prompt template, unresolved. */
+  prompt?: string
+  /** `kind: "llm"` only (R26): optional system template, unresolved. */
+  system?: string
+  /** `kind: "llm"` only (R26): sampling temperature 0–2. */
+  temperature?: number
+  /** `kind: "llm"` only (R26): JSON object schema the answer's `data` must satisfy. */
+  responseSchema?: JsonValue
   /** `kind: "condition"` only. */
   expr?: ConditionPlanExpr
   /** `kind: "condition"` only: outgoing `then`/`else` targets in edge order. */

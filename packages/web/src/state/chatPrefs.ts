@@ -52,6 +52,10 @@ export const CHAT_PREF_KEYS = {
   showLineNumbers: 'chat.showLineNumbers',
   codeCollapsible: 'chat.codeCollapsible',
   codeWrappable: 'chat.codeWrappable',
+  /** R155: the composer's custom height in px; absent = the default. */
+  composerHeight: 'chat.composerHeight',
+  /** R161 (card W-D): the composer's idle ghost-suggestion switch. */
+  promptSuggestion: 'chat.promptSuggestion',
 } as const
 
 /** One parsed view of the whole family; every field is always present. */
@@ -79,6 +83,10 @@ export interface ChatPrefs {
   showLineNumbers: boolean
   codeCollapsible: boolean
   codeWrappable: boolean
+  /** R155: the composer's custom height (px); `null` = the default behaviour. */
+  composerHeight: number | null
+  /** R161 (card W-D): the composer's idle ghost-suggestion switch. */
+  promptSuggestion: boolean
 }
 
 /** Upstream (Cherry preferenceSchemas) defaults the rows render unset. */
@@ -105,6 +113,9 @@ export const DEFAULT_CHAT_PREFS: ChatPrefs = {
   showLineNumbers: false,
   codeCollapsible: false,
   codeWrappable: false,
+  composerHeight: null,
+  // R161 (Cherry preferenceSchemas default): suggestions start ON.
+  promptSuggestion: true,
 }
 
 /** The drag-clamped narrow-column width range (px). */
@@ -168,6 +179,12 @@ function widthOf(value: unknown): number | null {
   return Math.min(Math.max(Math.round(value), CHAT_NARROW_MIN_WIDTH), CHAT_NARROW_MAX_WIDTH)
 }
 
+/** R155: a stored composer height — finite and positive, else the default. */
+function heightOf(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null
+  return Math.round(value)
+}
+
 /**
  * Parses this family out of a fetched `client` group (or any raw record —
  * tests and the boot sync share it). Unknown or malformed values read back
@@ -211,13 +228,17 @@ export function parseChatPrefs(client: Record<string, unknown>): ChatPrefs {
     showLineNumbers: boolOf(client[CHAT_PREF_KEYS.showLineNumbers], DEFAULT_CHAT_PREFS.showLineNumbers),
     codeCollapsible: boolOf(client[CHAT_PREF_KEYS.codeCollapsible], DEFAULT_CHAT_PREFS.codeCollapsible),
     codeWrappable: boolOf(client[CHAT_PREF_KEYS.codeWrappable], DEFAULT_CHAT_PREFS.codeWrappable),
+    composerHeight: heightOf(client[CHAT_PREF_KEYS.composerHeight]),
+    promptSuggestion: boolOf(client[CHAT_PREF_KEYS.promptSuggestion], DEFAULT_CHAT_PREFS.promptSuggestion),
   }
 }
 
 /**
  * Maps a partial preference change onto its `client`-group keys for
  * `patchClientKeys` (wholesale merge keeps the sibling keys, S-14 R4).
- * `narrowWidth: null` writes nothing (unset = token default).
+ * `narrowWidth: null` writes nothing (unset = token default); R155's
+ * `composerHeight: null` DOES write null — restoring must clear the saved
+ * height server-side, not just locally.
  */
 export function chatPrefsToClientKeys(patch: Partial<ChatPrefs>): Record<string, unknown> {
   const keys: Record<string, unknown> = {}

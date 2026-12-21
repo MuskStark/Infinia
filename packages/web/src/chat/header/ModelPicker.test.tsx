@@ -211,7 +211,7 @@ describe('ModelPicker panel (card U-E)', () => {
   })
 
   it('the follow-default row heads the panel and is selected while following', async () => {
-    setup({ value: null, defaultModelId: 'gpt-5' })
+    const { onChange } = setup({ value: null, defaultModelId: 'gpt-5' })
     await openPanel()
     const follow = document.querySelector('[data-part="model-picker-follow"]')
     expect(follow).not.toBeNull()
@@ -226,6 +226,22 @@ describe('ModelPicker panel (card U-E)', () => {
     // Selecting it while already following is a no-op that closes the panel.
     fireEvent.click(follow?.querySelector('[data-part="model-picker-option"]') as HTMLElement)
     expect(screen.queryByRole('dialog')).toBeNull()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  // Card V-F (audit's 10th known gap): the follow row now expresses following
+  // — clicking it fires `onChange(null)` ("follow the default / clear the
+  // override") instead of pinning the default model's id.
+  it('choosing the follow-default row fires onChange(null) while a model is pinned', async () => {
+    const { onChange } = setup({ value: 'claude-opus', defaultModelId: 'gpt-5' })
+    await openPanel()
+    const follow = document.querySelector('[data-part="model-picker-follow"]')
+    expect(follow).not.toBeNull()
+    expect(follow?.querySelector('[data-part="model-picker-option"]')?.getAttribute('aria-selected')).toBe('false')
+    fireEvent.click(follow?.querySelector('[data-part="model-picker-option"]') as HTMLElement)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith(null)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   it('the footer row opens the providers settings page', async () => {
@@ -251,5 +267,122 @@ describe('ModelPicker panel (card U-E)', () => {
     fireEvent.click(await screen.findByRole('button', { name: '选择模型' }))
     fireEvent.click(await screen.findByRole('button', { name: '配置自定义模型…' }))
     expect(await screen.findByText('providers settings')).toBeTruthy()
+  })
+})
+
+// Card W-H (specs/web R167): the follow-default display — the follow row's
+// title names the followed model, the field variant's trigger shows the
+// follow wording while `value` is null and a default exists, and the
+// unsetLabel override keeps its precedence (ChatSettingsPage's 未设置 row).
+describe('ModelPicker follow-default display (specs/web R167, card W-H)', () => {
+  it("the session picker's follow row title names the followed model; the pill already does (R167 ③)", async () => {
+    const { onChange } = setup({ value: null, defaultModelId: 'gpt-5' })
+    // The pill wording is existing behaviour (card U-B), pinned again here.
+    expect(screen.getByText('跟随默认（GPT-5）')).toBeTruthy()
+    await openPanel()
+    const followOption = document.querySelector(
+      '[data-part="model-picker-follow"] [data-part="model-picker-option"]',
+    )
+    expect(followOption?.querySelector('[data-part="model-picker-option-title"]')?.textContent).toBe(
+      '跟随默认（GPT-5）',
+    )
+    // The muted second slot keeps the followed model's name (Cherry-faithful
+    // redundancy in the panel).
+    expect(followOption?.textContent).toContain('GPT-5')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('the field trigger shows the followLabel while value is null and a default exists (E290 ①)', async () => {
+    render(
+      <ModelPicker
+        defaultModelId="gpt-5"
+        models={MODELS}
+        providers={PROVIDERS}
+        value={null}
+        variant="field"
+        placeholder="请选择模型"
+        followLabel="跟随默认（GPT-5）"
+        onChange={() => {}}
+      />,
+    )
+    const trigger = screen.getByRole('button', { name: '选择模型' })
+    expect(trigger.querySelector('[data-part="model-picker-label"]')?.textContent).toBe('跟随默认（GPT-5）')
+    fireEvent.click(trigger)
+    await screen.findByRole('dialog')
+    expect(
+      document.querySelector('[data-part="model-picker-follow"] [data-part="model-picker-option-title"]')
+        ?.textContent,
+    ).toBe('跟随默认（GPT-5）')
+  })
+
+  it('the field trigger derives the follow wording without the prop and keeps the placeholder when no default exists (E290 ③)', () => {
+    render(
+      <ModelPicker
+        defaultModelId="gpt-5"
+        models={MODELS}
+        providers={PROVIDERS}
+        value={null}
+        variant="field"
+        placeholder="请选择模型"
+        onChange={() => {}}
+      />,
+    )
+    expect(screen.getByRole('button', { name: '选择模型' }).textContent).toContain('跟随默认（GPT-5）')
+    cleanup()
+    // No default model — the placeholder returns even with a followLabel.
+    render(
+      <ModelPicker
+        defaultModelId={null}
+        models={MODELS}
+        providers={PROVIDERS}
+        value={null}
+        variant="field"
+        placeholder="请选择模型"
+        followLabel="跟随默认（GPT-5）"
+        onChange={() => {}}
+      />,
+    )
+    expect(screen.getByRole('button', { name: '选择模型' }).textContent).toContain('请选择模型')
+  })
+
+  // E290 ②: on the settings page the follow row is the save action — it
+  // writes the role as null through the whole-group PATCH even when the role
+  // already follows. The pill variant keeps its no-op (pinned above).
+  it('the field variant fires onChange(null) from the follow row even while already following (E290 ②)', async () => {
+    const onChange = vi.fn()
+    render(
+      <ModelPicker
+        defaultModelId="gpt-5"
+        models={MODELS}
+        providers={PROVIDERS}
+        value={null}
+        variant="field"
+        placeholder="请选择模型"
+        followLabel="跟随默认（GPT-5）"
+        onChange={onChange}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '选择模型' }))
+    await screen.findByRole('dialog')
+    fireEvent.click(
+      document.querySelector('[data-part="model-picker-follow"] [data-part="model-picker-option"]') as HTMLElement,
+    )
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith(null)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('unsetLabel keeps precedence over the derived follow wording (ChatSettingsPage 未设置 path)', () => {
+    render(
+      <ModelPicker
+        defaultModelId="gpt-5"
+        models={MODELS}
+        providers={PROVIDERS}
+        value={null}
+        unsetLabel="未设置"
+        onChange={() => {}}
+      />,
+    )
+    expect(screen.getByText('未设置')).toBeTruthy()
   })
 })

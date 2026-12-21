@@ -1,7 +1,9 @@
 // version.mjs — the release tag/version grammar (pre-release card, 2026-12-14).
 // The project's tags are `v<major>.<minor>.<patch>` for stable releases and
-// `v<major>.<minor>.<patch>-preview.<n>` for developer previews (a SemVer
-// prerelease, so `0.1.0-preview.1 < 0.1.0` in every version comparison). The
+// `v<major>.<minor>.<patch>-preview.<n>` for developer previews and
+// `v<major>.<minor>.<patch>-alpha.<n>` for alphas (both SemVer prereleases,
+// so `0.2.0-alpha.1 < 0.2.0` in every version comparison; added 2026-12-21
+// for the first alpha). The
 // same grammar in untagged form applies to the `version` field of
 // packages/desktop/package.json: a release tag must equal it without the
 // leading `v`, and bumping it is the release commit's job (deploy/README.md).
@@ -13,27 +15,29 @@
 // only — no I/O — so each caller unit-tests the grammar directly.
 
 /** The one grammar this repository's versions follow. */
-const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-preview\.(\d+))?$/;
+const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-(preview|alpha)\.(\d+))?$/;
 
 /** Thrown for any input outside the grammar; the message is English. */
 export class VersionFormatError extends Error {}
 
 /**
- * Parses `X.Y.Z` or `X.Y.Z-preview.N`. Returns
- * `{ version, major, minor, patch, preview }` — `preview` is the developer
- * preview number, `null` on a stable version. Anything else (other SemVer
- * prerelease identifiers, build metadata, `v` prefixes, leading zeros,
- * non-numbers) throws with a clear English message.
+ * Parses `X.Y.Z`, `X.Y.Z-preview.N` or `X.Y.Z-alpha.N`. Returns
+ * `{ version, major, minor, patch, channel, preview }` — `channel` is
+ * `'preview'`, `'alpha'` or `null` on a stable version, and `preview` is the
+ * prerelease NUMBER of either channel (the historical field name every
+ * caller already reads as "the prerelease number"; `null` when stable).
+ * Anything else (other SemVer prerelease identifiers, build metadata, `v`
+ * prefixes, leading zeros, non-numbers) throws with a clear English message.
  */
 export function parseVersion(input) {
   const text = String(input);
   const match = VERSION_PATTERN.exec(text);
   if (match === null) {
     throw new VersionFormatError(
-      `invalid version ${JSON.stringify(text)}: expected X.Y.Z or X.Y.Z-preview.N (the developer preview number), nothing else`,
+      `invalid version ${JSON.stringify(text)}: expected X.Y.Z, X.Y.Z-preview.N (the developer preview number) or X.Y.Z-alpha.N (the alpha number), nothing else`,
     );
   }
-  const [, major, minor, patch, preview] = match;
+  const [, major, minor, patch, channel, preview] = match;
   for (const [label, digits] of [
     ['major', major],
     ['minor', minor],
@@ -49,38 +53,52 @@ export function parseVersion(input) {
     major: Number(major),
     minor: Number(minor),
     patch: Number(patch),
+    channel: channel === undefined ? null : channel,
     preview: preview === undefined ? null : Number(preview),
   };
 }
 
 /**
  * Parses a release tag: `v` + a version per `parseVersion`. Returns
- * `{ tag, version, major, minor, patch, preview }`; throws on anything else.
+ * `{ tag, version, major, minor, patch, channel, preview }`; throws on anything else.
  */
 export function parseTag(tag) {
   const text = String(tag);
   if (!text.startsWith('v')) {
-    throw new VersionFormatError(`invalid tag ${JSON.stringify(text)}: release tags start with "v" (e.g. v1.2.3, v1.2.3-preview.1)`);
+    throw new VersionFormatError(`invalid tag ${JSON.stringify(text)}: release tags start with "v" (e.g. v1.2.3, v1.2.3-preview.1, v0.2.0-alpha.1)`);
   }
   const parsed = parseVersion(text.slice(1));
   return { tag: text, ...parsed };
 }
 
-/** The fixed English banner every developer-preview release body starts with. */
-export function previewBanner(previewNumber) {
-  return `This is Developer Preview ${String(previewNumber)} — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.`;
+/** How a prerelease channel is named in titles, banners and headings. */
+const CHANNEL_NAMES = { preview: 'Developer Preview', alpha: 'Alpha' };
+
+/** The label of a parsed version's prerelease, e.g. `Developer Preview 2` or `Alpha 1`; `null` when stable. */
+export function prereleaseLabel(parsed) {
+  if (parsed.channel === null || parsed.preview === null) return null;
+  return `${CHANNEL_NAMES[parsed.channel]} ${String(parsed.preview)}`;
 }
 
-/** The release title: `Infinia v0.1.0-preview.1 — Developer Preview 1`, or `Infinia v0.1.0`. */
+/** The fixed English banner every prerelease body starts with. */
+export function previewBanner(previewNumber, channel = 'preview') {
+  const name = CHANNEL_NAMES[channel];
+  if (name === undefined) throw new VersionFormatError(`unknown prerelease channel ${JSON.stringify(channel)}`);
+  return `This is ${name} ${String(previewNumber)} — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.`;
+}
+
+/** The release title: `Infinia v0.1.0-preview.1 — Developer Preview 1`, `Infinia v0.2.0-alpha.1 — Alpha 1`, or `Infinia v0.1.0`. */
 export function releaseTitle(tag) {
   const parsed = parseTag(tag);
-  return parsed.preview === null ? `Infinia ${parsed.tag}` : `Infinia ${parsed.tag} — Developer Preview ${String(parsed.preview)}`;
+  const label = prereleaseLabel(parsed);
+  return label === null ? `Infinia ${parsed.tag}` : `Infinia ${parsed.tag} — ${label}`;
 }
 
 /** The CHANGELOG.md heading for a version on `date` (YYYY-MM-DD). */
 export function changelogHeading(version, date) {
   const parsed = parseVersion(version);
-  return parsed.preview === null ? `## ${parsed.version} (${date})` : `## ${parsed.version} (${date}) — Developer Preview ${String(parsed.preview)}`;
+  const label = prereleaseLabel(parsed);
+  return label === null ? `## ${parsed.version} (${date})` : `## ${parsed.version} (${date}) — ${label}`;
 }
 
 /**

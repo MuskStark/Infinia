@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest'
 import {
   WORKFLOW_GRAPH_KIND,
   WORKFLOW_GRAPH_SPEC_VERSION,
+  WorkflowGraphConditionOps,
   WorkflowGraphDocumentSchema,
   WorkflowGraphEdgeSchema,
   WorkflowGraphFieldDefSchema,
+  WorkflowGraphLlmNodeSchema,
   WorkflowGraphNodeSchema,
   WorkflowGraphSchema,
 } from './workflow-graph.js'
@@ -22,7 +24,7 @@ const START = {
 } as const
 
 describe('WorkflowGraphNodeSchema', () => {
-  it('accepts all four node types with common and specific fields', () => {
+  it('accepts all five node types with common and specific fields', () => {
     const nodes = [
       START,
       {
@@ -35,6 +37,7 @@ describe('WorkflowGraphNodeSchema', () => {
         timeoutMs: 5000,
         onFailure: { goto: 'fallback' },
       },
+      { id: 'ask', type: 'llm', prompt: 'Summarise {{input.path}}', system: 'Be terse.', temperature: 1 },
       { id: 'cond', type: 'condition', expr: { left: '{{input.path}}', op: 'eq', right: 'a.md' } },
       { id: 'note-1', type: 'note', text: 'remember to check the file' },
     ]
@@ -85,6 +88,83 @@ describe('WorkflowGraphNodeSchema', () => {
     expect(
       WorkflowGraphNodeSchema.safeParse({ id: 'start', type: 'start', inputs: tooMany }).success,
     ).toBe(false)
+  })
+})
+
+describe('WorkflowGraphLlmNodeSchema', () => {
+  const base = { id: 'ask', type: 'llm', prompt: 'Summarise {{input.path}}' } as const
+
+  it('accepts the minimal node and every optional field (R26)', () => {
+    expect(WorkflowGraphLlmNodeSchema.safeParse(base).success).toBe(true)
+    expect(
+      WorkflowGraphLlmNodeSchema.safeParse({
+        ...base,
+        label: '总结',
+        position: { x: 0, y: 0 },
+        system: 'You are concise.',
+        temperature: 1.5,
+        responseSchema: { type: 'object', required: ['title'], properties: { title: { type: 'string' } } },
+        timeoutMs: 5000,
+        onFailure: { goto: 'fallback' },
+      }).success,
+    ).toBe(true)
+  })
+
+  it('rejects a missing or non-string prompt and extra keys', () => {
+    expect(WorkflowGraphLlmNodeSchema.safeParse({ id: 'ask', type: 'llm' }).success).toBe(false)
+    expect(WorkflowGraphLlmNodeSchema.safeParse({ ...base, prompt: 3 }).success).toBe(false)
+    expect(WorkflowGraphLlmNodeSchema.safeParse({ ...base, extra: 1 }).success).toBe(false)
+  })
+
+  it('caps temperature at 0–2 and requires responseSchema to be an object', () => {
+    expect(WorkflowGraphLlmNodeSchema.safeParse({ ...base, temperature: 0 }).success).toBe(true)
+    expect(WorkflowGraphLlmNodeSchema.safeParse({ ...base, temperature: 2 }).success).toBe(true)
+    expect(WorkflowGraphLlmNodeSchema.safeParse({ ...base, temperature: -0.1 }).success).toBe(false)
+    expect(WorkflowGraphLlmNodeSchema.safeParse({ ...base, temperature: 2.1 }).success).toBe(false)
+    expect(WorkflowGraphLlmNodeSchema.safeParse({ ...base, responseSchema: [] }).success).toBe(false)
+    expect(WorkflowGraphLlmNodeSchema.safeParse({ ...base, responseSchema: 'object' }).success).toBe(false)
+  })
+
+  it('is part of the node union and requires a positive timeoutMs', () => {
+    expect(WorkflowGraphNodeSchema.safeParse(base).success).toBe(true)
+    expect(WorkflowGraphNodeSchema.safeParse({ ...base, timeoutMs: 0 }).success).toBe(false)
+  })
+})
+
+describe('WorkflowGraphConditionOps', () => {
+  it('enumerates the twelve operators (R27) with ours names for the shared ones', () => {
+    expect([...WorkflowGraphConditionOps]).toEqual([
+      'eq',
+      'ne',
+      'gt',
+      'ge',
+      'lt',
+      'le',
+      'contains',
+      'not_contains',
+      'starts_with',
+      'ends_with',
+      'exists',
+      'not_exists',
+    ])
+  })
+
+  it('accepts the new operators on a condition node', () => {
+    for (const op of ['not_contains', 'starts_with', 'ends_with'] as const) {
+      expect(
+        WorkflowGraphNodeSchema.safeParse({ id: 'c', type: 'condition', expr: { left: 'a', op, right: 'b' } })
+          .success,
+      ).toBe(true)
+    }
+    expect(
+      WorkflowGraphNodeSchema.safeParse({ id: 'c', type: 'condition', expr: { left: 'a', op: 'not_exists' } })
+        .success,
+    ).toBe(true)
+    // Shape only: a missing `right` is legal here for every op — the
+    // requires-right/forbids-right rules are `BAD_EXPR` compile diagnostics.
+    expect(
+      WorkflowGraphNodeSchema.safeParse({ id: 'c', type: 'condition', expr: { left: 'a', op: 'lt' } }).success,
+    ).toBe(true)
   })
 })
 

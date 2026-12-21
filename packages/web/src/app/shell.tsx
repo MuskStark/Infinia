@@ -17,7 +17,8 @@
 // 0.5px hairline, clipped), inside which every route renders (R126 ④).
 // The settings window lives outside this shell (settingsWindow.tsx): while
 // a /settings/* route is active, neither the title band nor the rail
-// renders.
+// renders. The workflow builder is immersive too (specs/ui-workflow R41):
+// no rail, no title band — its own toolbar is the window's first row.
 //
 // F1.5/F1.7 mounts here too — inside the router context, where the palette
 // (useNavigate + useApi) and the guard (useBlocker + useDialog, hosted by
@@ -57,6 +58,11 @@ let launchNavigationDone = false
 /** Test isolation: re-arms the one-shot launch navigation. */
 export function resetLaunchNavigation(): void {
   launchNavigationDone = false
+}
+
+/** True on the workflow builder: the immersive route renders without the rail and the title band (ui-workflow R41). */
+export function isImmersiveRoute(pathname: string): boolean {
+  return /^\/workflows\/[^/]+\/builder$/.test(pathname)
 }
 
 /**
@@ -140,6 +146,21 @@ export function AppShell() {
     // main shell had open (cleared whenever the shell is not on one).
     rememberLastSessionPath(pathname, searchStr)
   }, [pathname, searchStr])
+
+  if (isImmersiveRoute(pathname)) {
+    // ui-workflow R41: the canvas fills the window; the builder's toolbar is
+    // the first row and takes its own corner insets. The palette and the
+    // guard stay, so ⌘K and the unsaved-changes prompt still work.
+    return (
+      <div data-part="app-immersive" className="app-shell app-vh relative overflow-hidden bg-[color:var(--bg)] text-foreground">
+        <GlobalShortcuts />
+        <WindowControls />
+        <Outlet />
+        <CommandPalette onOpenWorkspaceFile={onOpenWorkspaceFile} />
+        <NavigationGuard />
+      </div>
+    )
+  }
 
   return (
     // Card U19 (specs/web R118): one viewport-high, clipped application

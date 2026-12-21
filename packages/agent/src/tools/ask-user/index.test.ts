@@ -89,6 +89,41 @@ describe('ask-user schema (INVALID_INPUT rules)', () => {
         .success,
     ).toBe(false)
   })
+
+  // 〔2026-12-15 补 · card V-F〕builtin.md §ask-user example: the optional
+  // 1–500 char choice description rides the input; its absence stays legal.
+  it('accepts the described-choice example and enforces the 1–500 description bounds', () => {
+    const described = {
+      question: '用哪种数据库?',
+      choices: [
+        { id: 'sqlite', label: 'SQLite', description: '零配置的单文件数据库' },
+        { id: 'postgres', label: 'PostgreSQL' },
+      ],
+    }
+    expect(AskUserInputSchema.safeParse(described).success).toBe(true)
+    expect(AskUserInputSchema.safeParse({ ...described, choices: [{ id: 'a', label: 'A', description: 'x'.repeat(500) }] }).success).toBe(true)
+    expect(AskUserInputSchema.safeParse({ ...described, choices: [{ id: 'a', label: 'A', description: '' }] }).success).toBe(false)
+    expect(AskUserInputSchema.safeParse({ ...described, choices: [{ id: 'a', label: 'A', description: 'x'.repeat(501) }] }).success).toBe(false)
+    expect(AskUserInputSchema.safeParse({ ...described, choices: [{ id: 'a', label: 'A', hint: 'x' }] }).success).toBe(false)
+  })
+
+  it('resolveAskUserInput carries choice descriptions through to the broker spec (card V-F)', () => {
+    const broker = new FakeQuestionBroker()
+    void createAskUserTool().execute(
+      {
+        question: '用哪种数据库?',
+        choices: [
+          { id: 'sqlite', label: 'SQLite', description: '零配置的单文件数据库' },
+          { id: 'postgres', label: 'PostgreSQL' },
+        ],
+      },
+      context(broker),
+    )
+    expect(broker.specs[0]?.choices).toEqual([
+      { id: 'sqlite', label: 'SQLite', description: '零配置的单文件数据库' },
+      { id: 'postgres', label: 'PostgreSQL' },
+    ])
+  })
 })
 
 describe('ask-user execute (three answer shapes)', () => {

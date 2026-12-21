@@ -12,7 +12,7 @@
  * Chat preference cards of the appearance page (card U2, specs/web/SPEC.md
  * R71; wired per R151, card U21): rows render upstream structure and order —
  * 输入设置 = 发送快捷键（U11, general.sendKey）/ 上下文用量显示格式 /
- * Markdown 渲染输入消息; 消息设置 = 宽布局 / 拖拽边缘调宽（缩进子行）/
+ * Markdown 渲染输入消息 / 输入建议（R161, card W-D）; 消息设置 = 宽布局 / 拖拽边缘调宽（缩进子行）/
  * 衬线字体 / 思考自动折叠 / 默认展开长用户消息 / 发送后滚动 / 对话导航 /
  * 消息样式 / 消息字体大小滑杆（U2, font-scale tiers）; 数学公式设置 =
  * 启用 $...$; 代码块设置 = 代码风格 / 花式代码块 / 行号 / 可折叠 / 自动换行.
@@ -152,6 +152,16 @@ export function ChatPreferenceCards({
           checked={prefs.markdownInput}
           onCheckedChange={(checked) => {
             onPrefsChange({ markdownInput: checked })
+          }}
+        />
+        <SettingDivider />
+        {/* R161 (card W-D): off = the composer never asks for a suggestion. */}
+        <SwitchRow
+          label={t('app.settings.appearance.input.promptSuggestion')}
+          hint={t('app.settings.appearance.input.promptSuggestionHint')}
+          checked={prefs.promptSuggestion}
+          onCheckedChange={(checked) => {
+            onPrefsChange({ promptSuggestion: checked })
           }}
         />
       </Card>

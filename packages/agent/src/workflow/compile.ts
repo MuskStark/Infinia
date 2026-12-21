@@ -130,6 +130,24 @@ export function compileWorkflow(graph: unknown, tools?: readonly ToolSchemaInfo[
         elseTargets: analysis.edges.filter((e) => e.from === node.id && e.fromPort === 'else').map((e) => e.to),
       }
     }
+    if (kind === 'llm') {
+      // R26〔2026-12-15 补〕: an llm step carries the raw templates; the
+      // executor renders them and calls the model through `resolveModel`.
+      const step: CompiledStep = {
+        stepId: node.id,
+        kind: 'llm',
+        deps,
+        incoming,
+        timeoutMs: timeoutOf(node.data),
+        onFailure: normalizeOnFailure(node.data.onFailure),
+        prompt: typeof node.data.prompt === 'string' ? node.data.prompt : '',
+      }
+      if (typeof node.data.system === 'string') step.system = node.data.system
+      if (typeof node.data.temperature === 'number') step.temperature = node.data.temperature
+      const responseSchema = asJsonObject(node.data.responseSchema)
+      if (responseSchema !== null) step.responseSchema = responseSchema
+      return step
+    }
     return {
       stepId: node.id,
       kind: 'tool',
@@ -146,5 +164,5 @@ export function compileWorkflow(graph: unknown, tools?: readonly ToolSchemaInfo[
 }
 
 function isStepKind(type: string): boolean {
-  return type === 'tool' || type === 'condition'
+  return type === 'tool' || type === 'condition' || type === 'llm'
 }

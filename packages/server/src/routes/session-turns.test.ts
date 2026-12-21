@@ -126,7 +126,11 @@ describe('POST /api/v1/sessions/:id/messages (S-15 E7–E10, R9/R11)', () => {
       mentions: ['@f.txt'],
     })
     expect(res.statusCode).toBe(201)
-    expect(test.sessions.started[0]?.input.attachments).toEqual([upload.id])
+    // Card V-F: the route enriches each id into {id, name, mediaType} from the
+    // upload store so the turn.started input carries the real file.
+    expect(test.sessions.started[0]?.input.attachments).toEqual([
+      { id: upload.id, name: 'f.txt', mediaType: 'text/plain' },
+    ])
     expect(test.sessions.started[0]?.input.mentions).toEqual(['@f.txt'])
   })
 
@@ -308,6 +312,52 @@ describe('POST /api/v1/sessions/:id/messages/:turnId/edit (S-15 E26/E27, R31)', 
     const res = await call(test.app, 'POST', '/api/v1/sessions/s_missing/messages/t_1/edit', { text: 'x' })
     expect(res.statusCode).toBe(404)
     expect(res.json().error.code).toBe('SESSION_NOT_FOUND')
+  })
+
+  it('enriches a stored attachment id into the resent input (specs/web R166, card W-A)', async () => {
+    const test = appWithDeps()
+    test.sessions.seed(sessionState({ turnStartedAt: { t_3: T0 } }))
+    const stored = await test.deps.uploads.save({ name: 'chart.png', mediaType: 'image/png', data: new Uint8Array([1, 2, 3]) })
+    const res = await call(test.app, 'POST', '/api/v1/sessions/s_1/messages/t_3/edit', {
+      text: '再看这张图',
+      attachments: [stored.id],
+    })
+    expect(res.statusCode).toBe(201)
+    expect(test.sessions.started[0]?.input.attachments).toEqual([
+      { id: stored.id, name: 'chart.png', mediaType: 'image/png' },
+    ])
+  })
+
+  it('rejects an unknown attachment id with 400 INVALID_ATTACHMENTS (specs/web R166)', async () => {
+    const test = appWithDeps()
+    test.sessions.seed(sessionState({ turnStartedAt: { t_3: T0 } }))
+    const res = await call(test.app, 'POST', '/api/v1/sessions/s_1/messages/t_3/edit', {
+      text: 'x',
+      attachments: ['at_missing'],
+    })
+    expect(res.statusCode).toBe(400)
+    expect(res.json().error.code).toBe('INVALID_ATTACHMENTS')
+    expect(test.sessions.started).toEqual([])
+  })
+
+  it('parses the `{text}`-only body with attachments absent (specs/http R31)', async () => {
+    const test = appWithDeps()
+    test.sessions.seed(sessionState({ turnStartedAt: { t_3: T0 } }))
+    const res = await call(test.app, 'POST', '/api/v1/sessions/s_1/messages/t_3/edit', { text: '纯文本' })
+    expect(res.statusCode).toBe(201)
+    expect(test.sessions.started[0]?.input).toEqual({ text: '纯文本' })
+  })
+
+  it('rejects a body with mentions — the strict object never accepts them (specs/http R31/R43 amendment)', async () => {
+    const test = appWithDeps()
+    test.sessions.seed(sessionState({ turnStartedAt: { t_3: T0 } }))
+    const res = await call(test.app, 'POST', '/api/v1/sessions/s_1/messages/t_3/edit', {
+      text: 'x',
+      mentions: ['@file:README.md'],
+    })
+    expect(res.statusCode).toBe(400)
+    expect(res.json().error.code).toBe('INVALID_BODY')
+    expect(test.sessions.started).toEqual([])
   })
 })
 

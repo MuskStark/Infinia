@@ -18,10 +18,24 @@ export interface SessionGroup {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** Pinned rows first (each side by recency), the order the card pins. */
+/**
+ * The sidebar's list order (specs/web R163, card W-F): pinned first
+ * (unchanged); within pinned and within unpinned, sessions WITH `order`
+ * ascend FIRST and sessions WITHOUT `order` follow ordered by `updatedAt`
+ * descending; equal `order` values fall back to recency. Archive state
+ * changes nothing (archived rows keep sorting with their group). The export
+ * name predates the `order` field; its consumers (projects.ts's grouping,
+ * ChatPage's R104 fallback, GlobalShortcuts) keep compiling unchanged —
+ * without `order` values the result is exactly the old pinned→recency order.
+ */
 export function sortByPinnedThenRecency(sessions: Session[]): Session[] {
   return [...sessions].sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
+    const aOrder = a.order
+    const bOrder = b.order
+    if (aOrder !== undefined && bOrder !== undefined && aOrder !== bOrder) return aOrder < bOrder ? -1 : 1
+    if (aOrder !== undefined && bOrder === undefined) return -1
+    if (aOrder === undefined && bOrder !== undefined) return 1
     if (a.updatedAt !== b.updatedAt) return a.updatedAt < b.updatedAt ? 1 : -1
     return 0
   })
@@ -34,12 +48,22 @@ export function applySessionFilter(sessions: Session[], filter: SessionListFilte
   return sessions.filter((session) => !session.archived && (filter === 'all' || session.pinned))
 }
 
+/** Case-insensitive substring match on the TITLE only (specs/web R164, card
+ *  W-E): the sidebar search filters titles with no model fallback — unlike
+ *  matchesSessionQuery below, whose wider contract (the old local pipeline)
+ *  stays untouched. */
+export function titleMatchesQuery(session: Session, rawQuery: string): boolean {
+  const query = rawQuery.trim().toLowerCase()
+  if (query === '') return true
+  return session.title.toLowerCase().includes(query)
+}
+
 /** Case-insensitive substring match on title and model id. */
 export function matchesSessionQuery(session: Session, rawQuery: string): boolean {
   const query = rawQuery.trim().toLowerCase()
   if (query === '') return true
   return (
-    session.title.toLowerCase().includes(query) ||
+    titleMatchesQuery(session, rawQuery) ||
     (session.model !== null && session.model.toLowerCase().includes(query))
   )
 }

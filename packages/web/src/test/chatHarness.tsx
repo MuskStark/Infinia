@@ -206,8 +206,13 @@ export function renderChatRoute(path: string, options: ChatHarnessOptions = {}):
   const onRender: ProfilerOnRenderCallback = options.onRender ?? (() => {})
 
   // A seam fetch means the REAL transport (sseEventStream) is under test; the
-  // fake pump would only hide the HTTP requests it must count.
-  const connect = options.connect ?? (options.seamFetch !== undefined ? undefined : pump.connect)
+  // fake pump would only hide the HTTP requests it must count. The default
+  // pump carries live frames ONLY: a replay connection shares no queue with
+  // it, else an emitted frame may be taken by the page's replay loop, which
+  // folds on its next slice, and a test that emits then reads at once races.
+  const connect =
+    options.connect ??
+    (options.seamFetch !== undefined ? undefined : replayPumpConnect(pump))
 
   const tree = (
     <QueryClientProvider client={queryClient}>

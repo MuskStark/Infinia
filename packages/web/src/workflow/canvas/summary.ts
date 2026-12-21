@@ -13,6 +13,7 @@ import type { WorkflowGraphNode } from '@infinia/v2-protocol'
 export type NodeSummary =
   | { kind: 'start'; fields: string[] }
   | { kind: 'tool'; tool: string; paramCount: number }
+  | { kind: 'llm'; promptLine: string }
   | { kind: 'condition'; expression: string }
   | { kind: 'note'; lines: string[] }
 
@@ -28,6 +29,8 @@ export function nodeSummary(node: WorkflowGraphNode): NodeSummary {
       return { kind: 'start', fields: node.inputs.map((field) => field.id) }
     case 'tool':
       return { kind: 'tool', tool: node.tool, paramCount: Object.keys(node.params).length }
+    case 'llm':
+      return { kind: 'llm', promptLine: oneLine(node.prompt.split('\n', 1)[0] ?? '') }
     case 'condition': {
       const left = oneLine(node.expr.left)
       const right = node.expr.right === undefined ? '' : oneLine(node.expr.right)

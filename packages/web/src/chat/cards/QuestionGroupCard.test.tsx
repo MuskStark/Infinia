@@ -58,6 +58,22 @@ const positionText = (): string => {
   return node.textContent ?? ''
 }
 
+// Card V-B frame contract (Cherry AskUserQuestionComposer.tsx:345-352),
+// shared by the pending and the completed render.
+const assertCherryCardFrame = (card: Element): void => {
+  expect(card.className).toContain('rounded-[17px]')
+  expect(card.className).toContain('border-[0.5px]')
+  expect(card.className).toContain('border-[color:var(--border)]')
+  expect(card.className).toContain('p-2.5')
+  expect(card.className).toContain('backdrop-blur')
+  expect(card.className).toContain('bg-[color:color-mix(in_srgb,var(--bg)_88%,transparent)]')
+  expect(card.className).not.toContain('rounded-[var(--r-md)]')
+  expect(card.className).not.toContain('border-l-[3px]')
+  expect(card.className).not.toContain('border-[color:var(--accent-line)]')
+  expect(card.className).not.toContain('shadow-[var(--shadow-sm)]')
+  expect(card.className).not.toContain('bg-[color:var(--bg)]')
+}
+
 describe('QuestionGroupCard', () => {
   it('renders one card per group and only the first question until navigating', () => {
     const { container } = render(
@@ -97,6 +113,59 @@ describe('QuestionGroupCard', () => {
     fireEvent.click(nextButton())
     expect(screen.queryByText('数据库')).toBeNull()
     expect(container.querySelectorAll('[data-part="question-header-badge"]')).toHaveLength(0)
+  })
+
+  // Card V-F (Cherry AskUserQuestionComposer.tsx:449-453): the current
+  // member's described choice renders the muted 12px description line.
+  it('renders the current member\'s choice description line (card V-F)', () => {
+    const { container } = render(
+      <QuestionGroupCard
+        questions={[
+          groupQuestion('q_1', 1, {
+            choices: [
+              { id: 'q_1_a', label: '选项甲-1', description: '零配置的单文件数据库' },
+              { id: 'q_1_b', label: '选项乙-1' },
+            ],
+          }),
+          groupQuestion('q_2', 2),
+        ]}
+      />,
+    )
+    const described = container.querySelector('[data-part="question-option"][data-choice-id="q_1_a"]')
+    expect(described?.querySelector('[data-part="question-option-description"]')?.textContent).toBe(
+      '零配置的单文件数据库',
+    )
+    const plain = container.querySelector('[data-part="question-option"][data-choice-id="q_1_b"]')
+    expect(plain?.querySelector('[data-part="question-option-description"]')).toBeNull()
+  })
+
+  // Card V-F added item (Cherry AskUserQuestionComposer.tsx real inset chain):
+  // with the card frame at p-2.5 (10px), the header and question text add
+  // Cherry's px-1 (:362 — 14px from the card edge), the body carries no extra
+  // horizontal inset so the option rows and free-text box stay full-bleed
+  // (:416/:426/:478-480), and the bottom bar spans the padded box like
+  // Cherry's footer (:478).
+  it('matches Cherry content inset chain in both card forms (card V-F)', () => {
+    const { container } = render(
+      <QuestionGroupCard questions={[groupQuestion('q_1', 1), groupQuestion('q_2', 2)]} />,
+    )
+    const heading = container.querySelector('[data-part="question-group-card"]')?.querySelector('div')
+    expect(heading?.className).toContain('px-1')
+    expect(heading?.className).not.toContain('px-3.5')
+    const textRow = container.querySelector('[data-part="question-text"]')?.parentElement
+    expect(textRow?.className).toContain('px-1')
+    const body = container.querySelector('[data-part="question-group-body"]')
+    expect(body?.className).not.toContain('px-3.5')
+    const bar = container.querySelector('[data-part="question-group-bar"]')
+    expect(bar?.className).not.toContain('mx-3.5')
+    // The completed view's answer list sits at the same 14px text inset.
+    fireEvent.click(screen.getByRole('radio', { name: '选项甲-1' }))
+    fireEvent.click(nextButton())
+    fireEvent.click(skipButton())
+    fireEvent.click(submitButton())
+    const completed = container.querySelector('[data-part="question-group-completed"]')
+    expect(completed?.className).toContain('px-1')
+    expect(completed?.className).not.toContain('px-3.5')
   })
 
   // Card U-D (Cherry AskUserQuestionComposer option rows): the members'
@@ -237,6 +306,52 @@ describe('QuestionGroupCard', () => {
     expect(container.querySelector('[data-part="question-group-completed"]')).toBeNull()
     expect(container.querySelector('[data-part="question-group-submit"]')).not.toBeNull()
     expect(onAnswerQuestions).not.toHaveBeenCalled()
+  })
+
+  // Card V-B (audit 2.1; Cherry AskUserQuestionComposer.tsx:345-352): both the
+  // collecting and the completed form carry the Cherry ask-user card frame.
+  it('renders the Cherry ask-user card frame in pending and completed forms (card V-B)', () => {
+    const { container } = render(
+      <QuestionGroupCard questions={[groupQuestion('q_1', 1), groupQuestion('q_2', 2)]} />,
+    )
+    const pending = container.querySelector('[data-part="question-group-card"]')
+    if (pending === null) throw new Error('pending group card missing')
+    assertCherryCardFrame(pending)
+    fireEvent.click(screen.getByRole('radio', { name: '选项甲-1' }))
+    fireEvent.click(nextButton())
+    fireEvent.click(skipButton())
+    fireEvent.click(submitButton())
+    const completed = container.querySelector('[data-part="question-group-card"]')
+    if (completed === null) throw new Error('completed group card missing')
+    assertCherryCardFrame(completed)
+  })
+
+  // Card V-B (audit 2.6; Cherry AskUserQuestionComposer.tsx:368-395): the
+  // pager is two 28px ghost icon buttons (16px chevrons) around a centred
+  // min-w counter slot showing plain "current / total" — no pill, and the
+  // footer keeps its top divider.
+  it('the pager is two 28px ghost icon buttons around a centred counter slot (card V-B)', () => {
+    render(<QuestionGroupCard questions={[groupQuestion('q_1', 1), groupQuestion('q_2', 2)]} />)
+    for (const button of [previousButton(), nextButton()]) {
+      expect([...button.classList]).toContain('h-7')
+      expect([...button.classList]).toContain('w-7')
+      expect([...button.classList]).toContain('bg-transparent')
+      expect([...button.classList]).toContain('hover:bg-[color:var(--bg-hover)]')
+      const glyph = button.querySelector('svg')
+      if (glyph === null) throw new Error('pager glyph missing')
+      expect([...glyph.classList]).toContain('h-4')
+      expect([...glyph.classList]).toContain('w-4')
+    }
+    const position = screen.getByText((_, element) => element?.getAttribute('data-part') === 'question-position')
+    expect(position.textContent).toBe('1 / 2')
+    expect([...position.classList]).toContain('min-w-[44px]')
+    expect([...position.classList]).toContain('text-center')
+    expect([...position.classList]).toContain('text-[length:var(--fs-12)]')
+    expect([...position.classList]).not.toContain('rounded-full')
+    expect(position.className).not.toContain('bg-')
+    const bar = document.querySelector('[data-part="question-group-bar"]')
+    if (bar === null) throw new Error('group bar missing')
+    expect([...bar.classList]).toContain('border-t')
   })
 })
 

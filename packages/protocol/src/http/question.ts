@@ -14,6 +14,13 @@ export type QuestionCardinality = (typeof QuestionCardinalities)[number]
 export const QuestionChoiceSchema = z.strictObject({
   id: z.string(),
   label: z.string(),
+  /**
+   * 〔2026-12-15 补 · card V-F〕: the user-facing supplement shown under the
+   * label (builtin.md §ask-user 〔2026-12-15 补〕 / specs/http Question
+   * resource table). Carried verbatim on the resource and the
+   * `question.asked` frame; omitted = no description line.
+   */
+  description: z.string().min(1).max(500).optional(),
 })
 export type QuestionChoice = z.infer<typeof QuestionChoiceSchema>
 

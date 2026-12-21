@@ -9,6 +9,7 @@ import {
   checkToolNode,
   checkToolRefs,
 } from './checks.js'
+import { checkLlmNode, checkLlmRefs } from './checks-llm.js'
 import type { PredecessorLookup } from './checks.js'
 
 const NODE_ID = /^[a-z][a-z0-9-]{0,63}$/
@@ -125,7 +126,7 @@ export function analyzeGraph(graph: unknown, tools?: readonly ToolSchemaInfo[]):
     const sourceKind = knownNodeType(fromNode)
     const fromPort = entry.data.fromPort
     let port: 'out' | 'then' | 'else' | null = null
-    if (sourceKind === 'start' || sourceKind === 'tool') {
+    if (sourceKind === 'start' || sourceKind === 'tool' || sourceKind === 'llm') {
       if (fromPort === undefined || fromPort === 'out') port = 'out'
       else errors.push(workflowDiagnostic('BAD_PORT', `a ${sourceKind} node's out port is "out"`, at))
     } else if (sourceKind === 'condition') {
@@ -184,6 +185,7 @@ export function analyzeGraph(graph: unknown, tools?: readonly ToolSchemaInfo[]):
     const kind = knownNodeType(node)
     if (kind === 'start') checkStartFields(node, errors)
     else if (kind === 'tool') checkToolNode(node, byId, gotoEdges, errors)
+    else if (kind === 'llm') checkLlmNode(node, byId, gotoEdges, errors)
     else if (kind === 'condition') checkConditionNode(node, errors)
   }
 
@@ -206,6 +208,7 @@ export function analyzeGraph(graph: unknown, tools?: readonly ToolSchemaInfo[]):
   for (const node of nodes) {
     const kind = knownNodeType(node)
     if (kind === 'tool') checkToolRefs(node, byId, startFields, tools, predecessorsOf, errors)
+    else if (kind === 'llm') checkLlmRefs(node, byId, startFields, predecessorsOf, errors)
     else if (kind === 'condition') checkConditionRefs(node, byId, startFields, predecessorsOf, errors)
   }
 

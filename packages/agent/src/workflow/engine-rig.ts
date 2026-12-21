@@ -8,6 +8,7 @@ import type { Tool, ToolContext, ToolResult } from '../tools/types.js'
 import { compileWorkflow } from './compile.js'
 import { WorkflowEngine } from './engine.js'
 import type { WorkflowEngineDeps } from './engine.js'
+import type { ResolveModel } from './engine-llm.js'
 import { WorkflowRunStore } from './run-store.js'
 import type { WorkflowRunRecord } from './run-store.js'
 
@@ -44,6 +45,8 @@ export function newRig(
     extraTools?: readonly Tool<unknown>[]
     /** R23 approval-timeout budget (S-10 R23); absent = the 120 000 default. */
     approvalTimeoutMs?: number
+    /** R26: model resolution for `llm` steps (engine-llm tests wire a fake port). */
+    resolveModel?: ResolveModel
   } = {},
 ): Rig {
   const store = new MemoryLineStore()
@@ -188,6 +191,7 @@ export function newRig(
     workspaceRoot: '/ws',
     ...(options.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
     ...(options.approvalTimeoutMs !== undefined ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}),
+    ...(options.resolveModel !== undefined ? { resolveModel: options.resolveModel } : {}),
     onFrame: (frame) => {
       frames.push(frame)
     },

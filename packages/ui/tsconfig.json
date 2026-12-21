@@ -22,6 +22,7 @@
     "dist",
     "dist-demo",
     "node_modules",
-    "vite.config.ts"
+    "vite.config.ts",
+    "src/styles/index.test.ts"
   ]
 }

@@ -245,7 +245,7 @@ describe('NavRail', () => {
     workflows.focus()
     expect(document.activeElement).toBe(workflows)
     fireEvent.keyDown(workflows, { key: 'Enter' })
-    expect(history.location.pathname).toBe('/workflows')
+    expect(history.location.pathname).toBe('/flow') // R40: the canvas entry
     expect(await screen.findByRole('heading', { name: '工作流' })).toBeTruthy()
 
     const store = screen.getByRole('link', { name: '插件' })

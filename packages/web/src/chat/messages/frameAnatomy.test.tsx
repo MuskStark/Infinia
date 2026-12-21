@@ -16,6 +16,7 @@ import {
   messageStarted,
   toolCreated,
   turnCompleted,
+  turnStarted,
   turnStartedWithInput,
 } from './harness.js'
 import { initI18n } from '../../i18n/index.js'
@@ -147,5 +148,63 @@ describe('assistant header pieces (card U-C)', () => {
     const segment = feed.container().querySelector('[data-part="assistant-message"] > div')
     expect(segment?.className).toContain('leading-[1.65]')
     expect(segment?.className).not.toContain('leading-relaxed')
+  })
+
+  // Audit 1.5 (card V-C; Cherry MessageHeader.tsx:278 gives the content slot
+  // `mt-2`): the header-to-content spacing is the full 8px (the old mb-0.5 +
+  // gap-1 chain read 6px) — the header carries mb-2, the rows column adds no
+  // top offset of its own.
+  it('the header-to-content gap is the Cherry 8px chain (audit 1.5)', () => {
+    const feed = createFeed()
+    feed.mount()
+    feed.feed(
+      turnStartedWithInput('t_1', '问'),
+      messageStarted('t_1', 'm_1', 'text'),
+      messageDelta('t_1', 'm_1', 'text', '答。'),
+    )
+    const header = feed.container().querySelector('[data-part="assistant-header"]')
+    expect(header?.className).toContain('mb-2')
+    expect(header?.className).not.toContain('mb-0.5')
+    const rowsColumn = feed.container().querySelector('[data-part="assistant-header"] + div')
+    expect(rowsColumn?.className).toContain('gap-1')
+    expect(rowsColumn?.className).not.toContain('mt-')
+  })
+
+  // Audit 1.11 (card V-C; Cherry ThinkingBlock.tsx:179-191 — BeatLoader at
+  // speedMultiplier 0.8 ≈ 1.25s per bounce). The dots stay 4px (h-1 w-1) and
+  // keep the 150ms/300ms stagger; only the duration changes.
+  it('the thinking beat dots bounce at the Cherry 0.8× pace (audit 1.11)', () => {
+    const feed = createFeed()
+    feed.mount()
+    feed.feed(
+      turnStarted('t_1'),
+      messageStarted('t_1', 'm_1', 'reasoning'),
+      messageDelta('t_1', 'm_1', 'reasoning', '想一想'),
+    )
+    const dots = feed.container().querySelectorAll('[data-part="reasoning-pulse"] > span')
+    expect(dots).toHaveLength(3)
+    for (const dot of dots) {
+      expect(dot.className).toContain('h-1 w-1')
+      expect((dot as HTMLElement).style.animationDuration).toBe('1.25s')
+    }
+    expect((dots[1] as HTMLElement).style.animationDelay).toBe('150ms')
+    expect((dots[2] as HTMLElement).style.animationDelay).toBe('300ms')
+  })
+
+  // Audit 1.16 (card V-C; Cherry MessagePartsRenderer.tsx:224-234 — new
+  // blocks slide x:10→0 with opacity 0→1, 300ms spring-bounce-0, while the
+  // turn streams): the streaming segment renders under `data-streaming` and
+  // carries the appear class.
+  it('a streaming segment renders under data-streaming with the block-appear entrance (audit 1.16)', () => {
+    const feed = createFeed()
+    feed.mount()
+    feed.feed(
+      turnStarted('t_1'),
+      messageStarted('t_1', 'm_1', 'text'),
+      messageDelta('t_1', 'm_1', 'text', '正文'),
+    )
+    const segment = feed.container().querySelector('[data-part="assistant-message"]')
+    expect(segment?.getAttribute('data-streaming')).toBe('true')
+    expect(segment?.className).toContain('infinia-block-appear')
   })
 })

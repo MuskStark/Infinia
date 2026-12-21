@@ -303,6 +303,9 @@ export function toSessionResource(state: SessionState, defaultSandbox?: SandboxL
     approvalPolicy: state.approvalPolicy ?? 'on-request',
     pinned: state.pinned,
     archived: state.archived,
+    // specs/http R46 / specs/session R26 (card W-A): the sort key renders
+    // only when a patch carried one — absent stays absent (E26 缺省 = 无键).
+    ...(state.order === undefined ? {} : { order: state.order }),
     status: state.status,
     createdAt: state.createdAt ?? EPOCH_ISO,
     updatedAt: state.updatedAt ?? state.createdAt ?? EPOCH_ISO,

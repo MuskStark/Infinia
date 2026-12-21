@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 
 import { formatSpeed } from './format.js'
 import { CheckIcon, CopyIcon, EditPenIcon, LanguagesIcon, RefreshIcon, VolumeIcon } from './icons.js'
+import { TokenDetailsCard, type TokenUsage } from './TokenDetailsCard.js'
 
 const COPIED_RESET_MS = 2000
 
@@ -48,7 +49,7 @@ function ActionButton({
       className={
         'grid size-[26px] cursor-pointer place-items-center rounded-[6px] border-0 bg-transparent p-1 ' +
         'text-[color:var(--text-3)] transition-all duration-150 ease-out hover:text-[color:var(--text)] ' +
-        'hover:bg-[color:var(--bg-muted)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none ' +
+        'hover:bg-[color:var(--bg-hover)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none ' +
         'disabled:cursor-not-allowed disabled:opacity-40'
       }
     >
@@ -284,13 +285,24 @@ export interface AssistantMetaProps {
   tokensText?: string | undefined
   /** Output tokens per second over the settled duration; omitted when unknown. */
   tokensPerSecond?: number | undefined
+  /**
+   * Card V-C (specs/web R156): the settled turn's folded usage — its presence
+   * turns the readout into the token details hover-card trigger.
+   */
+  usage?: TokenUsage | undefined
+  /** The frame's model label (the details card's 模型 row); omitted when unknown. */
+  modelLabel?: string | undefined
+  /** The settled turn duration in ms (the details card's 时长 row); omitted when unknown. */
+  durationMs?: number | undefined
 }
 
 /**
  * The meta readout on the footer's right (specs/web R95; card U-C aligns the
  * settled line to Cherry's MessageTokens.tsx:199-206: `N Tokens · M tokens/s`
  * only — the stamp lives in the header's hover info and the duration term is
- * gone; an unknown speed leaves `N Tokens` alone).
+ * gone; an unknown speed leaves `N Tokens` alone). Card V-C: with the turn's
+ * usage the settled readout becomes the token details hover-card trigger
+ * (R156); streaming/live states keep the plain state phrases.
  */
 export function AssistantMeta({
   outcome,
@@ -299,6 +311,9 @@ export function AssistantMeta({
   awaitingAnswer = false,
   tokensText,
   tokensPerSecond,
+  usage,
+  modelLabel,
+  durationMs,
 }: AssistantMetaProps): ReactNode {
   const { t } = useTranslation()
   const streaming = outcome === 'streaming'
@@ -320,25 +335,19 @@ export function AssistantMeta({
     <span
       data-part="assistant-meta"
       data-state={streaming ? 'streaming' : outcome}
-      className="whitespace-nowrap text-[length:var(--fs-12)] leading-none tabular-nums text-[color:var(--text-3)]"
+      className="whitespace-nowrap text-[length:var(--fs-12)] leading-5 tabular-nums text-[color:var(--text-3)]"
     >
       {live !== null ? (
         <span data-part="assistant-status-text">{live}</span>
-      ) : (
-        <>
-          {tokensText !== undefined && tokensText !== '' ? (
-            <span data-part="assistant-meta-tokens">{tokensText}</span>
-          ) : null}
-          {speedText !== undefined ? (
-            <>
-              <span aria-hidden="true" className="px-1">
-                ·
-              </span>
-              <span data-part="assistant-meta-speed">{speedText}</span>
-            </>
-          ) : null}
-        </>
-      )}
+      ) : tokensText !== undefined && tokensText !== '' ? (
+        <TokenDetailsCard
+          usage={usage}
+          tokensText={tokensText}
+          speedText={speedText}
+          model={modelLabel}
+          durationMs={durationMs}
+        />
+      ) : null}
     </span>
   )
 }

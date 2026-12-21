@@ -62,6 +62,8 @@ function entryKey(entry: TimelineEntry): string {
       return `approval:${entry.approvalId}`
     case 'question':
       return `question:${entry.questionId}`
+    case 'context-boundary':
+      return `context-boundary:${entry.at}`
   }
 }
 
@@ -411,6 +413,11 @@ export function reduce(view: SessionView, event: Event): SessionView {
       return {
         ...view,
         lastCompaction: { summary: event.payload.summary, droppedMessages: event.payload.droppedMessages },
+        // specs/web R159 (card V-G): the compaction also enters the timeline
+        // at its arrival position as the visual boundary marker; the notice
+        // above the composer keeps reading `lastCompaction`. Deduped on the
+        // frame's ts like every other entry (entryKey).
+        timeline: timelineWith(view.timeline, { kind: 'context-boundary', at: event.ts }),
       }
     case 'usage.updated':
       return {

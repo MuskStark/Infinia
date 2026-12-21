@@ -25,6 +25,7 @@ import './styles/app-viewport.css'
 import './styles/chat-prefs.css'
 import './styles/font-scale.css'
 import './styles/scrollbar.css'
+import './styles/workflow-canvas.css'
 
 const container = document.getElementById('root')
 if (container === null) throw new Error('#root element missing from index.html')

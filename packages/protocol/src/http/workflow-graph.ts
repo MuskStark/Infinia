@@ -58,7 +58,11 @@ export const WorkflowGraphFieldDefSchema = z.strictObject({
 })
 export type WorkflowGraphFieldDef = z.output<typeof WorkflowGraphFieldDefSchema>
 
-/** Comparison operators of a `condition` node (S-10 §条件真值表). */
+/**
+ * Comparison operators of a `condition` node (S-10 §条件真值表, R27〔2026-12-15
+ * 补〕: the full twelve). `exists` / `not_exists` may omit `right`; every
+ * other operator requires it.
+ */
 export const WorkflowGraphConditionOps = [
   'eq',
   'ne',
@@ -67,7 +71,11 @@ export const WorkflowGraphConditionOps = [
   'lt',
   'le',
   'contains',
+  'not_contains',
+  'starts_with',
+  'ends_with',
   'exists',
+  'not_exists',
 ] as const
 export const WorkflowGraphConditionOpSchema = z.enum(WorkflowGraphConditionOps)
 export type WorkflowGraphConditionOp = (typeof WorkflowGraphConditionOps)[number]
@@ -112,7 +120,7 @@ export const WorkflowGraphToolNodeSchema = z.strictObject({
 })
 export type WorkflowGraphToolNode = z.output<typeof WorkflowGraphToolNodeSchema>
 
-/** Branch node; `exists` may omit `right` (shape only, see `BAD_EXPR`). */
+/** Branch node; `exists`/`not_exists` may omit `right` (shape only, see `BAD_EXPR`). */
 export const WorkflowGraphConditionNodeSchema = z.strictObject({
   ...NodeCommon,
   type: z.literal('condition'),
@@ -123,6 +131,26 @@ export const WorkflowGraphConditionNodeSchema = z.strictObject({
   }),
 })
 export type WorkflowGraphConditionNode = z.output<typeof WorkflowGraphConditionNodeSchema>
+
+/**
+ * One model call (R26〔2026-12-15 补〕). `prompt`/`system` are template strings;
+ * `responseSchema` is a JSON object schema (its `required`/`type` keys are what
+ * the executor validates the answer against). Port legality (one `out`, like a
+ * `tool` node) is a compile diagnostic — this file stays shape-only.
+ */
+export const WorkflowGraphLlmNodeSchema = z.strictObject({
+  ...NodeCommon,
+  type: z.literal('llm'),
+  prompt: z.string(),
+  system: z.string().optional(),
+  /** Sampling temperature, 0–2 (S-06 request field); compile checks the range. */
+  temperature: z.number().min(0).max(2).optional(),
+  /** JSON object schema the answer's `data` must satisfy; shape only here. */
+  responseSchema: z.record(z.string(), JsonSchema).optional(),
+  timeoutMs: z.number().positive().optional(),
+  onFailure: WorkflowGraphOnFailureSchema.optional(),
+})
+export type WorkflowGraphLlmNode = z.output<typeof WorkflowGraphLlmNodeSchema>
 
 /** Canvas sticky note; never compiled and never connected (S-10 概念). */
 export const WorkflowGraphNoteNodeSchema = z.strictObject({
@@ -135,6 +163,7 @@ export type WorkflowGraphNoteNode = z.output<typeof WorkflowGraphNoteNodeSchema>
 export const WorkflowGraphNodeSchema = z.discriminatedUnion('type', [
   WorkflowGraphStartNodeSchema,
   WorkflowGraphToolNodeSchema,
+  WorkflowGraphLlmNodeSchema,
   WorkflowGraphConditionNodeSchema,
   WorkflowGraphNoteNodeSchema,
 ])

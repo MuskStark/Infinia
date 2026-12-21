@@ -127,6 +127,25 @@ describe('AppCard open and mount (E19)', () => {
     await postFromFrame(win, { jsonrpc: '2.0', method: 'ui/notifications/size-changed', params: { height: 20 } })
     await waitFor(() => expect(iframeOf(container).style.height).toBe('80px'))
   })
+
+  // specs/qrsync R17: the tools page raises the ceiling so a resident App may
+  // fill the stage; the chat clamp itself stays [80, 640] (the test above).
+  it('maxHeightPx raises the ceiling; 80 keeps the floor', async () => {
+    const ApiHarness = harnessWith(null)
+    const { container } = render(
+      <ApiHarness>
+        <AppCard serverId="m1" resourceUri="ui://x/wizard" callId="c_9" autoOpen input={{}} maxHeightPx={900} />
+      </ApiHarness>,
+    )
+    await tick()
+    const iframe = await waitFor(() => iframeOf(container))
+    const win = iframe.contentWindow
+    await postFromFrame(win, { jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} })
+    await postFromFrame(win, { jsonrpc: '2.0', method: 'ui/notifications/size-changed', params: { height: 1000 } })
+    await waitFor(() => expect(iframeOf(container).style.height).toBe('900px'))
+    await postFromFrame(win, { jsonrpc: '2.0', method: 'ui/notifications/size-changed', params: { height: 20 } })
+    await waitFor(() => expect(iframeOf(container).style.height).toBe('80px'))
+  })
 })
 
 describe('AppCard failure paths (E20/E28)', () => {

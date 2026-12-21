@@ -184,6 +184,45 @@ describe('SessionControls', () => {
     expect(screen.getByText('模型切换失败，请重试。')).toBeTruthy()
   })
 
+  // Card V-F (audit's 10th known gap): the follow-default row clears the
+  // override — the header PATCHes {model: null} and the pill reads 跟随默认
+  // optimistically; a failure rolls the pinned model back.
+  it('the follow-default row PATCHes {model: null} and shows 跟随默认 optimistically', async () => {
+    const world = sessionWorld({ session: makeSession({ model: 'o4-mini' }) })
+    const patch = hangingJsonResponse(200)
+    const handler: FetchHandler = (request) => {
+      if (request.method === 'PATCH' && request.url.pathname === '/api/v1/sessions/s_1') return patch.response
+      return world(request)
+    }
+    const { requests } = renderControls(handler)
+    await screen.findByText('o4-mini')
+    await openModelMenu()
+    fireEvent.click(document.querySelector('[data-part="model-picker-follow"] [data-part="model-picker-option"]') as HTMLElement)
+    await waitFor(() => expect(requests.some((entry) => entry.method === 'PATCH')).toBe(true))
+    expect(screen.getByText('跟随默认（GPT-5）')).toBeTruthy()
+    const patchRequest = requests.find((entry) => entry.method === 'PATCH')
+    expect(patchRequest?.bodyText).toBe(JSON.stringify({ model: null }))
+    patch.complete(makeSession({ model: null }))
+    await screen.findByText('跟随默认（GPT-5）')
+  })
+
+  it('rolls a failed follow-default click back to the pinned model', async () => {
+    const world = sessionWorld({ session: makeSession({ model: 'o4-mini' }) })
+    const patch = hangingJsonResponse(500)
+    const handler: FetchHandler = (request) => {
+      if (request.method === 'PATCH' && request.url.pathname === '/api/v1/sessions/s_1') return patch.response
+      return world(request)
+    }
+    renderControls(handler)
+    await screen.findByText('o4-mini')
+    await openModelMenu()
+    fireEvent.click(document.querySelector('[data-part="model-picker-follow"] [data-part="model-picker-option"]') as HTMLElement)
+    await waitFor(() => expect(screen.getByText('跟随默认（GPT-5）')).toBeTruthy())
+    patch.complete({ error: { code: 'SESSION_NOT_FOUND', message: 'gone' } })
+    await screen.findByText('o4-mini')
+    expect(screen.getByText('模型切换失败，请重试。')).toBeTruthy()
+  })
+
   it('PATCHes {sandbox, confirm:true} after the full-access confirmation', async () => {
     const world = sessionWorld({ session: makeSession() })
     const { requests } = renderControls(world)

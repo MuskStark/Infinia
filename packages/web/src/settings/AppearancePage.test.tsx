@@ -392,6 +392,23 @@ describe('AppearancePage 偏好接线 (U21 · R151)', () => {
     })
   })
 
+  // R161 (card W-D): the input card's tail row — the composer's idle ghost
+  // suggestion, default ON (Cherry preferenceSchemas), off = never requests.
+  it('the input-suggestion row toggles and persists chat.promptSuggestion (R161)', async () => {
+    const record: RecordedRequest[] = []
+    renderWithStatefulClient(record)
+    const row = screen.getByRole('switch', { name: '输入建议' })
+    expect(row.hasAttribute('disabled')).toBe(false)
+    expect(useChatPrefsStore.getState().prefs.promptSuggestion).toBe(true)
+    fireEvent.click(row)
+    expect(useChatPrefsStore.getState().prefs.promptSuggestion).toBe(false)
+    await waitFor(() => {
+      expect(lastClientPatch(record)[CHAT_PREF_KEYS.promptSuggestion]).toBe(false)
+    })
+    fireEvent.click(row)
+    expect(useChatPrefsStore.getState().prefs.promptSuggestion).toBe(true)
+  })
+
   // E270: the messages card's wired rows and the removed rows.
   it('the messages card wires its rows; removed rows are gone (E270)', async () => {
     const record: RecordedRequest[] = []

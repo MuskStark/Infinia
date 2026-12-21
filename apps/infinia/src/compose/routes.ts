@@ -10,6 +10,7 @@ import type {
   SettingsService,
   SkillService,
   SkillTransferService,
+  SuggestEntry,
   UploadService,
   WorkspaceService,
 } from '@infinia/v2-agent'
@@ -42,6 +43,13 @@ type SkillsRouteDeps = NonNullable<RouteDeps['skills']>
 type McpRoutesDeps = NonNullable<RouteDeps['mcp']>
 type TaskRoutesDeps = NonNullable<RouteDeps['tasks']>
 type TranslateRouteDeps = NonNullable<RouteDeps['translate']>
+type SuggestRouteDeps = NonNullable<RouteDeps['suggest']>
+type PreviewRouteDeps = NonNullable<RouteDeps['preview']>
+
+/** What `createSuggestSeam` returns (the entry-based model hop of R47). */
+interface SuggestSeam {
+  suggest(entries: readonly SuggestEntry[], signal: AbortSignal): Promise<{ text: string; modelId: string }>
+}
 
 /**
  * HTTP seam adapters for the composition root (wiring card): the S-15 route
@@ -77,6 +85,8 @@ export interface RouteWiring {
   extensionRefs?: ExtensionSettingsRefs
   /** specs/settings R43: the message 翻译 action's service; absent = no route. */
   translate?: TranslateRouteDeps
+  /** specs/http R47 (card W-A): the input-suggestion seam; absent = no route. */
+  suggest?: SuggestSeam
   /** 数据设置接线卡 (specs/settings R41): re-runs the retention after a patch. */
   applyRetention?: () => Promise<void>
   /**
@@ -276,6 +286,10 @@ export function buildRouteDeps(wiring: RouteWiring): {
   mcp: McpRoutesDeps
   tasks: TaskRoutesDeps
   translate?: TranslateRouteDeps
+  /** specs/http R47 (card W-A): present only when the seam is wired. */
+  suggest?: SuggestRouteDeps
+  /** specs/http R48 (card W-A): the fold reader rides the session facet. */
+  preview: PreviewRouteDeps
 } {
   return {
     sessions: {
@@ -334,6 +348,11 @@ export function buildRouteDeps(wiring: RouteWiring): {
     skills: skillsFacet(wiring),
     mcp: mcpFacet(wiring),
     ...(wiring.translate === undefined ? {} : { translate: wiring.translate }),
+    // specs/http R47 (card W-A): the route derives the entries from the
+    // session facet's fold and hands them to the entry-based seam.
+    ...(wiring.suggest === undefined ? {} : { suggest: { sessions: sessionFacet(wiring), suggest: wiring.suggest.suggest } }),
+    // specs/http R48 (card W-A): the preview route reads the same fold.
+    preview: { sessions: sessionFacet(wiring) },
     tasks: taskFacet(wiring),
     // specs/settings R34 〔2026-12-13 补 · 代码审查〕: the web-search adapter
     // route reads the settings document live (the enabled toggle applies

@@ -1,10 +1,14 @@
 import {
+  AssistEventSchema,
+  ErrorEnvelopeSchema,
   RunListSchema,
   RunSchema,
   WorkflowListSchema,
   WorkflowSchema,
   WorkflowTemplateListSchema,
   WorkflowValidationSchema,
+  type AssistEvent,
+  type AssistRequest,
   type CreateWorkflowBody,
   type ResumeRunBody,
   type Run,
@@ -19,6 +23,7 @@ import {
   type WorkflowValidation,
 } from '@infinia/v2-protocol'
 
+import { ApiError, INVALID_RESPONSE, NETWORK_FAILED } from './errors.js'
 import {
   buildQuery,
   fetchResource,
@@ -27,6 +32,7 @@ import {
   type PageParams,
   type RequestOptions,
 } from './http.js'
+import { parseSseStream } from '../events/sse.js'
 
 /**
  * Workflow, template and run routes (S-15 路由表「工作流」域 + the reviewer
@@ -181,7 +187,97 @@ export function createWorkflowsApi(ctx: ApiContext) {
         options.signal,
       )
     },
+
+    /**
+     * POST /workflows/assist — the AI 协作搭建 stream (ui-workflow R30〔2026-12-21
+     * 重写〕): one copilot turn as a one-shot SSE stream of assist
+     * events. The generator yields every parsed event in order and ends
+     * after `assist.done` (or the typed `error` event — a mid-stream failure
+     * cannot change the HTTP status, so it rides the stream). HTTP failures
+     * throw `ApiError` before iteration; aborting the signal ends iteration.
+     */
+    assist(request: AssistRequest, options: RequestOptions = {}): AsyncGenerator<AssistEvent> {
+      return streamAssistEvents(ctx, request, options.signal)
+    },
   }
 }
 
 export type WorkflowsApi = ReturnType<typeof createWorkflowsApi>
+
+/** Maps a non-ok assist answer onto `ApiError` (the shared envelope mapping). */
+async function assistErrorOf(response: Response): Promise<ApiError> {
+  const raw = await response.text()
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw) as unknown
+  } catch {
+    parsed = undefined
+  }
+  if (parsed !== undefined) {
+    const envelope = ErrorEnvelopeSchema.safeParse(parsed)
+    if (envelope.success) {
+      return new ApiError({
+        status: response.status,
+        code: envelope.data.error.code,
+        message: envelope.data.error.message,
+        details: envelope.data.error.details,
+      })
+    }
+  }
+  return new ApiError({
+    status: response.status,
+    code: INVALID_RESPONSE,
+    message: 'error body was not a valid error envelope',
+    details: raw,
+  })
+}
+
+/**
+ * The assist stream pump: one authenticated POST, then the SSE body folded
+ * into `AssistEvent`s. Invalid frames are skipped (one bad frame never kills
+ * the stream, as the event transport does); abort errors propagate
+ * unchanged so callers can detect cancellation.
+ */
+async function* streamAssistEvents(
+  ctx: ApiContext,
+  request: AssistRequest,
+  signal: AbortSignal | undefined,
+): AsyncGenerator<AssistEvent> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (ctx.token !== '') headers.Authorization = `Bearer ${ctx.token}`
+  const requestInit: RequestInit = { method: 'POST', headers, body: JSON.stringify(request) }
+  if (signal !== undefined) requestInit.signal = signal
+  const url = `${ctx.baseUrl.replace(/\/+$/, '')}/api/v1/workflows/assist`
+  let response: Response
+  try {
+    response = await ctx.fetchImpl(url, requestInit)
+  } catch (error) {
+    if (signal?.aborted === true) throw error
+    throw new ApiError({
+      status: 0,
+      code: NETWORK_FAILED,
+      message: 'the request failed before a response arrived',
+    })
+  }
+  if (response.status === 401) ctx.onUnauthorized?.()
+  if (!response.ok) throw await assistErrorOf(response)
+  if (response.body === null) {
+    throw new ApiError({
+      status: response.status,
+      code: INVALID_RESPONSE,
+      message: 'assist response has no body',
+    })
+  }
+  for await (const message of parseSseStream(response.body)) {
+    let raw: unknown
+    try {
+      raw = JSON.parse(message.data) as unknown
+    } catch {
+      continue
+    }
+    const parsed = AssistEventSchema.safeParse(raw)
+    if (!parsed.success) continue
+    yield parsed.data
+    if (parsed.data.type === 'assist.done' || parsed.data.type === 'error') return
+  }
+}

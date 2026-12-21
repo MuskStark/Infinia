@@ -52,28 +52,43 @@ export const THEN_HANDLE = 'source-then'
 export const ELSE_HANDLE = 'source-else'
 
 /**
- * Declared card metrics (R16, card W4): the canvas nodes carry their size
- * and their handle bounds instead of waiting for DOM measurement — the
- * 240px card width is fixed by R16 and the heights follow the card chrome,
- * so the canvas renders completely (and deterministically in jsdom) from
- * the projection alone.
+ * Declared card metrics (R16, card W4; card metrics renewed by E2's rebuild,
+ * 2026-12-15): the canvas nodes carry their size and their handle bounds
+ * instead of waiting for DOM measurement — the 240px declared width backs a
+ * content-sized card with a 200px minimum, and the heights follow each
+ * kind's card chrome (tool/llm 76, start 76 + 20 per input row, condition
+ * 112, note 88), so the canvas renders completely (and deterministically in
+ * jsdom) from the projection alone.
  */
 export const CARD_WIDTH = 240
-export const CARD_HEIGHT = 64
-export const CONDITION_CARD_HEIGHT = 76
+export const CARD_HEIGHT = 76
+export const CONDITION_CARD_HEIGHT = 112
+export const NOTE_CARD_HEIGHT = 88
+/** The start card: base chrome plus one 20px row per run-time input. */
+export const START_CARD_BASE_HEIGHT = 76
+export const START_CARD_ROW_HEIGHT = 20
+
+/** The declared height of one node (kind chrome + the start input rows). */
+export function cardHeightOf(node: WorkflowGraphNode): number {
+  if (node.type === 'condition') return CONDITION_CARD_HEIGHT
+  if (node.type === 'note') return NOTE_CARD_HEIGHT
+  if (node.type === 'start') {
+    return START_CARD_BASE_HEIGHT + node.inputs.length * START_CARD_ROW_HEIGHT
+  }
+  return CARD_HEIGHT
+}
 
 /** The declared handles of one node kind (relative px offsets). */
 function handlesFor(node: WorkflowGraphNode): NodeHandle[] {
   if (node.type === 'note') return [] // 便签没有连线柄（R16）
+  const height = cardHeightOf(node)
   if (node.type === 'condition') {
-    const height = CONDITION_CARD_HEIGHT
     return [
       { id: TARGET_HANDLE, x: 0, y: height / 2, position: Position.Left, type: 'target' },
       { id: THEN_HANDLE, x: CARD_WIDTH, y: height * 0.25, position: Position.Right, type: 'source' },
       { id: ELSE_HANDLE, x: CARD_WIDTH, y: height * 0.75, position: Position.Right, type: 'source' },
     ]
   }
-  const height = CARD_HEIGHT
   return [
     { id: TARGET_HANDLE, x: 0, y: height / 2, position: Position.Left, type: 'target' },
     { id: SOURCE_HANDLE, x: CARD_WIDTH, y: height / 2, position: Position.Right, type: 'source' },
@@ -82,10 +97,7 @@ function handlesFor(node: WorkflowGraphNode): NodeHandle[] {
 
 /** The declared size of one node kind (px). */
 function sizeOf(node: WorkflowGraphNode): { width: number; height: number } {
-  return {
-    width: CARD_WIDTH,
-    height: node.type === 'condition' ? CONDITION_CARD_HEIGHT : CARD_HEIGHT,
-  }
+  return { width: CARD_WIDTH, height: cardHeightOf(node) }
 }
 
 /** Map an edge's `fromPort` to its source handle id. */
@@ -163,7 +175,7 @@ export function graphToCanvas(
     })
   })
   for (const node of graph.nodes) {
-    if (node.type !== 'tool' || typeof node.onFailure !== 'object') continue
+    if ((node.type !== 'tool' && node.type !== 'llm') || typeof node.onFailure !== 'object') continue
     const to = node.onFailure.goto
     if (!isConnectable(byId.get(to))) continue
     edges.push({
@@ -213,6 +225,8 @@ function withPosition(node: WorkflowGraphNode, position: WorkflowGraphPosition):
     case 'start':
       return { ...node, position }
     case 'tool':
+      return { ...node, position }
+    case 'llm':
       return { ...node, position }
     case 'condition':
       return { ...node, position }

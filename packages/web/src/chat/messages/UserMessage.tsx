@@ -14,13 +14,24 @@
  * 消息样式 简洁 drops the bubble frame, 默认展开长用户消息 shows long messages
  * in full (off = collapsed behind an 展开 toggle), and Markdown 渲染输入消息
  * swaps the raw text for the caller-supplied Markdown body node.
+ *
+ * Card W-G (specs/web R166): the editor carries the composer's attachment
+ * chips — the turn's current attachments prefill as removable chips
+ * (editAttachmentRefs), the 添加附件 entry uploads through the same
+ * AttachmentUploader seam, only done ids ride the resend body, and cancel
+ * aborts the editor's in-flight uploads (useEditAttachments; the page owns
+ * the POST).
  */
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { AttachmentRef } from '@infinia/v2-client'
 
+import { useOptionalPlatform } from '../../platform/PlatformProvider.js'
 import { USER_MESSAGE_COLLAPSE_CHARS, useChatPrefsStore } from '../../state/chatPrefs.js'
+import type { AttachmentUploader } from '../composer/xhrUpload.js'
 import { PersonIcon } from './icons.js'
 import { ActionBar } from './MessageFooter.js'
+import { EditAttachmentChips, useEditAttachments } from './useEditAttachments.js'
 
 export interface UserMessageProps {
   /** The message text the user sent. */
@@ -34,12 +45,24 @@ export interface UserMessageProps {
   editable?: boolean | undefined
   /** specs/http R43: the wired regenerate entry (last message, idle session). */
   regenerable?: boolean | undefined
-  /** Confirms the edit; the caller owns the request and its failure handling. */
-  onEditResend?: ((text: string) => void) | undefined
+  /**
+   * Confirms the edit; the caller owns the request and its failure handling.
+   * R166: the second argument is the editor's attachment list — the prefilled
+   * ids minus removed plus the newly uploaded done ids, in list order.
+   */
+  onEditResend?: ((text: string, attachments: readonly string[]) => void) | undefined
   /** specs/http R43: confirms the regenerate (rewind + re-answer the same input). */
   onRegenerate?: (() => void) | undefined
   /** While the edit request is in flight both editor buttons disable. */
   editPending?: boolean | undefined
+  /**
+   * R166: the turn's current attachment refs (rich `{id, name, mediaType}` or
+   * bare ids — the same union SentChips renders); they prefill the editor's
+   * removable chips. Omit for a text-only edit.
+   */
+  editAttachmentRefs?: ReadonlyArray<AttachmentRef | string> | undefined
+  /** R166: upload adapter override (tests); default: the Api's uploads route. */
+  editUploader?: AttachmentUploader | undefined
   /**
    * The shared message rhythm (card U-C; Cherry MessageFrame `pt-2.5 pb-0`):
    * every message carries a 10px top padding and no bottom margin, so the
@@ -74,6 +97,8 @@ export function UserMessage({
   onEditResend,
   onRegenerate,
   editPending = false,
+  editAttachmentRefs,
+  editUploader,
   timestampText,
   onCopyText,
   body,
@@ -81,6 +106,10 @@ export function UserMessage({
   const { t } = useTranslation()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
+  // R166: the editor's attachment draft (prefill on open, abort on cancel).
+  const platform = useOptionalPlatform()
+  const editAttachments = useEditAttachments({ uploader: editUploader })
+  const editRefs = editAttachmentRefs ?? []
   // R151 ②: 消息样式 与 默认展开长用户消息 live in the chatPrefs store.
   const messageStyle = useChatPrefsStore((state) => state.prefs.messageStyle)
   const expandLongByDefault = useChatPrefsStore((state) => state.prefs.expandLongUserMessages)
@@ -93,19 +122,39 @@ export function UserMessage({
 
   const openEditor = (): void => {
     setDraft(text)
+    editAttachments.reset(editRefs)
     setEditing(true)
+  }
+
+  const cancelEdit = (): void => {
+    // 取消 discards the editor INCLUDING its in-flight uploads (R166): the
+    // aborts ride reset; the message's real attachments stay untouched.
+    editAttachments.reset(editRefs)
+    setEditing(false)
   }
 
   const confirm = (): void => {
     const trimmed = draft.trim()
-    if (trimmed === '' || editPending) return
-    onEditResend?.(trimmed)
+    // R166: the composer's discipline — no submit while an upload is pending.
+    if (trimmed === '' || editPending || editAttachments.hasPending) return
+    onEditResend?.(trimmed, editAttachments.attachmentIds())
     setEditing(false)
   }
 
+  const addEditAttachments = (): void => {
+    void platform.pickFiles({ multiple: true }).then((files) => {
+      if (files.length > 0) editAttachments.addFiles(files)
+    })
+  }
+
+  // Card V-C (audit 1.14; Cherry MessageFrame.tsx:441): the bubble branch
+  // also carries `empty:hidden`, `has-[.code-block]:w-full` and the
+  // last-paragraph margin kill of the markdown-rendered body; the plain
+  // style stays bare.
   const bubbleClass = plain
     ? 'max-w-full whitespace-pre-wrap break-words px-4 py-2.5 text-[length:var(--fs-14)] leading-relaxed text-[color:var(--text)]'
-    : 'max-w-full whitespace-pre-wrap break-words rounded-[10px] bg-[color:var(--bg-muted)] px-4 py-2.5 text-[length:var(--fs-14)] leading-relaxed text-[color:var(--text)]'
+    : 'max-w-full whitespace-pre-wrap break-words rounded-[10px] bg-[color:var(--bg-muted)] px-4 py-2.5 text-[length:var(--fs-14)] leading-relaxed text-[color:var(--text)] ' +
+      'empty:hidden has-[.code-block]:w-full [&_.markdown>p:last-child]:mb-0'
   const shownText = expanded || !long ? text : `${text.slice(0, USER_MESSAGE_COLLAPSE_CHARS)}…`
 
   return (
@@ -141,10 +190,17 @@ export function UserMessage({
                 onKeyDown={(event) => {
                   if (event.key === 'Escape' && !editPending) {
                     event.preventDefault()
-                    setEditing(false)
+                    cancelEdit()
                   }
                 }}
                 className="w-full resize-none border-0 bg-transparent text-[length:var(--fs-14)] leading-relaxed text-[color:var(--text)] focus:outline-none disabled:opacity-60"
+              />
+              {/* R166: the turn's current attachments as removable chips, then
+                  the 添加附件 entry on the same composer-chip anatomy. */}
+              <EditAttachmentChips
+                chips={editAttachments.chips}
+                onRemove={editAttachments.removeChip}
+                onRetry={editAttachments.retryUpload}
               />
               <p
                 data-part="user-message-edit-warning"
@@ -152,27 +208,36 @@ export function UserMessage({
               >
                 {t('app.chat.user.edit.warning')}
               </p>
-              <div className="mt-2 flex items-center justify-end gap-2">
+              <div className="mt-2 flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  data-part="user-message-edit-cancel"
+                  data-part="edit-add-attachment"
                   className={EDIT_BUTTON_CLASS}
                   disabled={editPending}
-                  onClick={() => {
-                    setEditing(false)
-                  }}
+                  onClick={addEditAttachments}
                 >
-                  {t('app.chat.common.cancel')}
+                  {t('app.chat.attach.pick')}
                 </button>
-                <button
-                  type="button"
-                  data-part="user-message-edit-confirm"
-                  className={EDIT_BUTTON_CLASS}
-                  disabled={editPending || draft.trim() === ''}
-                  onClick={confirm}
-                >
-                  {t('app.chat.user.edit.confirm')}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-part="user-message-edit-cancel"
+                    className={EDIT_BUTTON_CLASS}
+                    disabled={editPending}
+                    onClick={cancelEdit}
+                  >
+                    {t('app.chat.common.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    data-part="user-message-edit-confirm"
+                    className={EDIT_BUTTON_CLASS}
+                    disabled={editPending || draft.trim() === '' || editAttachments.hasPending}
+                    onClick={confirm}
+                  >
+                    {t('app.chat.user.edit.confirm')}
+                  </button>
+                </div>
               </div>
             </div>
           ) : (

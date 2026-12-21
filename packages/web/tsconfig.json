@@ -33,6 +33,7 @@
     "src/platform/desktopBridge.test.ts",
     "src/styles/scrollbar.test.ts",
     "src/styles/tokens.test.ts",
+    "src/styles/app-viewport.test.ts",
     "src/chat/typeSizes.test.ts"
   ]
 }

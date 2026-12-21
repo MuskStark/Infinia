@@ -1,4 +1,4 @@
-import { app, autoUpdater, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, Notification, shell, Tray } from 'electron'
+import { app, autoUpdater, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, nativeImage, Notification, screen, shell, Tray } from 'electron'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
@@ -10,6 +10,7 @@ import { backendProxyEnvOf } from './desktop-settings.js'
 import { DesktopSettingsRuntime } from './desktop-settings-runtime.js'
 import { createChannelRegistry, registerIpcHandlers, type ChannelDeps } from './ipc.js'
 import { acceptToFilters, readPickedFiles } from './pickers.js'
+import { capturePrimaryFrame } from './capture-frame.js'
 import { acquireSingleInstanceLock } from './single-instance.js'
 import { applyTrayUnread, createTray } from './tray.js'
 import { UpdateControlServer } from './update-control.js'
@@ -242,6 +243,28 @@ function buildChannelDeps(): ChannelDeps {
       })
       if (result.canceled || result.filePaths.length === 0) return { path: null }
       return { path: result.filePaths[0] ?? null }
+    },
+
+    // specs/qrsync R11 (S-07 R30b): one full-screen JPEG of the primary
+    // display for the qrsync App — the App crops and decodes it itself. The
+    // grab runs at the display's physical resolution (sharper QR modules);
+    // capture-frame.ts downscales the answer to ≤ 1280 px wide.
+    captureFrame: async () => {
+      const display = screen.getPrimaryDisplay()
+      const { width, height } = display.size
+      const scale = display.scaleFactor > 0 ? display.scaleFactor : 1
+      return capturePrimaryFrame({
+        capturer: {
+          getSources: async (options) =>
+            (
+              await desktopCapturer.getSources({
+                ...options,
+                thumbnailSize: { width: Math.round(width * scale), height: Math.round(height * scale) },
+              })
+            ).map((source) => ({ displayId: source.display_id, thumbnail: source.thumbnail })),
+        },
+        primaryDisplayId: () => String(display.id),
+      })
     },
 
     openExternal: async (input) => {

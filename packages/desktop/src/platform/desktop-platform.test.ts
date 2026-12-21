@@ -33,6 +33,10 @@ function fakeBridge(): FakeBridge {
       calls.push(`pickFilePath:${JSON.stringify(opts?.accept ?? null)}`)
       return '/tmp/report.xlsx'
     },
+    captureFrame: async () => {
+      calls.push('captureFrame')
+      return { jpeg: 'data:image/jpeg;base64,AAAA', width: 1280, height: 720 }
+    },
     openExternal: async (url) => {
       calls.push(`openExternal:${url}`)
     },

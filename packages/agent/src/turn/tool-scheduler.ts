@@ -60,20 +60,41 @@ type Segment = { kind: 'serial'; item: PlannedCall } | { kind: 'parallel'; items
 /**
  * Executes one step's calls (R38): scan in call order, group consecutive
  * parallel-safe calls (max 4 concurrent), run everything else one at a time.
- * Serial calls keep the exact pre-R38 flow — including the R17 abort break
- * that drops the interrupted result. A parallel group backfills ALL of its
- * settled results in call order, cancelled ones included (the group is
- * atomic: partial backfill would leave dangling tool_calls).
+ * Serial calls keep the pre-R38 flow, except for the R17 abort: the step's
+ * assistant message already carries every call, so a cancelled serial call
+ * — and each call after it that never started — gets a cancelled result in
+ * the working set. A parallel group backfills ALL of its settled results in
+ * call order, cancelled ones included (the group is atomic: partial
+ * backfill would leave dangling tool_calls). Either way the next turn's
+ * request carries one result per tool_call: a provider refuses a missing
+ * one, and the session could not continue until a restart rebuilt the
+ * history from the log. No frame is published for these results (R17).
  */
 export async function executeStepCalls(deps: StepCallDeps): Promise<void> {
+  const settled = new Set<string>()
+  let interrupted: AssembledCallAcc | null = null
   for (const segment of segmentsOf(deps)) {
     if (deps.signal.aborted) break
     if (segment.kind === 'serial') {
-      await runSerialCall(deps, segment.item)
+      if (await runSerialCall(deps, segment.item, settled)) interrupted = segment.item.call
       continue
     }
     await runParallelGroup(deps, segment.items)
+    for (const item of segment.items) settled.add(item.call.callId)
   }
+  for (const call of deps.calls) {
+    if (settled.has(call.callId)) continue
+    const running = call.callId === interrupted?.callId
+    appendResult(deps.history, call.callId, cancelledOutcome(call, running), null, null)
+  }
+}
+
+/** The S-02 R11 result of a call the cancel kept out of the history. */
+function cancelledOutcome(call: AssembledCallAcc, running: boolean): ToolCallOutcome {
+  const message = running
+    ? `tool "${call.name}" was cancelled`
+    : `tool "${call.name}" was cancelled before it started`
+  return { result: { ok: false, error: { code: CANCELLED_CODE, message } } }
 }
 
 /** Plan (parse + judge) every call, then cut the step into segments. */
@@ -98,13 +119,19 @@ function segmentsOf(deps: StepCallDeps): Segment[] {
   return segments
 }
 
-/** The pre-R38 flow of a single call, verbatim. */
-async function runSerialCall(deps: StepCallDeps, item: PlannedCall): Promise<void> {
+/**
+ * The pre-R38 flow of a single call; true when the cancel interrupted it
+ * mid-run (R17: its own outcome stays out — no frame, no reminder — and
+ * `settled` stays without it, so executeStepCalls pairs it).
+ */
+async function runSerialCall(deps: StepCallDeps, item: PlannedCall, settled: Set<string>): Promise<boolean> {
   const reminder = item.parsed === null ? null : deps.recordExecutedCall(item.call.name, item.parsed)
   const outcome = await executeToolCall({ runner: deps.runner, call: item.call, signal: deps.signal, emit: deps.emit })
-  if (deps.signal.aborted) return // R17: the interrupted result stays out
+  if (deps.signal.aborted) return true
   const stale = await staleReminderOf(deps)
   appendResult(deps.history, item.call.callId, outcome, reminder, stale)
+  settled.add(item.call.callId)
+  return false
 }
 
 /**

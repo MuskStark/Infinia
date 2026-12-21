@@ -50,6 +50,7 @@ const EXPECTED_SURFACE = [
   'adjustZoom',
   'bootstrap',
   'capabilities',
+  'captureFrame',
   'copyImageToClipboard',
   'copyText',
   'notify',
@@ -158,6 +159,19 @@ describe('invoke mapping per channel', () => {
     ])
     await invokeReturns(IPC_CHANNELS.pickFilePath, okData({ path: null }))
     expect(await bridge().pickFilePath()).toBeNull()
+  })
+
+  it('captureFrame calls platform:captureFrame with {} and returns the frame (specs/qrsync R11)', async () => {
+    const seen = await invokeReturns(
+      IPC_CHANNELS.captureFrame,
+      okData({ jpeg: 'data:image/jpeg;base64,AAAA', width: 1280, height: 720 }),
+    )
+    expect(await bridge().captureFrame()).toEqual({
+      jpeg: 'data:image/jpeg;base64,AAAA',
+      width: 1280,
+      height: 720,
+    })
+    expect(seen).toEqual([`${IPC_CHANNELS.captureFrame}:{}`])
   })
 
   it('openExternal sends the url on platform:openExternal', async () => {

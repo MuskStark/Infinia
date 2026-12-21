@@ -1,11 +1,16 @@
 import {
   SessionListSchema,
+  SessionPreviewSchema,
   SessionSchema,
+  SuggestResultSchema,
   TurnSchema,
   type CreateSessionBody,
+  type EditMessageBody,
   type SendMessageBody,
   type Session,
   type SessionList,
+  type SessionPreview,
+  type SuggestResult,
   type Turn,
   type UpdateQueuedTurnBody,
   type UpdateSessionBody,
@@ -168,14 +173,15 @@ export function createSessionsApi(ctx: ApiContext) {
 
     /**
      * POST …/messages/:turnId/edit — rewind to the turn and resend (S-15
-     * E26/E27, R31): 201 with the fresh Turn when idle; 409 SESSION_BUSY for
-     * a busy session or a queued target, 404 TURN_NOT_FOUND, 400 on an
-     * empty text. The body shape is the queue-edit body (`{text}`).
+     * E26/E27, R31; body widened by specs/web R166, card W-A): 201 with the
+     * fresh Turn when idle; 409 SESSION_BUSY for a busy session or a queued
+     * target, 404 TURN_NOT_FOUND, 400 on an empty text or an unknown
+     * attachment id (INVALID_ATTACHMENTS). `mentions` are not accepted.
      */
     editAndResend(
       sessionId: string,
       turnId: string,
-      body: UpdateQueuedTurnBody,
+      body: EditMessageBody,
       options: RequestOptions = {},
     ): Promise<Turn> {
       return fetchResource(
@@ -184,6 +190,40 @@ export function createSessionsApi(ctx: ApiContext) {
         'POST',
         `/api/v1/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(turnId)}/edit`,
         { body },
+        options.signal,
+      )
+    },
+
+    /**
+     * POST …/suggest — the composer's next-input suggestion (specs/http R47,
+     * card W-A): 200 with the trimmed ≤120-character text (`''` when there
+     * is none) and the answering model; 409 SESSION_BUSY, 404
+     * SESSION_NOT_FOUND, 422 UNPROCESSABLE_NO_MODEL. No request body.
+     */
+    suggest(sessionId: string, options: RequestOptions = {}): Promise<SuggestResult> {
+      return fetchResource(
+        ctx,
+        SuggestResultSchema,
+        'POST',
+        `/api/v1/sessions/${encodeURIComponent(sessionId)}/suggest`,
+        {},
+        options.signal,
+      )
+    },
+
+    /**
+     * GET …/preview — the sidebar hover-preview texts (specs/http R48, card
+     * W-A): first user text and last assistant text, whitespace-folded and
+     * code-point-capped at 200; either is `null` when the fold has none.
+     * Read-only, no frames.
+     */
+    preview(sessionId: string, options: RequestOptions = {}): Promise<SessionPreview> {
+      return fetchResource(
+        ctx,
+        SessionPreviewSchema,
+        'GET',
+        `/api/v1/sessions/${encodeURIComponent(sessionId)}/preview`,
+        {},
         options.signal,
       )
     },

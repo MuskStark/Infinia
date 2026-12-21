@@ -10,7 +10,9 @@
  * PATCHed whole, merged over its stored sibling field). A save invalidates
  * the settings seam; a failure only toasts (the ChatSettingsPage
  * discipline). Cherry's 绘图模型 row is not rendered: this product has no
- * image generation. All copy is i18n.
+ * image generation. All copy is i18n. Card W-H (specs/web R167): an unset
+ * role row's trigger reads 跟随默认（<默认模型名>） while a default model
+ * exists (E290); the placeholder only returns once the default is unset too.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -181,6 +183,18 @@ export function DefaultModelPage({ api: apiProp }: DefaultModelPageProps): React
   const modelList = models.data ?? []
   const providerList = providers.data?.items ?? []
 
+  // Card W-H (specs/web R167): the role rows' follow display — an unset role
+  // trigger reads 「跟随默认（<默认模型名>）」 while a default model exists
+  // (E290 ①); the 「请选择模型」 placeholder only returns once the default is
+  // unset too (E290 ③). The label resolves from the same model list the
+  // picker renders (`labelOf` semantics).
+  const followLabel =
+    defaultModelId !== null
+      ? t('app.chat.picker.model.followDefaultWith', {
+          model: modelList.find((candidate) => candidate.id === defaultModelId)?.label ?? defaultModelId,
+        })
+      : null
+
   /** Persists the default model; a failure keeps the cached value + toasts. */
   const persist = (patch: UpdateSettingsBody): void => {
     if (api === null) return
@@ -194,8 +208,9 @@ export function DefaultModelPage({ api: apiProp }: DefaultModelPageProps): React
       })
   }
 
-  /** Replaces `ext.models` with the stored group plus the changed role (R43). */
-  const persistRole = (field: RoleField, modelId: string): void => {
+  /** Replaces `ext.models` with the stored group plus the changed role (R43).
+   *  Card V-F: `null` clears the role (the `ext.models` fields are nullable). */
+  const persistRole = (field: RoleField, modelId: string | null): void => {
     const stored = roles
     if (api === null || stored === undefined) return
     patchExtensionGroup(api, 'ext.models', { ...stored, [field]: modelId })
@@ -247,6 +262,7 @@ export function DefaultModelPage({ api: apiProp }: DefaultModelPageProps): React
                     defaultModelId={defaultModelId}
                     variant="field"
                     placeholder={t('app.providers.default.placeholder')}
+                    followLabel={row.role !== null ? (followLabel ?? undefined) : undefined}
                     onChange={(modelId) => {
                       if (row.role === null) persist({ chat: { defaultModelId: modelId } })
                       else persistRole(row.role, modelId)

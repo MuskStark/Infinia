@@ -2,11 +2,12 @@ import type { FastifyInstance } from 'fastify'
 
 import {
   CreateSessionBodySchema,
+  EditMessageBodySchema,
   SendMessageBodySchema,
   UpdateQueuedTurnBodySchema,
   UpdateSessionBodySchema,
 } from '@infinia/v2-protocol'
-import type { Turn, TurnInput } from '@infinia/v2-protocol'
+import type { Attachment, Turn, TurnAttachment, TurnInput } from '@infinia/v2-protocol'
 import type { SessionPatch } from '@infinia/v2-agent'
 
 import { ApiError } from '../errors.js'
@@ -121,6 +122,9 @@ export function registerSessionRoutes(app: FastifyInstance, deps: SessionRouteDe
       ...(body.reasoningEffort === undefined ? {} : { reasoningEffort: body.reasoningEffort }),
       ...(body.mode === undefined ? {} : { mode: body.mode }),
       ...(body.approvalPolicy === undefined ? {} : { approvalPolicy: body.approvalPolicy }),
+      // specs/http R46 / specs/session R26 (card W-A): the sidebar sort key
+      // rides the frame verbatim; the fold ignores a non-finite one (E26).
+      ...(body.order === undefined ? {} : { order: body.order }),
     }
     return renderSession(await deps.sessions.update(id, patch))
   })
@@ -145,10 +149,11 @@ export function registerSessionRoutes(app: FastifyInstance, deps: SessionRouteDe
     const parsed = SendMessageBodySchema.safeParse(request.body)
     if (!parsed.success) throw invalidBody(parsed.error)
     const body = parsed.data
-    if (body.attachments !== undefined) await requireUploaded(deps, body.attachments)
+    // Card V-F: body ids become {id, name, mediaType} from the upload store.
+    const attachments = body.attachments === undefined ? undefined : await resolveUploaded(deps, body.attachments)
     const input: TurnInput = {
       text: body.text,
-      ...(body.attachments === undefined ? {} : { attachments: body.attachments }),
+      ...(attachments === undefined ? {} : { attachments }),
       ...(body.mentions === undefined ? {} : { mentions: body.mentions }),
     }
     if (body.mode === undefined) {
@@ -166,13 +171,21 @@ export function registerSessionRoutes(app: FastifyInstance, deps: SessionRouteDe
     return turnResource(id, accepted.turnId, 'queued', accepted.position)
   })
 
-  // POST /api/v1/sessions/:id/messages/:turnId/edit — R31: rewind to the turn
-  // and resend; busy → 409 (queued targets included, R31), unknown turn → 404.
+  // POST /api/v1/sessions/:id/messages/:turnId/edit — R31 with the specs/web
+  // R166 body `{text, attachments?}` (card W-A): rewind to the turn and
+  // resend; busy → 409 (queued targets included, R31), unknown turn → 404.
+  // The attachment ids enrich through the same resolveUploaded call as the
+  // send path; `mentions` are not accepted (strict body, R31/R43 amendment).
   app.post('/api/v1/sessions/:id/messages/:turnId/edit', async (request, reply) => {
     const { id, turnId } = request.params as { id: string; turnId: string }
-    const parsed = UpdateQueuedTurnBodySchema.safeParse(request.body)
+    const parsed = EditMessageBodySchema.safeParse(request.body)
     if (!parsed.success) throw invalidBody(parsed.error)
     if (parsed.data.text === '') throw invalidBodyField('text', 'text must be a non-empty string (R31)')
+    const body = parsed.data
+    // specs/web R166 (card W-A): the edit path enriches body ids exactly like
+    // the send path below, so the resent `turn.started` input carries the
+    // rich `{id, name, mediaType}` objects.
+    const attachments = body.attachments === undefined ? undefined : await resolveUploaded(deps, body.attachments)
     const state = deps.sessions.get(id)
     if (state.queue.some((item) => item.turnId === turnId)) {
       throw new ApiError({
@@ -181,7 +194,11 @@ export function registerSessionRoutes(app: FastifyInstance, deps: SessionRouteDe
       })
     }
     try {
-      const started = await deps.sessions.editAndResend(id, turnId, { text: parsed.data.text })
+      const input: TurnInput = {
+        text: body.text,
+        ...(attachments === undefined ? {} : { attachments }),
+      }
+      const started = await deps.sessions.editAndResend(id, turnId, input)
       reply.code(201)
       return turnResource(id, started.turnId, 'running')
     } catch (error) {
@@ -202,8 +219,8 @@ export function registerSessionRoutes(app: FastifyInstance, deps: SessionRouteDe
   // have the model answer the SAME input again. Idle required (busy → 409
   // SESSION_BUSY, queued targets included); unknown turn → 404 TURN_NOT_FOUND.
   // The resent text is the turn's original user input from the fold (the
-  // timeline's user entry); attachments ride the edit route only — the edit
-  // and regenerate resends are text-only by protocol (TurnInput.text).
+  // timeline's user entry); the R43 amendment 〔2026-12-15 · specs/web R166〕
+  // keeps regenerate TEXT-ONLY — attachments ride the edit route only.
   app.post('/api/v1/sessions/:id/messages/:turnId/regenerate', async (request, reply) => {
     const { id, turnId } = request.params as { id: string; turnId: string }
     const state = deps.sessions.get(id)
@@ -321,11 +338,20 @@ async function assertModelExists(deps: SessionRouteDeps, model: string | null | 
   })
 }
 
-/** R7: every referenced attachment must exist as an upload resource. */
-async function requireUploaded(deps: SessionRouteDeps, attachmentIds: readonly string[]): Promise<void> {
+/**
+ * R7 + card V-F: every referenced attachment must exist as an upload
+ * resource, and the route enriches each body id into the wire's rich
+ * `{id, name, mediaType}` object from the store record, so the emitted
+ * `turn.started` input carries the real file (the sent cards read it).
+ * The R7 rejection is unchanged: an unknown id is 400 INVALID_ATTACHMENTS
+ * (specs/turn/SPEC.md route table).
+ */
+async function resolveUploaded(deps: SessionRouteDeps, attachmentIds: readonly string[]): Promise<TurnAttachment[]> {
+  const resolved: TurnAttachment[] = []
   for (const attachmentId of attachmentIds) {
+    let record: Attachment
     try {
-      await deps.uploads.get(attachmentId)
+      record = await deps.uploads.get(attachmentId)
     } catch {
       throw new ApiError({
         code: 'INVALID_ATTACHMENTS',
@@ -333,7 +359,9 @@ async function requireUploaded(deps: SessionRouteDeps, attachmentIds: readonly s
         details: { path: 'attachments' },
       })
     }
+    resolved.push({ id: record.id, name: record.name, mediaType: record.mediaType })
   }
+  return resolved
 }
 
 /** The Turn resource of the 201/202 answers (S-15「Turn」). */

@@ -39,14 +39,20 @@ const STRIP_CLASS = 'mb-1.5 flex w-full flex-col gap-1.5'
 
 // Card U-D (Cherry QueuedFollowupsDock rows): 12px radius on the muted
 // ground, 8px×6px padding, no border; the action group reveals on row hover.
+// Card V-B (Cherry QueuedFollowupsDock.tsx:74-83, `bg-muted/40`): the ground
+// is the muted tint at 40% strength, and the preview clamps to two lines.
 const CHIP_CLASS =
-  'group flex items-center gap-1.5 rounded-[12px] bg-[color:var(--bg-muted)] px-2 py-1.5'
+  'group flex items-center gap-1.5 rounded-[12px] ' +
+  'bg-[color:color-mix(in_srgb,var(--bg-muted)_40%,transparent)] px-2 py-1.5'
 
+// Card V-B (audit 3.5, contrast defect): the badge sat on the same muted
+// colour as the chip — invisible. Its ground is --bg-subtle, distinct from
+// the 40% tinted chip in both themes; size and typography unchanged.
 const BADGE_CLASS =
   'inline-flex h-5 min-w-5 flex-none items-center justify-center rounded-[var(--r-pill)] ' +
-  'bg-[color:var(--bg-muted)] px-1.5 text-[length:var(--fs-12)] font-medium tabular-nums text-[color:var(--text-2)]'
+  'bg-[color:var(--bg-subtle)] px-1.5 text-[length:var(--fs-12)] font-medium tabular-nums text-[color:var(--text-2)]'
 
-const TEXT_CLASS = 'min-w-0 flex-1 truncate text-[length:var(--fs-13)] text-[color:var(--text)]'
+const TEXT_CLASS = 'min-w-0 flex-1 line-clamp-2 text-[length:var(--fs-13)] text-[color:var(--text)]'
 
 /**
  * The hover-revealed action group (jsdom has no hover, so tests pin the

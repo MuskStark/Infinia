@@ -6,6 +6,8 @@ import { partIdOf, type MessagePart, type QuestionView, type SessionView } from 
 import type { Question } from '@infinia/v2-protocol'
 
 import type { ActivityCall } from '../activity/types.js'
+import { messageTotalMs } from './grouping.js'
+import type { AssistantTurnGroup, Row } from './turnGroups.js'
 
 /** Settled state of a frame's turn, computed from its content parts. */
 export interface TurnState {
@@ -103,4 +105,66 @@ export function lastUserTurnIdOf(view: SessionView): string | null {
     if (entry.kind === 'user-message') last = entry.turnId
   }
   return last
+}
+
+/** One merged content segment row of a turn group. */
+export type SegmentRow = Extract<Row, { kind: 'segment' }>
+
+/** Everything the frame renderer needs about the frame the rows live in. */
+export interface FrameState {
+  turn: TurnState
+  /** The settled duration: the parts' totals, else the view's turn duration. */
+  durationMs: number | undefined
+  /** Live + an unsettled question of the group parks the turn on the user. */
+  awaitingAnswer: boolean
+  /** The frame's last content segment (carries the streaming flag). */
+  lastSegmentRow: SegmentRow | null
+  /** Every content part of the frame, in arrival order. */
+  segmentParts: MessagePart[]
+}
+
+/**
+ * Card W-B (moved from MessageList.tsx to keep it under the 500-line rule):
+ * the turn-wide state of one assistant frame — the parts of every content
+ * segment decide streaming vs settled, the settled duration sums the whole
+ * group's parts (`messageTotalMs` semantics — the parts run back-to-back),
+ * and a live turn parked on an unresolved question of this group reads
+ * 等待你的回答 in the meta line (it wins over streaming, loses to an
+ * unresolved approval — R95; `awaitingApproval` arrives precomputed).
+ */
+export function frameStateOf(
+  group: AssistantTurnGroup,
+  view: SessionView,
+  live: boolean,
+  awaitingApproval: boolean,
+  partsById: Map<string, MessagePart>,
+): FrameState {
+  const segmentParts: MessagePart[] = []
+  for (const row of group.rows) {
+    if (row.kind !== 'segment') continue
+    for (const partId of row.partIds) {
+      const part = partsById.get(partId)
+      if (part !== undefined) segmentParts.push(part)
+    }
+  }
+  let lastSegmentRow: SegmentRow | null = null
+  for (let index = group.rows.length - 1; index >= 0; index -= 1) {
+    const row = group.rows[index]
+    if (row !== undefined && row.kind === 'segment') {
+      lastSegmentRow = row
+      break
+    }
+  }
+  const awaitingAnswer =
+    live &&
+    group.rows.some((row) => {
+      if (row.kind !== 'question') return false
+      const question = view.questions[row.questionId]
+      return question !== undefined && question.answer === undefined && question.skipped !== true
+    })
+  const turn: TurnState = stateOf(segmentParts, live)
+  // A turn that died before any part opened still carries its wall-clock
+  // duration in the view's `turnDurations` (R98's empty failed frame).
+  const durationMs = messageTotalMs(segmentParts) ?? view.turnDurations[group.turnId]
+  return { turn, durationMs, awaitingAnswer, lastSegmentRow, segmentParts }
 }

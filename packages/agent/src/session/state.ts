@@ -159,6 +159,12 @@ export interface SessionState {
    * `null` only on legacy logs created before the frame existed (specs/projects R8). */
   projectId: string | null
   approvalPolicy: ApprovalPolicy | null
+  /**
+   * specs/http R46 / specs/session R26 〔2026-12-15 补〕(card W-A): the
+   * sidebar's explicit in-group sort key, folded from `session.updated`
+   * patches; absent = the session was never sorted.
+   */
+  order?: number
   pinned: boolean
   archived: boolean
   deleted: boolean

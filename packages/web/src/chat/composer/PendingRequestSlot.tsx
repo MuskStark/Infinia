@@ -56,9 +56,16 @@ const INTERACTIVE_SELECTOR =
 const SLOT_CLASS =
   'pointer-events-auto w-full rounded-[20px] border-[0.5px] border-[color:var(--border)] ' +
   'bg-[color:var(--bg)] px-4.5 pt-0 pb-4.5 shadow-[var(--shadow-sm)] outline-none ' +
-  // The slot is the one surface (Cherry's composer override): the card inside
-  // drops its own transcript frame so no double border shows.
-  '[&>section]:ml-0 [&>section]:mb-0 [&>section]:rounded-none [&>section]:border-0 [&>section]:shadow-none'
+  // The slot neutralizes the cards' TRANSCRIPT placement margins (the ml-38
+  // avatar-column alignment and the 14px sibling gap) so the variant owns the
+  // layout; the cards' own SOFT frame (R157's 17px radius + 0.5px hairline)
+  // must survive — Cherry's variant shows the inner card frame inside the
+  // composer frame. V-V real-render fix: this wrapper used to strip
+  // `[&>section]:rounded-none [&>section]:border-0`, which (a two-part
+  // selector wins the tie against a single utility class) erased the V-B
+  // card frame in the pending slot — the primary form showed the card
+  // square-cornered and borderless in both themes.
+  '[&>section]:ml-0 [&>section]:mb-0 [&>section]:shadow-none'
 
 /** Press the card's real button (the primary gate lives in its disabled state). */
 function pressButton(root: HTMLElement | null, selector: string): void {

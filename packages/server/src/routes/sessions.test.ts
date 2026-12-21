@@ -251,6 +251,30 @@ describe('PATCH /api/v1/sessions/:id (S-15 E4–E6, R8)', () => {
     expect(res.json().error.details).toEqual({ path: 'mode' })
     expect(test.sessions.get('s_1').mode).toBeNull()
   })
+
+  it('passes order through: the resource echoes it and exactly one update carries the patch (specs/http R46, E26)', async () => {
+    const test = appWithDeps()
+    const without = await call(test.app, 'GET', '/api/v1/sessions/s_1')
+    expect((without.json() as { order?: number }).order).toBeUndefined()
+
+    test.sessions.seed(sessionState())
+    const res = await call(test.app, 'PATCH', '/api/v1/sessions/s_1', { order: 15 })
+    expect(res.statusCode).toBe(200)
+    expect((res.json() as { order: number }).order).toBe(15)
+    expect(test.sessions.get('s_1').order).toBe(15)
+    // Exactly one `session.updated` (one update call) with `patch.order === 15`.
+    expect(test.sessions.updated).toEqual([{ sessionId: 's_1', patch: { order: 15 } }])
+  })
+
+  it('rejects a non-number order with 400 INVALID_BODY and no frame (specs/http R46)', async () => {
+    const test = appWithDeps()
+    test.sessions.seed(sessionState())
+    const res = await call(test.app, 'PATCH', '/api/v1/sessions/s_1', { order: 'x' })
+    expect(res.statusCode).toBe(400)
+    expect(res.json().error.code).toBe('INVALID_BODY')
+    expect(res.json().error.details).toEqual({ path: 'order' })
+    expect(test.sessions.updated).toEqual([])
+  })
 })
 
 describe('GET/DELETE /api/v1/sessions/:id (S-15 E17, R7)', () => {
@@ -301,5 +325,39 @@ describe('routes.ts registration (card R2.1b)', () => {
     const res = await call(app, 'GET', '/api/v1/sessions')
     expect(res.statusCode).toBe(200)
     expect((res.json() as { items: unknown[] }).items).toHaveLength(1)
+  })
+})
+
+// Card V-F (audit's sent-attachment data gap): the send route enriches each
+// referenced attachment id into {id, name, mediaType} from the upload store,
+// so `turn.started.input.attachments` carries the real file for the sent
+// cards; an unknown id keeps the R7 rejection (specs/turn/SPEC.md: 400
+// INVALID_ATTACHMENTS — the card's "404 ATTACHMENT_NOT_FOUND" names a code
+// this contract never had).
+describe('POST /api/v1/sessions/:id/messages attachment enrichment (card V-F)', () => {
+  it('emits turn.started input attachments as {id, name, mediaType} for stored uploads', async () => {
+    const test = appWithDeps()
+    test.sessions.seed(sessionState())
+    const upload = await test.uploads.save({ name: '截图.png', mediaType: 'image/png', data: new Uint8Array([1, 2]) })
+    const res = await call(test.app, 'POST', '/api/v1/sessions/s_1/messages', {
+      text: '看这个',
+      attachments: [upload.id],
+    })
+    expect(res.statusCode).toBe(201)
+    expect(test.sessions.started[0]?.input.attachments).toEqual([
+      { id: upload.id, name: '截图.png', mediaType: 'image/png' },
+    ])
+  })
+
+  it('still rejects an unknown attachment id with 400 INVALID_ATTACHMENTS (R7, unchanged)', async () => {
+    const test = appWithDeps()
+    test.sessions.seed(sessionState())
+    const res = await call(test.app, 'POST', '/api/v1/sessions/s_1/messages', {
+      text: '看这个',
+      attachments: ['at_missing'],
+    })
+    expect(res.statusCode).toBe(400)
+    expect(res.json().error.code).toBe('INVALID_ATTACHMENTS')
+    expect(test.sessions.started).toHaveLength(0)
   })
 })

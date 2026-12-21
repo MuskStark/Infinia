@@ -83,6 +83,25 @@ describe('buildProjectGroups (R111/R112)', () => {
     expect(groups[1]!.sessions.map((session) => session.id)).toEqual([b1.id])
   })
 
+  it('sorts each group by the R163 three-tier order: ordered sessions first, never-ordered by recency', () => {
+    // specs/web R163 (card W-F): within a project group, sessions with
+    // `order` ascend ahead of sessions without one; the never-ordered follow
+    // by updatedAt descending.
+    const u1 = makeSession({ title: 'u1', projectId: 'p_a', order: 10, updatedAt: minutesAgo(50) })
+    const u2 = makeSession({ title: 'u2', projectId: 'p_a', order: 5, updatedAt: minutesAgo(60) })
+    const pinned = makeSession({ title: 'pinned', projectId: 'p_a', pinned: true, updatedAt: minutesAgo(90) })
+    const newest = makeSession({ title: 'newest', projectId: 'p_a', updatedAt: minutesAgo(1) })
+    const older = makeSession({ title: 'older', projectId: 'p_a', updatedAt: minutesAgo(30) })
+    const groups = buildProjectGroups([projectA], [newest, u1, older, u2, pinned], null)
+    expect(groups[0]!.sessions.map((session) => session.title)).toEqual([
+      'pinned',
+      'u2',
+      'u1',
+      'newest',
+      'older',
+    ])
+  })
+
   it('renders an empty project as a group without sessions (R111 ③)', () => {
     const groups = buildProjectGroups([projectA], [], null)
     expect(groups).toHaveLength(1)

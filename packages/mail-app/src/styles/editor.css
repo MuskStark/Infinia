@@ -1,0 +1,197 @@
+/* Email Center App — the rich-text editor (R33) and the message preview. Toolbar buttons
+   keep the text selection alive (mousedown is prevented in the component). */
+
+.ml-editor {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+}
+
+.ml-editor:focus-within {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ml-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ml-etool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-12);
+  cursor: pointer;
+}
+
+.ml-etool:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.ml-etool.is-on {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.ml-etool:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ml-etool-b {
+  font-weight: 700;
+}
+
+.ml-etool-i {
+  font-style: italic;
+  font-family: Georgia, serif;
+}
+
+.ml-etool-u {
+  text-decoration: underline;
+}
+
+.ml-esep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--border);
+}
+
+/* The compact selects inside the toolbar (heading, font size) reuse .ml-select shrunk. */
+.ml-editor-toolbar .ml-select {
+  width: auto;
+  height: 26px;
+  padding: 0 6px;
+  font-size: var(--fs-12);
+  border-color: transparent;
+}
+
+.ml-editor-toolbar .ml-select:hover {
+  border-color: var(--border-strong);
+}
+
+.ml-ecolor {
+  width: 26px;
+  height: 26px;
+  padding: 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+.ml-ecolor::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+.ml-ecolor::-webkit-color-swatch {
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+}
+
+/* The editable surface itself. */
+.ml-editable {
+  min-height: 180px;
+  max-height: 320px;
+  padding: 8px 10px;
+  overflow-y: auto;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.ml-editable:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-3);
+}
+
+.ml-editable table {
+  border-collapse: collapse;
+  margin: 4px 0;
+}
+
+.ml-editable td,
+.ml-editable th {
+  border: 1px solid var(--border-strong);
+  padding: 3px 8px;
+  min-width: 32px;
+}
+
+.ml-editable a {
+  color: var(--info);
+}
+
+.ml-editable blockquote {
+  margin: 4px 0;
+  padding: 2px 10px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-2);
+}
+
+.ml-editable pre {
+  margin: 4px 0;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  background: var(--bg-subtle);
+  font-family: var(--mono);
+  font-size: var(--fs-12);
+}
+
+/* The right-hand live preview renders the sanitised HTML with the same element rules. */
+.ml-preview-body {
+  min-height: 180px;
+  max-height: 420px;
+  padding: 8px 10px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-13);
+}
+
+.ml-preview-body table {
+  border-collapse: collapse;
+  margin: 4px 0;
+}
+
+.ml-preview-body td,
+.ml-preview-body th {
+  border: 1px solid var(--border-strong);
+  padding: 3px 8px;
+}
+
+.ml-preview-body a {
+  color: var(--info);
+}
+
+.ml-preview-body blockquote {
+  margin: 4px 0;
+  padding: 2px 10px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-2);
+}
+
+.ml-preview-body pre {
+  margin: 4px 0;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  background: var(--bg-subtle);
+  font-family: var(--mono);
+  font-size: var(--fs-12);
+}
+
+.ml-preview-body img {
+  max-width: 100%;
+}

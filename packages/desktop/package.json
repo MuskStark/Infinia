@@ -1,6 +1,6 @@
 {
   "name": "@infinia/v2-desktop",
-  "version": "0.1.0-preview.2",
+  "version": "0.2.0-alpha.1",
   "description": "Infinia desktop shell (Electron main process, preload, packaging).",
   "type": "module",
   "private": true,
@@ -11,6 +11,7 @@
     "test": "tsc -b tsconfig.json && vitest run",
     "build": "tsc -b tsconfig.json && tsc -p tsconfig.preload.json && node -e \"require('node:fs').writeFileSync('dist/preload-cjs/package.json', JSON.stringify({ type: 'commonjs' }))\"",
     "start": "electron .",
+    "dev": "yarn workspace infinia-monorepo run build && electron . --inspect=127.0.0.1:9229 --remote-debugging-port=9222",
     "package": "node scripts/prepare-host.mjs && electron-builder --config electron-builder.yml",
     "package:mac": "node scripts/prepare-host.mjs && electron-builder --config electron-builder.yml --mac",
     "package:win": "node scripts/prepare-host.mjs && electron-builder --config electron-builder.yml --win",

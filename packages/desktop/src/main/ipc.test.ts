@@ -33,6 +33,10 @@ function fakeDeps(): ChannelDeps & { calls: string[] } {
       calls.push(`pickFilePath:${JSON.stringify(input)}`)
       return { path: '/tmp/report.xlsx' }
     },
+    captureFrame: async () => {
+      calls.push('captureFrame')
+      return { jpeg: 'data:image/jpeg;base64,AAAA', width: 1280, height: 720 }
+    },
     openExternal: async (input) => {
       calls.push(`openExternal:${input.url}`)
       return { ok: true }
@@ -101,6 +105,7 @@ const ALL_INVOKE_CHANNELS = [
   IPC_CHANNELS.pickFiles,
   IPC_CHANNELS.pickDirectory,
   IPC_CHANNELS.pickFilePath,
+  IPC_CHANNELS.captureFrame,
   IPC_CHANNELS.openExternal,
   IPC_CHANNELS.revealInFolder,
   IPC_CHANNELS.copyText,
@@ -124,6 +129,7 @@ describe('invokeChannel — valid payloads (per-channel positive case)', () => {
     [IPC_CHANNELS.pickFiles, { multiple: false, accept: ['image/png'] }],
     [IPC_CHANNELS.pickFiles, { multiple: true }],
     [IPC_CHANNELS.pickDirectory, {}],
+    [IPC_CHANNELS.captureFrame, {}],
     [IPC_CHANNELS.openExternal, { url: 'https://infinia.app/docs' }],
     [IPC_CHANNELS.openExternal, { url: 'http://example.com' }],
     [IPC_CHANNELS.revealInFolder, { path: '/var/log/infinia' }],
@@ -172,6 +178,7 @@ describe('invokeChannel — invalid payloads are rejected with INVALID_PARAMS (E
     [IPC_CHANNELS.pickFiles, {}],
     [IPC_CHANNELS.pickFiles, { multiple: false, accept: 'image/png' }],
     [IPC_CHANNELS.pickDirectory, { unexpected: true }],
+    [IPC_CHANNELS.captureFrame, { region: 'full' }],
     [IPC_CHANNELS.openExternal, { url: 42 }],
     [IPC_CHANNELS.openExternal, {}],
     [IPC_CHANNELS.revealInFolder, {}],
@@ -240,6 +247,30 @@ describe('invokeChannel — platform:pickFilePath (E22, card R9.9)', () => {
       expect(deps.calls).toEqual([])
     },
   )
+})
+
+describe('invokeChannel — platform:captureFrame (specs/qrsync R11, S-07 R30b)', () => {
+  it('passes {} to the handler and returns the JPEG frame answer as data', async () => {
+    const deps = fakeDeps()
+    const result = await invokeChannel(createChannelRegistry(deps), IPC_CHANNELS.captureFrame, {})
+    expect(result).toEqual({
+      ok: true,
+      data: { jpeg: 'data:image/jpeg;base64,AAAA', width: 1280, height: 720 },
+    })
+    expect(deps.calls).toEqual(['captureFrame'])
+  })
+
+  it('a handler CAPTURE_FAILED crosses as the structured error (no Screen Recording permission)', async () => {
+    const deps = fakeDeps()
+    deps.captureFrame = async () => {
+      throw new IpcError('CAPTURE_FAILED', 'screen capture returned an empty image')
+    }
+    const result = await invokeChannel(createChannelRegistry(deps), IPC_CHANNELS.captureFrame, {})
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'CAPTURE_FAILED', message: 'screen capture returned an empty image' },
+    })
+  })
 })
 
 describe('invokeChannel — openExternal protocol whitelist (R10, E6)', () => {

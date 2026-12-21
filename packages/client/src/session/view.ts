@@ -143,6 +143,19 @@ export interface QuestionTimelineEntry {
   questionId: string
 }
 
+/**
+ * The 清除上下文 transcript marker (specs/web R159, card V-G): folded from a
+ * `context.compacted` frame at its arrival position; the web transcript
+ * draws the dashed divider row there. Purely visual — the row is no button,
+ * and nothing else reads it. `at` is the frame's envelope `ts`, the stable
+ * key the fold dedupes on (a redelivered frame never appends twice; a
+ * second compaction gets its own boundary).
+ */
+export interface ContextBoundaryEntry {
+  kind: 'context-boundary'
+  at: string
+}
+
 /** The session transcript, in event arrival order (plan §3.3). */
 export type TimelineEntry =
   | UserMessageEntry
@@ -150,6 +163,7 @@ export type TimelineEntry =
   | ActivityTimelineEntry
   | ApprovalTimelineEntry
   | QuestionTimelineEntry
+  | ContextBoundaryEntry
 
 /** A question asked during the session (S-15 Question resource, folded). */
 export interface QuestionView {
@@ -198,7 +212,7 @@ export interface SessionView {
   activity: ActivityStep[]
   approvals: PendingApproval[]
   queue: QueuedTurn[]
-  /** User input, messages, activity, approvals and questions, in order. */
+  /** User input, messages, activity, approvals, questions and context boundaries, in order. */
   timeline: TimelineEntry[]
   /** Workspace changes seen via `file.changed`, one entry per path. */
   fileChanges: FileChangeView[]
@@ -212,8 +226,22 @@ export interface SessionView {
    * 〔2026-12-05 补 · card U9 / specs/web R98〕: `turn.completed` usage per
    * turn, so a settled frame can show its own token count (the cumulative
    * `usage` below is session-wide and cannot).
+   *
+   * 〔2026-12-15 补 · card V-C / specs/web R156〕: widened to the protocol
+   * `UsageSchema` shape (packages/protocol events.ts) — `cachedInputTokens`
+   * and `reasoningTokens` are the optional vendor-reported breakdowns the
+   * reducer's `{ ...event.payload.usage }` spread (reducer.ts, the
+   * `turn.completed` case) already keeps at runtime; the token details card
+   * renders the 缓存 row from them. No reducer logic change.
    */
-  turnUsage: { [turnId: string]: { inputTokens: number; outputTokens: number } }
+  turnUsage: {
+    [turnId: string]: {
+      inputTokens: number
+      outputTokens: number
+      cachedInputTokens?: number | undefined
+      reasoningTokens?: number | undefined
+    }
+  }
   /**
    * 〔2026-12-05 补 · card U9 / specs/web R98〕: `turn.failed` error per turn,
    * so the failed frame (not just "the latest state") renders the error card.

@@ -125,9 +125,10 @@ function renderSidebar(
   }
   const view = render(<SessionSidebar {...props} />)
   const rowOf = (title: string): HTMLElement => {
-    const row = screen.getByText(title).closest('button')
-    if (!row) throw new Error(`no row button for ${title}`)
-    return row
+    // Card V-H: the session row is a div[role=button], not a <button>.
+    const row = screen.getByText(title).closest('[data-part="session-row"]')
+    if (!row) throw new Error(`no session row for ${title}`)
+    return row as HTMLElement
   }
   return { view, props, rowOf }
 }
@@ -181,12 +182,14 @@ describe('SessionSidebar header row (R111)', () => {
 })
 
 describe('SessionSidebar project groups (R111/E217)', () => {
-  it('renders groups in server order with sessions nested, pinned first, no date buckets', () => {
+  it('renders groups in server order with sessions nested, pinned first, ordered ahead of never-ordered (R163)', () => {
     const a = PROJECT_A()
     const b = PROJECT_B()
     const aPinned = makeSession({ title: 'A 置顶', projectId: 'p_a', pinned: true, updatedAt: minutesAgo(90) })
-    const aOld = makeSession({ title: 'A 三天前', projectId: 'p_a', updatedAt: minutesAgo(3 * 24 * 60) })
-    const aNew = makeSession({ title: 'A 刚刚', projectId: 'p_a', updatedAt: minutesAgo(1) })
+    // specs/web R163 (card W-F): within the group, sessions with `order`
+    // ascend ahead of the never-ordered ones (which keep recency).
+    const aOld = makeSession({ title: 'A 三天前', projectId: 'p_a', order: 10, updatedAt: minutesAgo(3 * 24 * 60) })
+    const aNew = makeSession({ title: 'A 刚刚', projectId: 'p_a', order: 20, updatedAt: minutesAgo(1) })
     const bOnly = makeSession({ title: 'B 会话', projectId: 'p_b', updatedAt: minutesAgo(5) })
     const { view } = renderSidebar([aPinned, bOnly, aNew, aOld], {}, [a, b])
     const groups = view.container.querySelectorAll('[data-part="project-group"]')
@@ -194,8 +197,8 @@ describe('SessionSidebar project groups (R111/E217)', () => {
     const ids = view.container.querySelectorAll('[data-session-id]')
     expect(Array.from(ids).map((node) => node.getAttribute('data-session-id'))).toEqual([
       aPinned.id,
-      aNew.id,
       aOld.id,
+      aNew.id,
       bOnly.id,
     ])
     // No date bucket headers anywhere (今天/昨天/更早 never render).
@@ -216,16 +219,16 @@ describe('SessionSidebar project groups (R111/E217)', () => {
     const archived = makeSession({ title: '已归档会话', projectId: 'p_a', archived: true, updatedAt: minutesAgo(900) })
     const onArchive = vi.fn()
     renderSidebar([active, archived], { activeSessionId: active.id, onArchive }, [a])
-    const activeRow = screen.getByText('打开的会话').closest('button')
+    const activeRow = screen.getByText('打开的会话').closest('[data-part="session-row"]')
     expect(activeRow?.getAttribute('aria-current')).toBe('page')
     // Card U-A (Cherry resourceListLayout.ts selected row): the selected
     // fill is the --bg-hover neutral (was --bg-muted).
     expect(activeRow?.className).toContain('bg-[color:var(--bg-hover)]')
     expect(activeRow?.className).not.toContain('bg-[color:var(--bg-muted)]')
-    const archivedRow = screen.getByText('已归档会话').closest('button')
+    const archivedRow = screen.getByText('已归档会话').closest('[data-part="session-row"]')
     expect(archivedRow?.getAttribute('data-archived')).toBe('true')
     expect(archivedRow?.className).toContain('opacity-55')
-    openRowMenu(screen.getByText('打开的会话').closest('button') as HTMLElement)
+    openRowMenu(screen.getByText('打开的会话').closest('[data-part="session-row"]') as HTMLElement)
     fireEvent.click(await screen.findByRole('menuitem', { name: '归档' }))
     expect(onArchive).toHaveBeenCalledWith(active.id)
   })
@@ -329,7 +332,7 @@ describe('empty session title fallback (specs/web R41)', () => {
   it('renders 新会话 as the row title when session.title is empty', () => {
     const empty = makeSession({ title: '', projectId: 'p_a' })
     renderSidebar([empty], {}, [PROJECT_A()])
-    expect(screen.getByText('新会话').closest('button')?.getAttribute('data-session-id')).toBe(empty.id)
+    expect(screen.getByText('新会话').closest('[data-part="session-row"]')?.getAttribute('data-session-id')).toBe(empty.id)
   })
 })
 
@@ -385,7 +388,7 @@ describe('card U-A row anatomy (Cherry resource-list alignment)', () => {
     expect(slot?.getAttribute('style')).toBeNull(); expect(slot?.childElementCount).toBe(0)
   })
 
-  it('running spins a 12px marker, awaiting approval wears an accent pill, cancelled a danger glyph', () => {
+  it('running spins a 12px marker, awaiting approval wears a warning pill, cancelled a danger glyph', () => {
     const running = makeSession({ title: '运行中的会话', projectId: 'p_a' })
     const approval = makeSession({ title: '待批准的会话', projectId: 'p_a' })
     const cancelled = makeSession({ title: '已取消的会话', projectId: 'p_a' })
@@ -396,7 +399,7 @@ describe('card U-A row anatomy (Cherry resource-list alignment)', () => {
     }
     renderSidebar([running, approval, cancelled], { statusOf: (id) => statuses[id] ?? 'idle' }, [PROJECT_A()])
     const markerOf = (title: string): Element | null | undefined =>
-      screen.getByText(title).closest('button')?.querySelector('[role="img"]')
+      screen.getByText(title).closest('[data-part="session-row"]')?.querySelector('[role="img"]')
 
     const spin = markerOf('运行中的会话')
     expect(spin?.getAttribute('aria-label')).toBe('运行中')
@@ -406,7 +409,10 @@ describe('card U-A row anatomy (Cherry resource-list alignment)', () => {
     const pill = markerOf('待批准的会话')
     expect(pill?.getAttribute('aria-label')).toBe('等待批准'); expect(pill?.textContent).toBe('等待批准')
     expect(pill?.className).toContain('rounded-full')
-    expect(pill?.className).toContain('bg-[color:var(--accent-soft)]'); expect(pill?.className).toContain('text-[color:var(--accent)]')
+    // Card V-D (R154 / E277): the awaiting pill leaves the brand colours for
+    // the warning pair (--warning-soft fill, --warning text).
+    expect(pill?.className).toContain('bg-[color:var(--warning-soft)]'); expect(pill?.className).toContain('text-[color:var(--warning)]')
+    expect(pill?.className).not.toContain('--accent')
     expect(pill?.className).toContain('text-[10px]')
 
     const danger = markerOf('已取消的会话')
@@ -445,9 +451,9 @@ describe('card U-A row anatomy (Cherry resource-list alignment)', () => {
     // Token split: the hover variant (`hover:bg-…`) shares the substring, so
     // the selected fill must be asserted as a whole class token.
     const classesOf = (element: Element | null): string[] => (element?.className ?? '').split(' ')
-    expect(classesOf(screen.getByText('选中的会话').closest('button'))).toContain('bg-[color:var(--bg-hover)]')
+    expect(classesOf(screen.getByText('选中的会话').closest('[data-part="session-row"]'))).toContain('bg-[color:var(--bg-hover)]')
     expect(screen.getByText('选中的会话').className).toContain('font-medium')
-    const otherRow = screen.getByText('旁观的会话').closest('button')
+    const otherRow = screen.getByText('旁观的会话').closest('[data-part="session-row"]')
     expect(classesOf(otherRow)).not.toContain('bg-[color:var(--bg-hover)]'); expect(classesOf(otherRow)).toContain('hover:bg-[color:var(--bg-hover)]')
     expect(screen.getByText('旁观的会话').className).not.toContain('font-medium')
   })
@@ -476,7 +482,7 @@ describe('card U-A row anatomy (Cherry resource-list alignment)', () => {
 
   it('the inline rename editor is a borderless transparent 24px input in the row text style', async () => {
     renderSidebar([makeSession({ title: '待重命名会话', projectId: 'p_a' })], {}, [PROJECT_A()])
-    openRowMenu(screen.getByText('待重命名会话').closest('button') as HTMLElement)
+    openRowMenu(screen.getByText('待重命名会话').closest('[data-part="session-row"]') as HTMLElement)
     fireEvent.click(await screen.findByRole('menuitem', { name: '重命名' }))
     const input = document.querySelector('[data-renaming="true"] input') as HTMLInputElement
     expect(input).not.toBeNull()

@@ -9,13 +9,16 @@ import {
   createBudgetCheck,
   createWorkflowTool,
   loadRules,
+  runWorkflowAssist,
   validateWorkflow,
   workflowToolCatalog,
 } from '@infinia/v2-agent'
-import type { ToolRegistry, UserRule, WorkflowDiagnostic } from '@infinia/v2-agent'
-import type { Clock, Event, Logger, RunTrigger, SandboxLevel, StorePort, WorkflowValidation } from '@infinia/v2-protocol'
+import type { ProviderService, ToolRegistry, UserRule, WorkflowDiagnostic, WorkflowModelResolution } from '@infinia/v2-agent'
+import type { ChatPort, Clock, Event, Logger, RunTrigger, SandboxLevel, StorePort, WorkflowValidation } from '@infinia/v2-protocol'
 import type { InMemoryEventBus, RouteDeps, ToolCatalogRouteDeps } from '@infinia/v2-server'
+import type { ResolveModel } from '@infinia/v2-agent'
 import type { WorkflowBudgetSources } from './workflow-budget.js'
+import { NoModelConfiguredError } from './chat.js'
 
 /**
  * Workflow host wiring (card R2.8c): the WorkflowService over the shared
@@ -29,6 +32,8 @@ import type { WorkflowBudgetSources } from './workflow-budget.js'
 
 /** The server layer's workflow facet (routes/workflows.ts; `edge` is a string there). */
 type WorkflowRouteDeps = NonNullable<RouteDeps['workflows']>
+/** The AI 搭建 stream seam (routes/workflow-assist.ts, card E5a). */
+type WorkflowAssistRouteDeps = NonNullable<RouteDeps['workflowAssist']>
 
 /** The server layer's diagnostic entry: identical except `edge` is a string. */
 interface RouteDiagnostic {
@@ -61,6 +66,11 @@ export interface WorkflowWiring {
   onRunFrame?: (frame: Event, trigger: RunTrigger) => void
   /** Budget policy and window usage (specs/workflow R20); absent = never exhausted. */
   budget?: WorkflowBudgetSources
+  /**
+   * R26: default-model resolution for `llm` steps and the assist turn's
+   * picker (R28) — see `createDefaultModelResolver`.
+   */
+  resolveModel?: ResolveModel
 }
 
 export interface WiredWorkflows {
@@ -72,6 +82,12 @@ export interface WiredWorkflows {
    * workflow `tool` node may call.
    */
   toolCatalogRouteDeps: ToolCatalogRouteDeps
+  /**
+   * The AI 搭建 stream (ui-workflow R30〔2026-12-15 补 · 卡 E5a〕):
+   * POST /api/v1/workflows/assist — the authoring service over card E1's
+   * default-model seam and the same registry catalog the compiler checks.
+   */
+  assistRouteDeps: WorkflowAssistRouteDeps
   /** Boot recovery: interrupted runs become failed/INTERRUPTED (E17). */
   recover: () => Promise<string[]>
   /** The live project rules table the engine consults (allow-always target). */
@@ -106,6 +122,38 @@ function compileResult<T>(
   result: { ok: true; resource: T } | { ok: false; errors: WorkflowDiagnostic[] },
 ): { ok: true; resource: T } | { ok: false; errors: RouteDiagnostic[] } {
   return result.ok ? result : { ok: false, errors: toRouteDiagnostics(result.errors) }
+}
+
+/**
+ * R26〔2026-12-15 补〕: the model resolver over the same `ProviderService`
+ * chat uses, shared by the workflow engine's `llm` steps and the workflow
+ * assist turn. With a model id (the copilot's picker, specs/workflow R28)
+ * resolution enters at that model; without one at the settings default (R26)
+ * — the `chat.defaultModelId` leg of the R11 chain, `resolveChat(null)` —
+ * and an unresolvable model raises the §3.2 code `UNPROCESSABLE_NO_MODEL`,
+ * which the engine surfaces as the step's failure. The returned port stamps
+ * the resolved model's compat/effort defaults the same way the per-session
+ * forwarding port does (S-06 R22).
+ */
+export function createDefaultModelResolver(providers: ProviderService): (modelId?: string) => Promise<WorkflowModelResolution> {
+  return async (modelId?: string) => {
+    const resolved = await providers.resolveChat(modelId ?? null)
+    if ('error' in resolved) throw new NoModelConfiguredError(resolved.message)
+    const { port, modelId: resolvedModelId, providerId, compat, reasoningEffort } = resolved
+    const chat: ChatPort = {
+      async *stream(request, signal) {
+        const withDefaults = {
+          ...request,
+          ...(request.compat === undefined && compat.length > 0 ? { compat } : {}),
+          ...(request.reasoning === undefined && reasoningEffort !== undefined
+            ? { reasoning: { effort: reasoningEffort } }
+            : {}),
+        }
+        for await (const event of port.stream(withDefaults, signal)) yield event
+      },
+    }
+    return { chat, modelId: resolvedModelId, providerId }
+  }
 }
 
 export function wireWorkflows(wiring: WorkflowWiring): WiredWorkflows {
@@ -146,6 +194,8 @@ export function wireWorkflows(wiring: WorkflowWiring): WiredWorkflows {
     templates: WORKFLOW_TEMPLATE_CATALOG,
     // R20 run gate (E19): the same check the message entries consult.
     checkBudget: budgetCheck,
+    // R26: the `llm` step model resolver (default-model chat, R11 leg 2).
+    ...(wiring.resolveModel !== undefined ? { resolveModel: wiring.resolveModel } : {}),
     onFrame: (runId, frame) => {
       wiring.bus.publish(frame)
       const forward = wiring.onRunFrame
@@ -199,6 +249,24 @@ export function wireWorkflows(wiring: WorkflowWiring): WiredWorkflows {
     // Card W6: the catalog reads the registry live, so the answer reflects the
     // current built-ins and MCP projections on every request.
     toolCatalogRouteDeps: { catalog: () => workflowToolCatalog(wiring.registry) },
+    // The AI co-author (ui-workflow R30〔2026-12-21 重写〕): the assist stream
+    // reads the registry catalog live on every turn, so the prompt and the
+    // edit validation always see the current tools; `resolveModel` is the
+    // default-model seam — the request's `model` (the picker, R28) enters
+    // there, absent falls to the settings default; a wiring without one
+    // answers UNPROCESSABLE_NO_MODEL on every turn, as the `llm` steps do.
+    assistRouteDeps: {
+      assist: (request, signal) =>
+        runWorkflowAssist(
+          request,
+          {
+            clock: wiring.clock,
+            tools: workflowToolCatalog(wiring.registry),
+            ...(wiring.resolveModel === undefined ? {} : { resolveModel: wiring.resolveModel }),
+          },
+          signal,
+        ),
+    },
     recover: () => service.recover(),
     projectRules,
     budgetCheck,

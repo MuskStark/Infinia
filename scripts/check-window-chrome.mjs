@@ -51,14 +51,20 @@ import { CORNER_WIDTH_POINTS, findTrafficLights, lightsBoxInCss, parseBmp } from
 
 const DEFAULT_ROUTES = ['/', '/workflows', '/store', '/tools', '/settings/general', '/settings/appearance', '/setup']
 
-/** First rows of the two window-level layouts (specs/web R80, R100). */
+/** First rows of the window-level layouts (specs/web R80, R100) and the immersive workflow builder (specs/ui-workflow R41). */
 const FIRST_ROW_SELECTOR =
-  '[data-part="title-band"], [data-part="settings-titlebar"], [data-part="setup-titlebar"]'
+  '[data-part="title-band"], [data-part="settings-titlebar"], [data-part="setup-titlebar"], [data-part="builder-toolbar"]'
+
+/** True on the immersive workflow builder: its own toolbar is the window's first row. */
+function isBuilderRoute(route) {
+  return /^\/workflows\/[^/]+\/builder$/.test(route)
+}
 
 /** The `data-part` of the first row a route has to render. */
 function firstRowOf(route) {
   if (route.startsWith('/settings')) return 'settings-titlebar'
   if (route.startsWith('/setup')) return 'setup-titlebar'
+  if (isBuilderRoute(route)) return 'builder-toolbar'
   return 'title-band'
 }
 
@@ -214,7 +220,7 @@ async function openRoute(session, route) {
 /** What the renderer knows about its window: screen box, first row, reserve. */
 function pageFacts() {
   const bar = document.querySelector(
-    '[data-part="title-band"], [data-part="settings-titlebar"], [data-part="setup-titlebar"]',
+    '[data-part="title-band"], [data-part="settings-titlebar"], [data-part="setup-titlebar"], [data-part="builder-toolbar"]',
   )
   const overlay = navigator.windowControlsOverlay
   const rect = overlay !== undefined && overlay.visible ? overlay.getTitlebarAreaRect() : null
@@ -238,7 +244,7 @@ function pageFacts() {
  */
 function sampleBoxes(boxes) {
   const bar = document.querySelector(
-    '[data-part="title-band"], [data-part="settings-titlebar"], [data-part="setup-titlebar"]',
+    '[data-part="title-band"], [data-part="settings-titlebar"], [data-part="setup-titlebar"], [data-part="builder-toolbar"]',
   )
   const CONTENT =
     'button, a, input, select, textarea, label, img, video, canvas, iframe, svg, [role="button"], ' +

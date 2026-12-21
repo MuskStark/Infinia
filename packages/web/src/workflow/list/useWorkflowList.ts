@@ -5,12 +5,23 @@
 // read the same cache. Shared by the list page and the run panel page.
 import { useEffect, useRef, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import type { Api, ApiError } from '@infinia/v2-client'
+import { ApiError, type Api } from '@infinia/v2-client'
 import type { Run, RunList, Workflow, WorkflowList } from '@infinia/v2-protocol'
 
 import { useOptionalApi } from '../../chat/session/api.js'
 
 export const WORKFLOWS_QUERY_KEY = ['workflows'] as const
+
+/**
+ * Reading one workflow keeps the app's retry habit for transport failures,
+ * but never retries a 404: the workflow is gone, and retrying only holds the
+ * builder on a blank canvas for seconds before it falls back to the entry
+ * (ui-workflow R40).
+ */
+export const WORKFLOW_READ_RETRY = {
+  retry: (failureCount: number, error: unknown): boolean =>
+    !(error instanceof ApiError && error.status === 404) && failureCount < 3,
+}
 export const WORKFLOW_LATEST_RUN_KEY = 'workflow-latest-run'
 export const WORKFLOW_TEMPLATES_QUERY_KEY = ['workflow-templates'] as const
 export const WORKFLOW_RUNS_QUERY_KEY = 'workflow-runs'

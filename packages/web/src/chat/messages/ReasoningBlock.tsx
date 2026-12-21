@@ -208,15 +208,26 @@ export function ReasoningBlock({
             data-part="reasoning-pulse"
             className="flex flex-none items-center gap-0.5 text-[color:var(--text-3)]"
           >
-            <span className="h-1 w-1 rounded-full bg-current animate-bounce" />
-            <span className="h-1 w-1 rounded-full bg-current animate-bounce" style={{ animationDelay: '150ms' }} />
-            <span className="h-1 w-1 rounded-full bg-current animate-bounce" style={{ animationDelay: '300ms' }} />
+            {/* Card V-C (audit 1.11; Cherry ThinkingBlock.tsx:179-191 runs its
+                BeatLoader at speedMultiplier 0.8 ≈ 1.25s per bounce — the
+                dots stay 4px, only the pacing changes). */}
+            <span className="h-1 w-1 rounded-full bg-current animate-bounce" style={{ animationDuration: '1.25s' }} />
+            <span
+              className="h-1 w-1 rounded-full bg-current animate-bounce"
+              style={{ animationDelay: '150ms', animationDuration: '1.25s' }}
+            />
+            <span
+              className="h-1 w-1 rounded-full bg-current animate-bounce"
+              style={{ animationDelay: '300ms', animationDuration: '1.25s' }}
+            />
           </span>
         ) : null}
         {preview !== '' ? (
           <span
             data-part="reasoning-preview"
-            className="min-w-0 flex-1 truncate text-[length:var(--fs-13)] leading-5 text-[color:var(--text-3)]"
+            // Card V-C (audit 1.13; Cherry ThinkingBlock.tsx:188): a hard
+            // single-line cut, no ellipsis.
+            className="min-w-0 flex-1 overflow-hidden whitespace-nowrap text-[length:var(--fs-13)] leading-5 text-[color:var(--text-3)]"
           >
             {preview}
           </span>

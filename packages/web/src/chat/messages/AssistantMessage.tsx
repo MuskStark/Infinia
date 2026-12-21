@@ -47,7 +47,7 @@ export function AssistantFrameHeader({
   return (
     <div
       data-part="assistant-header"
-      className="group/header mb-0.5 flex items-center gap-2.5"
+      className="group/header mb-2 flex items-center gap-2.5"
     >
       <span className="flex size-[30px] flex-none select-none items-center justify-center overflow-hidden rounded-full">
         <AppLogo data-part="assistant-avatar" className="h-[30px] w-[30px]" />
@@ -102,7 +102,17 @@ export function AssistantMessage({ body, streaming = false }: AssistantMessagePr
     // Card U-C (Cherry MessagePartsRenderer.tsx:2273): the frame's rows stack
     // in a 4px-apart flex column (`gap-1`), so the segment carries no margin
     // of its own; the body's line height is Cherry markdown.css's 1.65.
-    <div data-part="assistant-message">
+    // Card V-C (audit 1.16, Cherry MessagePartsRenderer.tsx:224-234): while
+    // the turn streams the segment is flagged `data-streaming` and carries
+    // the block-appear entrance (chat-prefs.css; 300ms ease-out). The class
+    // exists only while streaming, so existing content never re-animates on
+    // re-render; reduced motion drops it. R152's word fade stays untouched —
+    // this animates the block container, the words keep theirs.
+    <div
+      data-part="assistant-message"
+      data-streaming={streaming ? 'true' : undefined}
+      className={streaming && !reducedMotion ? 'infinia-block-appear' : undefined}
+    >
       <div className="ml-10 text-[length:var(--fs-14)] leading-[1.65] text-[color:var(--text)]">
         {body}
         {streaming ? (

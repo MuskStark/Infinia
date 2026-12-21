@@ -10,6 +10,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { ActionBar, AssistantMeta } from './MessageFooter.js'
+import type { TokenUsage } from './TokenDetailsCard.js'
 import { initI18n } from '../../i18n/index.js'
 
 beforeAll(async () => {
@@ -160,6 +161,17 @@ describe('ActionBar button order and availability (specs/web R96)', () => {
     })
     expect(bar?.getAttribute('data-copied')).toBe('false')
   })
+
+  // Audit 1.1 (card V-C; Cherry MessageActionButton.tsx:20-27 uses the
+  // stronger hover fill). The old `--bg-muted` hover class must be REMOVED,
+  // not shadowed (equal-specificity weight ties keep the first class).
+  it('footer action hover uses the stronger --bg-hover fill (audit 1.1)', () => {
+    vi.stubGlobal('speechSynthesis', undefined)
+    render(<ActionBar role="user" text="hi" />)
+    const button = actionsOf()[0]
+    expect(button?.className).toContain('hover:bg-[color:var(--bg-hover)]')
+    expect(button?.className).not.toContain('hover:bg-[color:var(--bg-muted)]')
+  })
 })
 
 describe('AssistantMeta (specs/web R95)', () => {
@@ -187,6 +199,10 @@ describe('AssistantMeta (specs/web R95)', () => {
     expect(container.querySelector('[data-part="assistant-meta-duration"]')).toBeNull()
     expect(container.querySelector('[data-part="assistant-meta-tokens"]')?.textContent).toBe('1.2k Tokens')
     expect(container.querySelector('[data-part="assistant-meta-speed"]')?.textContent).toBe('4.2 Token/秒')
+    // Audit 1.4 (card V-C; Cherry's trigger row is leading-5): 20px meta line.
+    const meta = container.querySelector('[data-part="assistant-meta"]')
+    expect(meta?.className).toContain('leading-5')
+    expect(meta?.className).not.toContain('leading-none')
     cleanup()
     // Unknown speed (no settled duration): `N Tokens` alone, no separator.
     const { container: slow } = render(
@@ -199,5 +215,123 @@ describe('AssistantMeta (specs/web R95)', () => {
     const { container: bare } = render(<AssistantMeta outcome="stopped" activePart={null} />)
     expect(bare.querySelector('[data-part="assistant-meta-tokens"]')).toBeNull()
     expect(bare.querySelector('[data-part="assistant-meta-speed"]')).toBeNull()
+  })
+})
+
+/*
+ * Card V-C (specs/web R156 · E279, audit 1.3; Cherry MessageTokens.tsx:107-138
+ * + MessageTokenDetailsCard — measurements only): the settled meta readout is
+ * a hover-card trigger button (openDelay 200 / closeDelay 100; hover and
+ * keyboard focus open it); the 448px details card lists EXACTLY the fields
+ * the turn's usage carries — input / output / (when present) cached, the
+ * total (input+output, never folding cached in), model, duration, speed —
+ * and omits a field the turn lacks. The streaming state renders no trigger.
+ */
+describe('AssistantMeta token details hover card (specs/web R156, card V-C)', () => {
+  /** The E279 usage: input 120 / output 80 / cached 30, 4s, 20 tokens/s. */
+  const USAGE: TokenUsage = { inputTokens: 120, outputTokens: 80, cachedInputTokens: 30 }
+
+  /** `label/value` pairs of the rendered details rows, in order. */
+  function rowsOf(): string[][] {
+    return Array.from(document.querySelectorAll('[data-part="token-details-row"]')).map((row) => {
+      const [label, value] = row.querySelectorAll('span')
+      return [label?.textContent ?? '', value?.textContent ?? '']
+    })
+  }
+
+  function renderSettled(usage: TokenUsage = USAGE, tokensPerSecond: number | undefined = 20): void {
+    render(
+      <AssistantMeta
+        outcome="completed"
+        activePart={null}
+        tokensText="80 Tokens"
+        tokensPerSecond={tokensPerSecond}
+        usage={usage}
+        modelLabel="DeepSeek V4 Flash"
+        durationMs={4000}
+      />,
+    )
+  }
+
+  it('the settled tokens readout is a trigger button with the Cherry trigger classes', () => {
+    renderSettled()
+    const trigger = document.querySelector('[data-part="assistant-meta-tokens"]')
+    expect(trigger?.tagName).toBe('BUTTON')
+    expect(trigger?.className).toContain('cursor-pointer')
+    expect(trigger?.className).toContain('hover:text-[color:var(--text)]')
+    expect(trigger?.className).toContain('focus-visible:text-[color:var(--text)]')
+    // The readout lives inside the trigger: value + separator + speed span.
+    expect(document.querySelector('[data-part="assistant-meta-tokens-value"]')?.textContent).toBe('80 Tokens')
+    expect(document.querySelector('[data-part="assistant-meta-speed"]')?.textContent).toBe('20 Token/秒')
+    expect(document.querySelector('[data-part="token-details-card"]')).toBeNull()
+    expect(trigger?.getAttribute('aria-describedby')).toBeNull()
+  })
+
+  it('focus opens the details card (E279): rows exactly 输入/输出/缓存/总计/模型/时长/速度', () => {
+    vi.useFakeTimers()
+    renderSettled()
+    const trigger = document.querySelector('[data-part="assistant-meta-tokens"]')
+    if (trigger === null) throw new Error('trigger missing')
+    fireEvent.focus(trigger)
+    act(() => {
+      vi.advanceTimersByTime(250) // openDelay 200 + margin
+    })
+    const card = document.querySelector('[data-part="token-details-card"]')
+    if (card === null) throw new Error('details card missing after focus')
+    // Cherry's content geometry: 448px wide, flush padding.
+    expect(card.className).toContain('w-[28rem]')
+    expect(card.className).toContain('p-0')
+    // aria-describedby wiring while open (Cherry's contentId pattern).
+    expect(trigger.getAttribute('aria-describedby')).toBe(card.id)
+    // No invented fields: exactly the seven E279 rows, in this order.
+    expect(rowsOf()).toEqual([
+      ['输入', '120'],
+      ['输出', '80'],
+      ['缓存', '30'],
+      ['总计', '200'],
+      ['模型', 'DeepSeek V4 Flash'],
+      ['时长', '4 秒'],
+      ['速度', '20 Token/秒'],
+    ])
+    // Blur closes it again after the close delay.
+    fireEvent.blur(trigger)
+    act(() => {
+      vi.advanceTimersByTime(150) // closeDelay 100 + margin
+    })
+    expect(document.querySelector('[data-part="token-details-card"]')).toBeNull()
+    expect(trigger.getAttribute('aria-describedby')).toBeNull()
+  })
+
+  it('omits a field the turn lacks — no cached row without cachedInputTokens', () => {
+    vi.useFakeTimers()
+    // No cached breakdown, no speed, no duration: those rows stay out.
+    render(
+      <AssistantMeta
+        outcome="completed"
+        activePart={null}
+        tokensText="80 Tokens"
+        usage={{ inputTokens: 120, outputTokens: 80 }}
+        modelLabel="DeepSeek V4 Flash"
+      />,
+    )
+    const trigger = document.querySelector('[data-part="assistant-meta-tokens"]')
+    if (trigger === null) throw new Error('trigger missing')
+    fireEvent.focus(trigger)
+    act(() => {
+      vi.advanceTimersByTime(250)
+    })
+    // Cached row gone, no placeholder dashes; speed and duration stay out too.
+    expect(rowsOf()).toEqual([
+      ['输入', '120'],
+      ['输出', '80'],
+      ['总计', '200'],
+      ['模型', 'DeepSeek V4 Flash'],
+    ])
+  })
+
+  it('the streaming meta state does not render a trigger', () => {
+    render(<AssistantMeta outcome="streaming" activePart="text" usage={USAGE} tokensText="80 Tokens" />)
+    expect(document.querySelector('[data-part="assistant-meta-tokens"]')).toBeNull()
+    expect(document.querySelector('[data-part="assistant-status-text"]')?.textContent).toBe('正在回复…')
   })
 })

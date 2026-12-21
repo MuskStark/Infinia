@@ -31,6 +31,8 @@
   --success-soft: #e3f5ec;
   --danger: #d9483b;
   --danger-soft: #fbe7e5;
+  --warning: oklch(0.77 0.165 71); /* Cherry amber-500, providers.css:19 */
+  --warning-soft: oklch(0.99 0.021 95); /* Cherry amber-50, status-legacy.css:32 */
   --violet: #7c6be8;
   --violet-soft: #eceafb;
 
@@ -87,6 +89,8 @@
   --success-soft: #15301f;
   --danger: #f0756a;
   --danger-soft: #3c1c19;
+  --warning: oklch(0.83 0.164 84); /* Cherry amber-400, providers.css:102 */
+  --warning-soft: oklch(0.41 0.105 46); /* Cherry amber-900, status-legacy.css:65 */
   --violet: #a396f2;
   --violet-soft: #27224a;
 

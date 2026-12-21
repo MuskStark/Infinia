@@ -66,7 +66,10 @@ export interface NavItemData {
  */
 export const NAV_ITEMS: readonly NavItemData[] = [
   { id: 'sessions', to: '/', labelKey: 'app.nav.sessions', icon: 'sessions', group: 'main', match: 'exact' },
-  { id: 'workflows', to: '/workflows', labelKey: 'app.nav.workflows', icon: 'workflows', group: 'main', match: 'exact' },
+  // 「工作流」 opens the last canvas (ui-workflow R40). The entry lives at
+  // `/flow` and resolves to a `/workflows/…` route, so the item stays lit
+  // from the entry through the canvas it opens.
+  { id: 'workflows', to: '/flow', labelKey: 'app.nav.workflows', icon: 'workflows', group: 'main', match: 'prefix', matchBase: '/workflows' },
   { id: 'agents', to: null, labelKey: 'app.nav.agents', icon: 'agents', group: 'main', match: 'exact' },
   { id: 'store', to: '/store', labelKey: 'app.nav.store', icon: 'store', group: 'main', match: 'exact' },
   // R124 (card U21): the tools page — lists the MCP Apps the user can open

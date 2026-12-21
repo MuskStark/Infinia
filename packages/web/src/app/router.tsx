@@ -42,6 +42,8 @@ import { getStartupVerdict } from '../startup/verdict.js'
 import { WorkflowsPage } from '../workflow/list/WorkflowsPage.js'
 import { RunForm } from '../workflow/form/RunFormDialog.js'
 import { WorkflowRunPage } from '../workflow/run/WorkflowRunPage.js'
+import { WorkflowBuilder } from '../workflow/builder/WorkflowBuilder.js'
+import { FlowEntry } from '../workflow/FlowEntry.js'
 import { SchedulesPage } from '../workflow/schedule/SchedulesPage.js'
 import { AppShell } from './shell.js'
 import { PageScroll } from './PageScroll.js'
@@ -51,7 +53,10 @@ export interface RoutePaths {
   home: '/'
   session: '/sessions/$id'
   workflows: '/workflows'
+  /** The 「工作流」 entry: opens the last canvas directly (ui-workflow R40). */
+  flow: '/flow'
   workflow: '/workflows/$id'
+  workflowBuilder: '/workflows/$id/builder'
   schedules: '/schedules'
   extensions: '/extensions'
   store: '/store'
@@ -66,7 +71,9 @@ export const routes: RoutePaths = {
   home: '/',
   session: '/sessions/$id',
   workflows: '/workflows',
+  flow: '/flow',
   workflow: '/workflows/$id',
+  workflowBuilder: '/workflows/$id/builder',
   schedules: '/schedules',
   extensions: '/extensions',
   store: '/store',
@@ -151,6 +158,29 @@ function WorkflowRoute() {
       </DialogHost>
     </ToastHost>
   )
+}
+
+/**
+ * The workflow builder (card E2). The page toasts refusals and save errors
+ * and opens the draft-recovery / delete confirms, so the route carries its
+ * own ToastHost + DialogHost for bare previews — a nested host is a no-op in
+ * the real app where one is already mounted above.
+ */
+function WorkflowBuilderRoute() {
+  const { t } = useTranslation()
+  return (
+    <ToastHost labels={{ close: t('app.common.close') }}>
+      <DialogHost>
+        <WorkflowBuilderRoutePage />
+      </DialogHost>
+    </ToastHost>
+  )
+}
+
+function WorkflowBuilderRoutePage() {
+  const params = useParams({ strict: false })
+  const id = typeof params.id === 'string' && params.id !== '' ? params.id : ''
+  return <WorkflowBuilder workflowId={id} />
 }
 
 /**
@@ -295,12 +325,29 @@ function buildRouteTree() {
     errorComponent: RouteErrorPage,
   })
 
+  // ui-workflow R40: the rail's 「工作流」 lands on the canvas, not the list.
+  const flowRoute = createRoute({
+    getParentRoute: () => shellLayoutRoute,
+    path: routes.flow,
+    component: FlowEntry,
+    errorComponent: RouteErrorPage,
+  })
+
   const workflowRoute = createRoute({
     getParentRoute: () => shellLayoutRoute,
     path: routes.workflow,
     // F3.2: the real run panel (step cards, approvals, history) replaces the
     // skeleton placeholder.
     component: WorkflowRoute,
+    errorComponent: RouteErrorPage,
+  })
+
+  const workflowBuilderRoute = createRoute({
+    getParentRoute: () => shellLayoutRoute,
+    path: routes.workflowBuilder,
+    // Card E2: the rebuilt builder — the list page's row click and 编辑 chip
+    // land here, the run panel's 编辑 button navigates here.
+    component: WorkflowBuilderRoute,
     errorComponent: RouteErrorPage,
   })
 
@@ -389,7 +436,9 @@ function buildRouteTree() {
     homeRoute,
     sessionRoute,
     workflowsRoute,
+    flowRoute,
     workflowRoute,
+    workflowBuilderRoute,
     schedulesRoute,
     extensionsRoute,
     storeRoute,

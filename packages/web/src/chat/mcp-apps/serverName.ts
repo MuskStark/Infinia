@@ -10,14 +10,26 @@ import type { Api } from '@infinia/v2-client'
 
 import { useMcpApps } from './context.js'
 
+/** The localized display names of the built-in servers the UI renames. */
+export interface BuiltinServerNames {
+  readonly excel: string
+  readonly qrsync: string
+  readonly email: string
+}
+
 /**
  * The name the interface shows for a server: its own, except the built-in
- * Excel splitter, which is named in the UI language — the「＋」menu, the tools
+ * servers that are named in the UI language — the「＋」menu, the tools
  * page rail and the card header then agree (on the real host the card read
- * "Excel Splitter" next to a「Excel 拆分」row).
+ * "Excel Splitter" next to a「Excel 拆分」row). The qrsync Offline Transfer
+ * server is named the same way (specs/qrsync 接口).
  */
-export function serverDisplayName(server: { readonly id: string; readonly transport: string; readonly name: string }, builtinExcelName: string): string {
-  return server.transport === 'builtin' && server.id === 'excel' ? builtinExcelName : server.name
+export function serverDisplayName(server: { readonly id: string; readonly transport: string; readonly name: string }, builtinNames: BuiltinServerNames): string {
+  if (server.transport !== 'builtin') return server.name
+  if (server.id === 'excel') return builtinNames.excel
+  if (server.id === 'qrsync') return builtinNames.qrsync
+  if (server.id === 'email') return builtinNames.email
+  return server.name
 }
 
 /** Display name of the owning server; falls back to the id until the list loads. */
@@ -29,7 +41,12 @@ export function useServerName(api: Api | null, serverId: string): string {
     queryFn: async () => (await api?.mcp.listMcpServers()) ?? { items: [], nextCursor: null },
   })
   const server = query.data?.items.find((candidate) => candidate.id === serverId)
-  return server === undefined ? serverId : serverDisplayName(server, t('app.chat.mcpApps.excelAppName'))
+  return server === undefined ? serverId : serverDisplayName(server, builtinNamesOf(t))
+}
+
+/** The built-ins' names from the i18n segment. */
+function builtinNamesOf(t: (key: string) => string): BuiltinServerNames {
+  return { excel: t('app.chat.mcpApps.excelAppName'), qrsync: t('app.chat.mcpApps.qrsyncAppName'), email: t('app.chat.mcpApps.emailAppName') }
 }
 
 /** Cache key of the servers list the card helpers read. */

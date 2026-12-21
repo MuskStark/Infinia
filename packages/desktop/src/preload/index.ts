@@ -4,6 +4,7 @@ import type {
   BackendStatePayload,
   BootstrapResponse,
   CapabilitiesResponse,
+  CaptureFrameResponse,
   InfiniaDesktopBridge,
   IpcResult,
   PickDirectoryResponse,
@@ -35,6 +36,7 @@ export const CHANNELS = {
   pickFiles: 'platform:pickFiles',
   pickDirectory: 'platform:pickDirectory',
   pickFilePath: 'platform:pickFilePath',
+  captureFrame: 'platform:captureFrame',
   openExternal: 'platform:openExternal',
   revealInFolder: 'platform:revealInFolder',
   copyText: 'platform:copyText',
@@ -226,6 +228,7 @@ export function createDesktopBridge(ipc: IpcRendererLike): InfiniaDesktopBridge 
       const response = await call<PickFilePathResponse>(CHANNELS.pickFilePath, opts ?? {})
       return response.path
     },
+    captureFrame: () => call<CaptureFrameResponse>(CHANNELS.captureFrame, {}),
     openExternal: async (url) => {
       await callEmpty(CHANNELS.openExternal, { url })
     },

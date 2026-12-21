@@ -4,7 +4,7 @@
 // every mutation invalidates the list (and the affected detail) so the next
 // render refetches the server truth.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { ApiError } from '@infinia/v2-client'
+import type { Api, ApiError } from '@infinia/v2-client'
 import type { ChatSettings, Session, SessionList, SettingsDocument, UpdateSessionBody, Workspace } from '@infinia/v2-protocol'
 
 import { useApi } from './api.js'
@@ -21,12 +21,33 @@ export function sessionQueryKey(sessionId: string): readonly [string, string] {
  * The session list for the list bar. `archived: true` asks the server to
  * include archived sessions — the bar's 已归档 filter works on the full
  * list locally (R29: omitting the flag returns unarchived sessions only).
+ *
+ * X-V real-render fix (2026-12-16): the server pages `GET /sessions`
+ * (50 per page by default, specs/http route table) and this query used to
+ * take only the FIRST page — a host with more than 50 sessions silently
+ * hid the older ones from the bar and left the R164 全量列表 premise and
+ * the R165 120-row sidebar threshold unreachable in the real app. The
+ * fetcher follows `nextCursor` until the envelope is exhausted (the page
+ * cap guards against a looping cursor); the hook still returns ONE
+ * `SessionList`, so every consumer (sidebar grouping, pin/sort, tab bar)
+ * is unchanged.
  */
+const SESSIONS_MAX_PAGES = 100
+
+export async function fetchAllSessions(api: Api, signal: AbortSignal): Promise<SessionList> {
+  let page = await api.sessions.listSessions({ archived: true }, { signal })
+  for (let pages = 1; page.nextCursor != null && pages < SESSIONS_MAX_PAGES; pages += 1) {
+    const next = await api.sessions.listSessions({ archived: true, cursor: page.nextCursor }, { signal })
+    page = { items: [...page.items, ...next.items], nextCursor: next.nextCursor }
+  }
+  return page
+}
+
 export function useSessionsQuery() {
   const api = useApi()
   return useQuery<SessionList, ApiError>({
     queryKey: SESSIONS_QUERY_KEY,
-    queryFn: ({ signal }) => api.sessions.listSessions({ archived: true }, { signal }),
+    queryFn: ({ signal }) => fetchAllSessions(api, signal),
   })
 }
 

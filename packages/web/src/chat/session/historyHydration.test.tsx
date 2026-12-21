@@ -18,7 +18,12 @@ import type { Event } from '@infinia/v2-client'
 import { initI18n } from '../../i18n/index.js'
 import { renderChatRoute, TEST_BASE_URL, type FetchHandler } from '../../test/chatHarness.js'
 import { chatWorld, makeSession } from '../../test/chatWorld.js'
-import { ingestEvent, resetSessionViews, sessionViewIsHydrated } from './viewStore.js'
+import {
+  ingestEvent,
+  resetSessionViews,
+  sessionViewIsHydrated,
+  useSessionViewStoreForTests,
+} from './viewStore.js'
 import type { EventStreamConnect, EventStreamConnectOptions } from './stream.js'
 
 beforeAll(async () => {
@@ -181,6 +186,31 @@ describe('history hydration on session open (specs/web R24)', () => {
     await harness.unmount()
   })
 
+  it('tells the page once per replay slice, not once per frame', async () => {
+    // Every store notification is a synchronous render of the page: a long
+    // history that notified per frame froze the UI for the whole replay.
+    const long: Event[] = [turnStartedWithInput('s_01', 1, 't_long', '长对话')]
+    for (let seq = 2; seq <= 400; seq += 1) long.push(messageDelta('s_01', seq, 't_long', 'm_long', `第${seq}段。`))
+    long.push(turnCompleted('s_01', 401, 't_long'))
+    const pump = replayAwarePump(long)
+    const world = chatWorld({ sessions: [SESSION], detail: SESSION })
+    const harness = renderChatRoute('/sessions/s_01', { handler: world.handler, connect: pump.connect })
+    await messageList(SESSION.title)
+    let notifications = 0
+    useSessionViewStoreForTests('s_01').subscribe(() => {
+      notifications += 1
+    })
+
+    pump.releaseReplay()
+    expect(await screen.findByText('长对话')).toBeTruthy()
+    await waitFor(() => {
+      expect(sessionViewIsHydrated('s_01')).toBe(true)
+    })
+    expect(notifications).toBeLessThanOrEqual(3)
+    expect(document.body.textContent).toContain('第400段。')
+    await harness.unmount()
+  })
+
   it('merges replayed history with live events by seq (live first)', async () => {
     const pump = replayAwarePump(HISTORY)
     const world = chatWorld({ sessions: [SESSION], detail: SESSION })
@@ -203,7 +233,7 @@ describe('history hydration on session open (specs/web R24)', () => {
           element !== null && element.tagName === 'P' && element.textContent === '正在处理。',
       ),
     ).toBeTruthy()
-    expect(screen.getByText('帮我看看这段日志')).toBeTruthy()
+    await screen.findByText('帮我看看这段日志')
     // The timeline folds in seq order: the replayed turn renders BEFORE the
     // live turn even though its frames arrived later.
     const users = document.querySelectorAll('[data-part="user-message"]')
@@ -291,13 +321,16 @@ describe('history hydration on session open (specs/web R24)', () => {
   })
 
   it('retries a replay whose connection died before the boundary', async () => {
-    // The page stays open; the first request fails, the next one succeeds.
+    // The page stays open; the first REPLAY request fails, the next one
+    // succeeds. Only per-session connections count as replay attempts — the
+    // app-wide pump connection opens alongside and is not a replay.
     const world = chatWorld({ sessions: [SESSION], detail: SESSION })
-    let attempts = 0
+    let replayAttempts = 0
     const pump = replayAwarePump(HISTORY)
     const failingOnce: EventStreamConnect = (options) => {
-      attempts += 1
-      if (attempts === 1) {
+      if (options.sessionId === undefined) return pump.connect(options)
+      replayAttempts += 1
+      if (replayAttempts === 1) {
         return (async function* () {
           yield turnStartedWithInput('s_01', 1, 't_h1', '帮我看看这段日志')
           throw new Error('connection reset')
@@ -309,7 +342,7 @@ describe('history hydration on session open (specs/web R24)', () => {
     await messageList(SESSION.title)
     await waitFor(
       () => {
-        expect(attempts).toBe(2)
+        expect(replayAttempts).toBe(2)
       },
       { timeout: 3000 },
     )

@@ -100,9 +100,11 @@ describe('ChatComposer reads general.sendKey', () => {
       sessionId: 's_01',
       handler: composerWorld({ settings: modEnterSettings }),
     })
-    // Wait for the settings query to land (the composer is enabled meanwhile).
+    // Wait for the settings to be APPLIED (the send shortcut names ⌘/Ctrl): the
+    // request being issued is not enough — the composer sends on Enter until
+    // the response lands, which a slow runner exposes.
     await vi.waitFor(() => {
-      expect(harness.requests.some((r) => r.url.pathname === '/api/v1/settings')).toBe(true)
+      expect(document.querySelector('[aria-label*="Ctrl+Enter"], [aria-label*="⌘+Enter"]')).not.toBeNull()
     })
     const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
     textarea().dispatchEvent(event)

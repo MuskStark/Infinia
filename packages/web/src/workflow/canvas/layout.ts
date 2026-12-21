@@ -166,6 +166,8 @@ function withPosition(node: WorkflowGraphNode, position: WorkflowGraphPosition):
       return { ...node, position }
     case 'tool':
       return { ...node, position }
+    case 'llm':
+      return { ...node, position }
     case 'condition':
       return { ...node, position }
     case 'note':

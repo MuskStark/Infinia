@@ -17,7 +17,8 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogH
 import { SandboxPicker } from '../../chat/header/SandboxPicker.js'
 import { useOptionalApi } from '../../chat/session/api.js'
 import { fieldResult, initialFieldState, startInputs, type FieldState } from './fields.js'
-import { problemText, WorkflowInputFields } from './WorkflowInputFields.js'
+import { RunFormFields } from './RunFormFields.js'
+import { problemText } from './WorkflowInputFields.js'
 
 export interface RunFormProps {
   workflow: Workflow
@@ -96,7 +97,7 @@ export function RunForm({ workflow, onStarted, onClose, api: apiProp }: RunFormP
             <DialogDescription>{t('app.workflow.form.subtitle')}</DialogDescription>
           </DialogHeader>
           <div className="mt-1 flex flex-col">
-            <WorkflowInputFields fields={fields} states={states} errors={errors} update={update} />
+            <RunFormFields workflow={workflow} states={states} errors={errors} update={update} />
             <div data-part="run-form-row" data-field="sandbox" className="grid grid-cols-[150px_1fr] items-start gap-3 border-b border-[color:var(--border)] py-3">
               <div className="pt-1.5">
                 <span className="text-[length:var(--fs-13)] font-medium text-[color:var(--text-2)]">

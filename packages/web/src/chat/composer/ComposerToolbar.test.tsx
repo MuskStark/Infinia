@@ -130,9 +130,14 @@ describe('Composer toolbar (specs/web R99)', () => {
   it('empty draft disables the send chip; running swaps it for the stop round button', () => {
     const onStop = vi.fn()
     const { rerender } = render(<Composer {...base} value="" onStop={onStop} />)
-    expect((screen.getByRole('button', { name: '发送' }) as HTMLButtonElement).disabled).toBe(true)
+    // Card V-A (Cherry SendMessageButton.tsx:22-29 + 40-43): the empty chip is
+    // aria-disabled (still clickable → surfaces the reason), never `disabled`,
+    // and its accessible name carries the active shortcut (发送（Enter）).
+    const send = screen.getByRole('button', { name: '发送（Enter）' }) as HTMLButtonElement
+    expect(send.getAttribute('aria-disabled')).toBe('true')
+    expect(send.hasAttribute('disabled')).toBe(false)
     rerender(<Composer {...base} value="内容" onStop={onStop} status="running" />)
-    expect(screen.queryByRole('button', { name: '发送' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '发送（Enter）' })).toBeNull()
     const stop = screen.getByRole('button', { name: '停止' })
     // Cherry's CirclePause: a round red icon button.
     expect(stop.className).toContain('text-[color:var(--danger)]')
