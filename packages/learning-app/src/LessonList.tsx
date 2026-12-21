@@ -12,11 +12,13 @@ export interface LessonListProps {
   dict: Dictionary
   /** A row click hands the lesson and the active kind to the detail screen. */
   onOpen(lesson: LessonView, kind: LessonKind): void
+  /** Bumped by the host screen when the App becomes fully configured; the list loads again. */
+  reloadKey?: number
 }
 
 /** 02 / 课程列表 (specs/happylearning R11–R12, 界面): a read-only, 16-per-page browser
  * for the two kinds. A failing load reports and keeps the rows already on screen. */
-export function LessonList({ dict, onOpen }: LessonListProps): ReactNode {
+export function LessonList({ dict, onOpen, reloadKey }: LessonListProps): ReactNode {
   const bridge = useLearningBridge()
   const [kind, setKind] = useState<LessonKind>('major')
   const [page, setPage] = useState(1)
@@ -39,10 +41,11 @@ export function LessonList({ dict, onOpen }: LessonListProps): ReactNode {
     [bridge, dict],
   )
 
-  // The kind and the page are the only fetch triggers; the effect keeps one path.
+  // The kind, the page and the host's "configured now" signal are the fetch
+  // triggers; the effect keeps one path.
   useEffect(() => {
     void load(kind, page)
-  }, [load, kind, page])
+  }, [load, kind, page, reloadKey])
 
   function switchKind(next: LessonKind): void {
     if (next === kind) return

@@ -57,10 +57,18 @@ export function LearningApp(): ReactNode {
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState<string | null>(null)
 
+  const [listReloadKey, setListReloadKey] = useState(0)
+  const wasReadyRef = useRef(false)
+
   const reloadStatus = useCallback(async (): Promise<ConfigStatusView> => {
     const answer = await client.configGet()
     const next = answer.ok ? asConfigStatus(answer.data) : EMPTY_STATUS
     setStatus(next)
+    // Once the App becomes fully configured the list loads again: its first
+    // load answered 尚未配置 and nothing else would ask (found on the real host).
+    const ready = next.configured && next.passkeyConfigured
+    if (ready && !wasReadyRef.current) setListReloadKey((key) => key + 1)
+    wasReadyRef.current = ready
     return next
   }, [client])
 
@@ -155,7 +163,7 @@ export function LearningApp(): ReactNode {
           )}
           {/* The list stays mounted under the detail so paging survives 返回列表. */}
           <div hidden={openLesson !== null}>
-            <LessonList dict={dict} onOpen={openDetail} />
+            <LessonList dict={dict} onOpen={openDetail} reloadKey={listReloadKey} />
           </div>
           {openLesson !== null ? (
             <LessonDetail

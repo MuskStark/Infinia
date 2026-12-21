@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LearningApp } from './App.js'
 import { dictionary } from './i18n.js'
 import type { ToolResult } from './bridge/result.js'
-import { CONFIGURED, fail, ok, PROGRESS_DATA } from './TestSupport.js'
+import { CONFIGURED, fail, LESSONS_PAGE, ok, PROGRESS_DATA } from './TestSupport.js'
 
 const dict = dictionary('zh')
 
@@ -102,6 +102,28 @@ describe('LearningApp', () => {
     expect(namesCalled()).not.toContain('learning_progress')
     expect(namesCalled()).not.toContain('learning_lesson')
     expect(screen.getAllByText('0.0 / 0.0 学时').length).toBe(2)
+  })
+
+  it('once the PASSKEY makes the App fully configured, the list loads again (real host 2026-12-22)', async () => {
+    // Found on the published build: the list's first answer was 尚未配置 and
+    // nothing asked again after the PASSKEY was saved.
+    let passkeyConfigured = false
+    responders = {
+      learning_config_get: () => ok({ configured: true, baseUrl: CONFIGURED.baseUrl, passkeyConfigured }),
+      learning_lessons: () => (passkeyConfigured ? ok({ ...LESSONS_PAGE }) : fail('LEARNING_NOT_CONFIGURED')),
+      learning_passkey_set: () => {
+        passkeyConfigured = true
+        return ok({ passkeyConfigured: true })
+      },
+      learning_progress: () => ok(PROGRESS_DATA),
+    }
+    renderShell()
+    expect((await screen.findByRole('alert')).textContent).toContain(dict['errors.notConfigured'])
+    const input = screen.getByLabelText(dict['config.passkey']) as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'a=b; m0biletoken=t' } })
+    fireEvent.click(screen.getByRole('button', { name: dict['config.savePasskey'] }))
+    expect(await screen.findByText(LESSONS_PAGE.items[0]?.name ?? 'missing row')).toBeTruthy()
+    expect(namesCalled().filter((name) => name === 'learning_lessons').length).toBe(2)
   })
 
   it('a failed refresh reports the code and keeps the numbers already on screen', async () => {

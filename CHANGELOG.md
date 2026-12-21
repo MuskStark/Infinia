@@ -6,6 +6,14 @@ entries. Sections are generated from Conventional-Commits release history by
 (one `## X.Y.Z (YYYY-MM-DD)` block per release, newest first); the execution
 plan remains the source of truth for scope.
 
+## 0.2.0-alpha.5 (2026-12-21) — Alpha 5
+
+This is Alpha 5 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
+
+### Fixes
+
+- learning-app: load the course list again once the App becomes configured (224937f6)
+
 ## 0.2.0-alpha.4 (2026-12-21) — Alpha 4
 
 This is Alpha 4 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
