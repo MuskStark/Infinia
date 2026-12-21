@@ -32,6 +32,7 @@
     "@cherrystudio/provider-registry": "0.9.0",
     "@infinia/v2-agent": "workspace:*",
     "@infinia/v2-protocol": "workspace:*",
+    "@infinia/v2-qrsync-protocol": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "ai": "6.0.193",
     "better-sqlite3": "^13.2.0",

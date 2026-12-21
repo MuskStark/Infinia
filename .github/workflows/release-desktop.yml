@@ -268,7 +268,10 @@ jobs:
       - name: Smoke-boot the packaged backend
         shell: bash
         run: |
-          cd packages/desktop/build/host
+          # Booted from OUTSIDE the checkout: in place, a package the staging
+          # forgot resolves through the checkout's own node_modules and hides.
+          cp -R packages/desktop/build/host "$RUNNER_TEMP/infinia-host"
+          cd "$RUNNER_TEMP/infinia-host"
           export INFINIA_TOKEN=smoke-token
           export INFINIA_WEB_DIR="$PWD/web/dist"
           export XDG_DATA_HOME="$RUNNER_TEMP/smoke-data"
@@ -278,6 +281,12 @@ jobs:
             sleep 1
           done | tee servers.json
           for id in excel email qrsync; do grep -q "\"id\":\"$id\",\"name\":\"[^\"]*\",\"transport\":\"builtin\",\"enabled\":true,\"status\":\"connected\"" servers.json || exit 1; done
+          # Each built-in tool's interface, read through the host (the packaged App bundles).
+          for uri in excel:ui://excel/splitter email:ui://email/app qrsync:ui://qrsync/app; do
+            curl -sf -H "authorization: Bearer smoke-token" -H 'content-type: application/json' \
+              -d "{\"uri\":\"${uri#*:}\"}" "http://127.0.0.1:24058/api/v1/mcp/servers/${uri%%:*}/resources/read" \
+              | grep -q '"mimeType":"text/html;profile=mcp-app"' || exit 1
+          done
 
       - name: Collect artifacts
         shell: bash

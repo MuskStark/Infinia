@@ -6,6 +6,18 @@ entries. Sections are generated from Conventional-Commits release history by
 (one `## X.Y.Z (YYYY-MM-DD)` block per release, newest first); the execution
 plan remains the source of truth for scope.
 
+## 0.2.0-alpha.3 (2026-12-21) — Alpha 3
+
+This is Alpha 3 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
+
+### Fixes
+
+- adapters: declare the protocol library the built-in Offline Transfer imports (37b3df84)
+
+### Internal
+
+- release: boot the packaged backend outside the checkout and read each App (c03b6b84)
+
 ## 0.2.0-alpha.2 (2026-12-21) — Alpha 2
 
 This is Alpha 2 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.

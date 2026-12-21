@@ -1,6 +1,6 @@
 {
   "name": "@infinia/v2-desktop",
-  "version": "0.2.0-alpha.2",
+  "version": "0.2.0-alpha.3",
   "description": "Infinia desktop shell (Electron main process, preload, packaging).",
   "type": "module",
   "private": true,
