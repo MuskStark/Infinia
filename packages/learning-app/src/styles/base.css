@@ -1,0 +1,202 @@
+/* Learning Progress App (specs/happylearning 界面) — base: root shell, text, form fields,
+   buttons and the kind toggle. Colours, shadows and font sizes are tokens from ./tokens.css;
+   every class is prefixed `ln-` and defined in one sheet. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+}
+
+body {
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-13);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Root ─────────────────────────────────────────────────────────────────── */
+
+/* The card can be ~900 px wide and ~640 px tall: the shell fills the viewport and the
+   content area scrolls internally. */
+.ln {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  color: var(--text);
+}
+
+.ln-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+}
+
+/* ── Text ─────────────────────────────────────────────────────────────────── */
+
+.ln-title {
+  margin: 0 0 10px;
+  font-size: var(--fs-18);
+  font-weight: 600;
+}
+
+.ln-hint {
+  margin: 6px 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+}
+
+.ln-mut {
+  color: var(--text-3);
+}
+
+.ln-grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Inputs ───────────────────────────────────────────────────────────────── */
+
+.ln-input,
+.ln-file {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.ln-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+}
+
+.ln-input::placeholder {
+  color: var(--text-3);
+}
+
+.ln-input:focus-visible,
+.ln-file:focus-visible {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  outline: none;
+}
+
+/* The config file picker: a native file input drawn like the small buttons. */
+.ln-file {
+  height: 28px;
+  padding: 2px 8px;
+  font-size: var(--fs-12);
+  cursor: pointer;
+}
+
+.ln-file::file-selector-button {
+  margin-right: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-12);
+  cursor: pointer;
+}
+
+/* ── Buttons ──────────────────────────────────────────────────────────────── */
+
+.ln-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ln-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.ln-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ln-btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.ln-btn-primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(0.96);
+}
+
+.ln-btn-sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--fs-12);
+}
+
+.ln-btn:focus-visible {
+  border-radius: var(--r-sm);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Kind toggle (专业 / 选修) ─────────────────────────────────────────────── */
+
+.ln-seg {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+}
+
+.ln-seg-btn {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ln-seg-btn.is-on {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ln-seg-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

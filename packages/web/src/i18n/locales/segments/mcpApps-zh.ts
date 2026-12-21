@@ -18,6 +18,7 @@ const mcpAppsZh = {
   'app.chat.mcpApps.excelAppName': 'Excel 拆分',
   'app.chat.mcpApps.qrsyncAppName': '离线传输',
   'app.chat.mcpApps.emailAppName': '邮件中心',
+  'app.chat.mcpApps.learningAppName': '学习进度',
   'app.chat.mcpApps.emptyCallLog': '本次打开期间没有调用',
   'app.chat.mcpApps.builtinBadge': '内置',
   'app.chat.mcpApps.builtinDeleteHint': '内置服务器不可删除',

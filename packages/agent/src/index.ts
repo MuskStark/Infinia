@@ -218,6 +218,13 @@ export * from './excel/index.js'
 // built-in email server's tools. Same barrel pattern as the excel engine.
 export * from './mail/index.js'
 
+// Learning domain engine (specs/happylearning S-29, R1–R16): the read-only
+// Learning Progress rules — config validation, PASSKEY normalization, request
+// building, response parsing and error classification. Pure core; the fetch
+// adapter and the built-in MCP server arrive in their own cards. Same barrel
+// pattern as the excel and mail engines.
+export * from './learning/index.js'
+
 // Workflow graph domain (S-10, card R2.8a): diagnostics, the template
 // engine, graph validation, the step-plan compiler and the import/export
 // document parser. The execution engine, approval pause and the `workflow`

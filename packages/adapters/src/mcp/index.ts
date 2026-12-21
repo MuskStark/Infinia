@@ -91,3 +91,32 @@ export type {
 export { createQrsyncBuiltinDefinition, QRSYNC_RESOURCE_URI, QRSYNC_SERVER_ID } from './builtin/qrsync-server.js'
 export type { QrsyncBuiltinOptions } from './builtin/qrsync-server.js'
 export { qrsyncReachesOutside } from './builtin/qrsync-handlers.js'
+
+// specs/happylearning (S-29): the built-in `learning` MCP server — the
+// read-only Learning Progress viewer: config and sealed-PASSKEY management
+// (app-only, the model never handles the PASSKEY), progress, the course
+// list and the course detail over the `LearningPort`. The generic plumbing
+// names (`ok`, `parseArguments`, `uiMeta`) stay on the email section; the
+// learning-specific ones export here.
+export {
+  createLearningBuiltinDefinition,
+  handleLearningTool,
+  LEARNING_APP_MIME,
+  LEARNING_CONFIG_KEY,
+  LEARNING_PASSKEY_KEY,
+  LEARNING_RESOURCE_URI,
+  LEARNING_SERVER_ID,
+  LEARNING_TOOLS,
+  LearningToolError,
+  learningErrorResult,
+  learningReachesOutside,
+  sdkToolOf,
+} from './builtin/learning/index.js'
+export type { LearningToolContext } from './builtin/learning/index.js'
+export type {
+  LearningBuiltinOptions,
+  LearningShellErrorCode,
+  LearningToolAnnotations,
+  LearningToolDefinition,
+  LearningToolInputSchema,
+} from './builtin/learning/index.js'

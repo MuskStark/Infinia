@@ -20,18 +20,20 @@ import type { Logger } from '@infinia/v2-protocol'
  * chat) and warns once.
  */
 
-export type BuiltinAppName = 'excel' | 'qrsync' | 'mail'
+export type BuiltinAppName = 'excel' | 'qrsync' | 'mail' | 'learning'
 
 const CHECKOUT_BUNDLES: Record<BuiltinAppName, string> = {
   excel: new URL('../../../../packages/excel-app/dist/index.html', import.meta.url).href,
   qrsync: new URL('../../../../packages/qrsync-app/dist/index.html', import.meta.url).href,
   mail: new URL('../../../../packages/mail-app/dist/index.html', import.meta.url).href,
+  learning: new URL('../../../../packages/learning-app/dist/index.html', import.meta.url).href,
 }
 
 const PACKAGED_BUNDLES: Record<BuiltinAppName, string> = {
   excel: new URL('../app-bundles/excel.html', import.meta.url).href,
   qrsync: new URL('../app-bundles/qrsync.html', import.meta.url).href,
   mail: new URL('../app-bundles/mail.html', import.meta.url).href,
+  learning: new URL('../app-bundles/learning.html', import.meta.url).href,
 }
 
 function placeholder(name: BuiltinAppName): string {

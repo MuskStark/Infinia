@@ -83,7 +83,8 @@ export function main(argv, stdout, stderr, readFile = readFileSync) {
       parsed.preview === null
         ? 'stable release'
         : `${parsed.channel === 'alpha' ? 'an alpha' : 'a developer preview'} ${String(parsed.preview)}`;
-    stdout.write(`check-release-version: ${parsed.tag} is ${kind} (version ${parsed.version})\n`);
+    const name = parsed.tag ?? parsed.version
+    stdout.write(`check-release-version: ${name} is ${kind} (version ${parsed.version})\n`);
   }
   return 0;
 }

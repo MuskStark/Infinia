@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { compose } from '../compose.js'
+import { webDirFromEnv } from '../compose/env.js'
 import { RemoteBindError } from '../compose/bind.js'
 import { applyDevSkillRoots, watchInstalledSkillRoots } from './skill-roots.js'
 
@@ -265,7 +266,9 @@ export async function runServe(
   io: CliIo = nodeIo(),
 ): Promise<void> {
   const cli = parseCliArgs(argv)
-  const webDir = cli.web ? webDirWhenBuilt() : undefined
+  // The packaged shell points at its carried bundle through the environment;
+  // the startup lines must name the directory that is really hosted.
+  const webDir = cli.web ? (webDirFromEnv(env) ?? webDirWhenBuilt()) : undefined
   const options: ComposeOptions = {
     env,
     ...(cli.port === undefined ? {} : { port: cli.port }),

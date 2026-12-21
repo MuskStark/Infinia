@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import { serverDisplayName, type BuiltinServerNames } from './serverName.js'
 
-const NAMES: BuiltinServerNames = { excel: 'Excel 拆分', qrsync: '离线传输', email: '邮件中心' }
+const NAMES: BuiltinServerNames = { excel: 'Excel 拆分', qrsync: '离线传输', email: '邮件中心', learning: '学习进度' }
 
 describe('serverDisplayName', () => {
   it('renames the built-in excel server to the localized wizard name', () => {
@@ -19,6 +19,10 @@ describe('serverDisplayName', () => {
 
   it('renames the built-in qrsync server to the localized Offline Transfer name (specs/qrsync 接口)', () => {
     expect(serverDisplayName({ id: 'qrsync', transport: 'builtin', name: 'qrsync' }, NAMES)).toBe('离线传输')
+  })
+
+  it('renames the built-in learning server to the localized Learning Progress name (specs/happylearning 接口)', () => {
+    expect(serverDisplayName({ id: 'learning', transport: 'builtin', name: 'Learning Progress' }, NAMES)).toBe('学习进度')
   })
 
   it('keeps its own name for any other builtin or a user server', () => {

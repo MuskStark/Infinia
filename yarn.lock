@@ -2461,6 +2461,26 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@infinia/v2-learning-app@workspace:packages/learning-app":
+  version: 0.0.0-use.local
+  resolution: "@infinia/v2-learning-app@workspace:packages/learning-app"
+  dependencies:
+    "@modelcontextprotocol/client": "npm:2.4.0"
+    "@modelcontextprotocol/ext-apps": "npm:2.1.0"
+    "@testing-library/dom": "npm:^10.4.2"
+    "@testing-library/react": "npm:^16.3.3"
+    "@types/react": "npm:^19.3.3"
+    "@types/react-dom": "npm:^19.3.0"
+    "@vitejs/plugin-react": "npm:^6.3.1"
+    jsdom: "npm:^31.0.1"
+    react: "npm:^19.3.1"
+    react-dom: "npm:^19.3.1"
+    typescript: "npm:^6.0.3"
+    vite: "npm:^8.4.1"
+    vitest: "npm:^4.1.12"
+  languageName: unknown
+  linkType: soft
+
 "@infinia/v2-mail-app@workspace:packages/mail-app":
   version: 0.0.0-use.local
   resolution: "@infinia/v2-mail-app@workspace:packages/mail-app"

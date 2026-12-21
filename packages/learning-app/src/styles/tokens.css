@@ -1,0 +1,100 @@
+/* Design tokens of the Learning Progress App.
+   A verbatim copy of the design system tokens (`packages/ui/src/styles/tokens.css`); tokens.test.ts fails when they drift. */
+/* Infinia design tokens — the token source every package copies verbatim. Neutral colours, the radius input and
+   the layout metrics follow Cherry Studio's current values (specs/web R125);
+   the brand accent is Infinia's. */
+:root {
+  color-scheme: light;
+
+  /* surfaces */
+  --bg: #ffffff;
+  --bg-subtle: #f7f7f8;
+  --bg-muted: rgb(0 0 0 / .05);
+  --bg-hover: rgb(0 0 0 / .1);
+  --bg-inverse: #191919;
+  --border: rgb(0 0 0 / .1);
+  --border-strong: rgb(0 0 0 / .2);
+  --shadow-sm: 0 1px 2px rgba(20, 20, 30, .06);
+  --shadow-md: 0 6px 24px rgba(20, 20, 30, .08);
+
+  /* text */
+  --text: #191919;
+  --text-2: #737373;
+  --text-3: #959595;
+  --text-on-accent: #1b1200;
+
+  /* brand + semantic */
+  --accent: #e9a312;
+  --accent-soft: #fdf1d6;
+  --accent-line: #f0c35a;
+  --info: #4f7cf6;
+  --info-soft: #e8eefc;
+  --success: #1f9d61;
+  --success-soft: #e3f5ec;
+  --danger: #d9483b;
+  --danger-soft: #fbe7e5;
+  --warning: oklch(0.77 0.165 71); /* Cherry amber-500, providers.css:19 */
+  --warning-soft: oklch(0.99 0.021 95); /* Cherry amber-50, status-legacy.css:32 */
+  --violet: #7c6be8;
+  --violet-soft: #eceafb;
+
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 18px;
+  --r-pill: 999px;
+
+  --rail-w: 50px;
+  --list-w: 275px;
+  --tabbar-h: 44px;
+  --shell-inset: 6px;
+  --content-w: 768px;
+  --content-w-wide: 1024px;
+  --chat-w: 800px;
+
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-13-5: 13.5px;
+  --fs-14: 14px;
+  --fs-15: 15px;
+  --fs-18: 18px;
+  --fs-22: 22px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1a1a1a;
+  --bg-subtle: #222222;
+  --bg-muted: rgb(255 255 255 / .1);
+  --bg-hover: rgb(255 255 255 / .2);
+  --bg-inverse: #e8e8e8;
+  --border: rgb(255 255 255 / .1);
+  --border-strong: rgb(255 255 255 / .2);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
+  --shadow-md: 0 8px 28px rgba(0, 0, 0, .5);
+
+  --text: #e8e8e8;
+  --text-2: #a1a1a1;
+  --text-3: #747474;
+  --text-on-accent: #1b1200;
+
+  --accent: #f0b032;
+  --accent-soft: #3a2d10;
+  --accent-line: #7a5a14;
+  --info: #7a9cfb;
+  --info-soft: #1d2742;
+  --success: #4fc48c;
+  --success-soft: #15301f;
+  --danger: #f0756a;
+  --danger-soft: #3c1c19;
+  --warning: oklch(0.83 0.164 84); /* Cherry amber-400, providers.css:102 */
+  --warning-soft: oklch(0.41 0.105 46); /* Cherry amber-900, status-legacy.css:65 */
+  --violet: #a396f2;
+  --violet-soft: #27224a;
+
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}

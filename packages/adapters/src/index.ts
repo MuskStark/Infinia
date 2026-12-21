@@ -143,6 +143,34 @@ export type {
   RootedPath,
 } from './mcp/index.js'
 
+// specs/happylearning (S-29): the built-in `learning` MCP server — the
+// read-only Learning Progress viewer (configuration, sealed PASSKEY,
+// progress, lessons, lesson detail) plus the reaches-outside declaration the
+// composition root forwards to the directory service. The generic plumbing
+// names (`ok`, `parseArguments`, `uiMeta`) stay on the email section.
+export {
+  createLearningBuiltinDefinition,
+  handleLearningTool,
+  LEARNING_APP_MIME,
+  LEARNING_CONFIG_KEY,
+  LEARNING_PASSKEY_KEY,
+  LEARNING_RESOURCE_URI,
+  LEARNING_SERVER_ID,
+  LEARNING_TOOLS,
+  LearningToolError,
+  learningErrorResult,
+  learningReachesOutside,
+  sdkToolOf,
+} from './mcp/index.js'
+export type { LearningToolContext } from './mcp/index.js'
+export type {
+  LearningBuiltinOptions,
+  LearningShellErrorCode,
+  LearningToolAnnotations,
+  LearningToolDefinition,
+  LearningToolInputSchema,
+} from './mcp/index.js'
+
 // Card C16 (specs/hooks/SPEC.md): the `HooksPort` implementation — argv
 // spawn without a shell, stdin JSON, stdout decision parsing, stderr cap,
 // timeout/abort kill.
@@ -236,3 +264,10 @@ export type {
   MailSmtpTransport,
   MailSmtpTransportFactory,
 } from './mail/index.js'
+
+// specs/happylearning (S-29): the `LearningPort` implementation — one HTTP
+// round-trip over fetch with `redirect: 'manual'` (a 302 comes back, not
+// followed) and the platform charset decoding (declared charset, else strict
+// UTF-8, else GB18030).
+export { LEARNING_DEFAULT_TIMEOUT_MS, createNodeLearningPort } from './learning/index.js'
+export type { NodeLearningPortOptions } from './learning/index.js'

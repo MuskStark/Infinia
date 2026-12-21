@@ -118,7 +118,7 @@ const TAG_CLASS =
  * Email Center's tabs — rather than a short form like the Excel wizard, which
  * keeps growing with its content.
  */
-const STAGE_FILL_SERVERS: ReadonlySet<string> = new Set(['qrsync', 'email'])
+const STAGE_FILL_SERVERS: ReadonlySet<string> = new Set(['qrsync', 'email', 'learning'])
 
 /** Row icon tone by transport (R124 ③): builtin accent, stdio violet, http/sse info. */
 function iconToneOf(transport: McpAppMenuEntry['transport']): string {

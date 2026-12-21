@@ -6,6 +6,23 @@ entries. Sections are generated from Conventional-Commits release history by
 (one `## X.Y.Z (YYYY-MM-DD)` block per release, newest first); the execution
 plan remains the source of truth for scope.
 
+## 0.2.0-alpha.4 (2026-12-21) — Alpha 4
+
+This is Alpha 4 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
+
+### Features
+
+- mcp: built-in Learning Progress App, read-only (cc773f04)
+
+### Fixes
+
+- infinia: name the hosted web bundle in the startup lines (31202bd5)
+- release: name the version when the release check runs without a tag (af58a08b)
+
+### Internal
+
+- release: require the Learning Progress server and App in the packaged smoke (ae52b21c)
+
 ## 0.2.0-alpha.3 (2026-12-21) — Alpha 3
 
 This is Alpha 3 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.

@@ -1,0 +1,214 @@
+/* Learning Progress App (specs/happylearning 界面) — cards, alerts, tables, status
+   chips, pager, progress bars, courseware rows. Colours are tokens from ./tokens.css;
+   every class is prefixed `ln-` and defined in one sheet. */
+
+/* ── Cards & layout ───────────────────────────────────────────────────────── */
+
+.ln-card {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg);
+}
+
+.ln-card-title {
+  margin: 0 0 8px;
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.ln-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ln-row > .ln-grow {
+  flex: 1;
+}
+
+.ln-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* ── Text ─────────────────────────────────────────────────────────────────── */
+
+.ln-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+}
+
+.ln-empty {
+  margin: 8px 0;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+}
+
+/* ── Alerts ───────────────────────────────────────────────────────────────── */
+
+.ln-alert {
+  display: block;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-12);
+}
+
+.ln-alert.ln-alert-success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+/* ── Progress cards ───────────────────────────────────────────────────────── */
+
+.ln-progress-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
+.ln-progress-grid .ln-card {
+  margin: 0;
+}
+
+.ln-progress-num {
+  margin: 0 0 6px;
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+.ln-progress {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--bg-muted);
+  overflow: hidden;
+}
+
+.ln-progress-fill {
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  transition: width 0.3s;
+}
+
+.ln-progress-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* The platform's own ispass1/ispass2 wording, shown verbatim (R10). */
+.ln-cap {
+  margin: 6px 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+}
+
+/* ── Tables ───────────────────────────────────────────────────────────────── */
+
+.ln-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-12);
+}
+
+.ln-table th,
+.ln-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ln-table th {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.ln-row-click {
+  cursor: pointer;
+}
+
+.ln-row-click:hover {
+  background: var(--bg-subtle);
+}
+
+/* ── Status chips ─────────────────────────────────────────────────────────── */
+
+.ln-chipstatus {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  height: 18px;
+  border-radius: var(--r-pill);
+  background: var(--bg-muted);
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+
+.ln-chipstatus.is-ok {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.ln-chipstatus.is-bad {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ── Pager ────────────────────────────────────────────────────────────────── */
+
+.ln-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ln-pageinfo {
+  color: var(--text-2);
+  font-size: var(--fs-12);
+}
+
+/* ── Courseware rows (course detail) ──────────────────────────────────────── */
+
+.ln-courseware {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-12);
+}
+
+.ln-courseware-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+/* One column under 560 px: the two progress cards stack. */
+@media (max-width: 560px) {
+  .ln-progress-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ln-progress-fill {
+    transition: none;
+  }
+}
