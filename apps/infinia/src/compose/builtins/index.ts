@@ -1,5 +1,4 @@
 import { excelBuiltin } from './excel.js'
-import { learningBuiltin } from './learning.js'
 import { mailBuiltin } from './mail.js'
 import { qrsyncBuiltin } from './qrsync.js'
 import type { BuiltinContext, BuiltinEntry } from './types.js'
@@ -11,7 +10,7 @@ import type { BuiltinContext, BuiltinEntry } from './types.js'
  * App is a new `builtins/<name>.ts` plus one line here.
  */
 export function builtinEntries(context: BuiltinContext): BuiltinEntry[] {
-  return [excelBuiltin(context), mailBuiltin(context), qrsyncBuiltin(context), learningBuiltin(context)]
+  return [excelBuiltin(context), mailBuiltin(context), qrsyncBuiltin(context)]
 }
 
 export type { BuiltinContext, BuiltinEntry } from './types.js'

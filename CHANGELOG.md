@@ -6,57 +6,9 @@ entries. Sections are generated from Conventional-Commits release history by
 (one `## X.Y.Z (YYYY-MM-DD)` block per release, newest first); the execution
 plan remains the source of truth for scope.
 
-## 0.2.0-alpha.5 (2026-12-21) — Alpha 5
+## 0.1.0-alpha.1 (2026-12-22) — Alpha 1
 
-This is Alpha 5 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
-
-### Fixes
-
-- learning-app: load the course list again once the App becomes configured (224937f6)
-
-## 0.2.0-alpha.4 (2026-12-21) — Alpha 4
-
-This is Alpha 4 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
-
-### Features
-
-- mcp: built-in Learning Progress App, read-only (cc773f04)
-
-### Fixes
-
-- infinia: name the hosted web bundle in the startup lines (31202bd5)
-- release: name the version when the release check runs without a tag (af58a08b)
-
-### Internal
-
-- release: require the Learning Progress server and App in the packaged smoke (ae52b21c)
-
-## 0.2.0-alpha.3 (2026-12-21) — Alpha 3
-
-This is Alpha 3 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
-
-### Fixes
-
-- adapters: declare the protocol library the built-in Offline Transfer imports (37b3df84)
-
-### Internal
-
-- release: boot the packaged backend outside the checkout and read each App (c03b6b84)
-
-## 0.2.0-alpha.2 (2026-12-21) — Alpha 2
-
-This is Alpha 2 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
-
-### Fixes
-
-- desktop: stage installed packages whole so the packaged backend finds their files (bd31c331)
-- agent: keep vitest out of the account package's public barrel so the packaged backend starts (cb924b8d)
-
-### Internal
-
-- release: smoke-boot the packaged backend before publishing (9f5e4ceb)
-
-## 0.2.0-alpha.1 (2026-12-21) — Alpha 1
+https://github.com/MuskStark/Infinia-Dev/compare/5bf224c...1139250
 
 This is Alpha 1 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
 
@@ -71,6 +23,14 @@ This is Alpha 1 — an early, unsupported build for trying Infinia and reporting
 
 ### Fixes
 
+- mcp: stop asking for an App-initiated read on a user server (3a6d53c3)
+- infinia: name the hosted web bundle in the startup lines (31202bd5)
+- release: name the version when the release check runs without a tag (af58a08b)
+- adapters: declare the protocol library the built-in Offline Transfer imports (37b3df84)
+- desktop: stage installed packages whole so the packaged backend finds their files (bd31c331)
+- agent: keep vitest out of the account package's public barrel so the packaged backend starts (cb924b8d)
+- web: give two test files names that do not collide by case (a048e8d8)
+- web: correct the import path of the copilot model test (d36a7ed4)
 - agent: pair cancelled serial tool calls with a result in the history (b7cc4696)
 - web: stop the history replay from freezing the page while it folds (ca8d28f5)
 - ui: register the package as its own Tailwind source and add warning tokens (822bb8a7)
@@ -81,6 +41,12 @@ This is Alpha 1 — an early, unsupported build for trying Infinia and reporting
 
 ### Internal
 
+- release: boot the packaged backend outside the checkout and read each App (c03b6b84)
+- release: smoke-boot the packaged backend before publishing (9f5e4ceb)
+- release: build the protocol library before the built-in Apps (1ec4160b)
+- release: build the built-in App bundles before packaging (16573438)
+- web: wait for the send-key setting to be applied, not requested (74fd57fb)
+- mail-app: give the compose tests their own draft store (db2db271)
 - desktop: add a dev script that builds the workspace first and starts Electron with the inspector (9e87e61e)
 
 ## 0.1.0-preview.2 (2026-12-14) — Developer Preview 2

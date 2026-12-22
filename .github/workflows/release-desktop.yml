@@ -280,9 +280,9 @@ jobs:
             if curl -sf -H "authorization: Bearer smoke-token" http://127.0.0.1:24058/api/v1/mcp/servers; then break; fi
             sleep 1
           done | tee servers.json
-          for id in excel email qrsync learning; do grep -q "\"id\":\"$id\",\"name\":\"[^\"]*\",\"transport\":\"builtin\",\"enabled\":true,\"status\":\"connected\"" servers.json || exit 1; done
+          for id in excel email qrsync; do grep -q "\"id\":\"$id\",\"name\":\"[^\"]*\",\"transport\":\"builtin\",\"enabled\":true,\"status\":\"connected\"" servers.json || exit 1; done
           # Each built-in tool's interface, read through the host (the packaged App bundles).
-          for uri in excel:ui://excel/splitter email:ui://email/app qrsync:ui://qrsync/app learning:ui://learning/app; do
+          for uri in excel:ui://excel/splitter email:ui://email/app qrsync:ui://qrsync/app; do
             curl -sf -H "authorization: Bearer smoke-token" -H 'content-type: application/json' \
               -d "{\"uri\":\"${uri#*:}\"}" "http://127.0.0.1:24058/api/v1/mcp/servers/${uri%%:*}/resources/read" \
               | grep -q '"mimeType":"text/html;profile=mcp-app"' || exit 1

@@ -116,7 +116,6 @@ export function useMcpAppEntriesOf(api: Api | null): McpAppEntriesState {
       excel: t('app.chat.mcpApps.excelAppName'),
       qrsync: t('app.chat.mcpApps.qrsyncAppName'),
       email: t('app.chat.mcpApps.emailAppName'),
-      learning: t('app.chat.mcpApps.learningAppName'),
     })
     if (listing.isError) unlisted.push(label)
     if (listing.isPending) anyListingInFlight = true

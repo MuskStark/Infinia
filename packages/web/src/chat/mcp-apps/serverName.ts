@@ -15,7 +15,6 @@ export interface BuiltinServerNames {
   readonly excel: string
   readonly qrsync: string
   readonly email: string
-  readonly learning: string
 }
 
 /**
@@ -30,7 +29,6 @@ export function serverDisplayName(server: { readonly id: string; readonly transp
   if (server.id === 'excel') return builtinNames.excel
   if (server.id === 'qrsync') return builtinNames.qrsync
   if (server.id === 'email') return builtinNames.email
-  if (server.id === 'learning') return builtinNames.learning
   return server.name
 }
 
@@ -48,7 +46,7 @@ export function useServerName(api: Api | null, serverId: string): string {
 
 /** The built-ins' names from the i18n segment. */
 function builtinNamesOf(t: (key: string) => string): BuiltinServerNames {
-  return { excel: t('app.chat.mcpApps.excelAppName'), qrsync: t('app.chat.mcpApps.qrsyncAppName'), email: t('app.chat.mcpApps.emailAppName'), learning: t('app.chat.mcpApps.learningAppName') }
+  return { excel: t('app.chat.mcpApps.excelAppName'), qrsync: t('app.chat.mcpApps.qrsyncAppName'), email: t('app.chat.mcpApps.emailAppName') }
 }
 
 /** Cache key of the servers list the card helpers read. */

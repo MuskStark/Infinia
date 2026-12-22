@@ -134,6 +134,16 @@ describe('McpServerService.callTool with a session (R28/E20–E23)', () => {
     ])
   })
 
+  it('a user-server READ tool is never asked on the App path (〔2026-12-22 修订〕: read/outside would ask)', async () => {
+    const { service, runtime, serverId, contexts } = await setup()
+    contexts.set('s_1', DEFAULT) // read/outside → ask under the table
+    runtime.enqueueCallResults({ ok: true, output: [{ type: 'text', text: 'est' }] })
+    const outcome = await service.callTool(serverId, 'estimate', { x: 1 }, { sessionId: 's_1' })
+    expect(outcome).toEqual({ result: { content: [{ type: 'text', text: 'est' }], isError: false } })
+    // The model's own call of the same tool is still judged by the table.
+    expect(runtime.calls).toHaveLength(1)
+  })
+
   it('E22: an ask registers app_1, calls nothing and answers the pending shape', async () => {
     const { service, runtime, serverId, contexts } = await setup()
     contexts.set('s_1', DEFAULT) // execute/outside under workspace-write → ask

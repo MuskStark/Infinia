@@ -105,6 +105,24 @@
       "forbiddenSpecifiers": []
     },
     {
+      "id": "happylearning",
+      "roots": [
+        "plugins-private/happylearning"
+      ],
+      "mayImport": [],
+      "forbiddenSpecifiers": [],
+      "note": "private HappyLearning plugin core (specs/happylearning): the pure engine, its port contract and the node port; imports no workspace package and is imported by none — never shipped with the app"
+    },
+    {
+      "id": "happylearning-ui",
+      "roots": [
+        "plugins-private/happylearning-ui"
+      ],
+      "mayImport": [],
+      "forbiddenSpecifiers": [],
+      "note": "private HappyLearning plugin's App UI (specs/happylearning): one self-contained HTML build, same shape as the packages/*-app UIs but never shipped with the app"
+    },
+    {
       "id": "web",
       "roots": [
         "packages/web"

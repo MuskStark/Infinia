@@ -1,18 +1,19 @@
 {
   "name": "infinia-monorepo",
-  "version": "0.2.0-alpha.5",
+  "version": "0.1.0-alpha.1",
   "private": true,
   "type": "module",
   "workspaces": [
     "apps/*",
     "packages/*",
+    "plugins-private/*",
     "vendor/*"
   ],
   "scripts": {
     "build": "yarn workspaces foreach --recursive --topological --from '@infinia/v2-*' run build",
     "typecheck": "yarn workspaces foreach --all --topological-dev --include '@infinia/v2-*' run typecheck",
     "test": "yarn workspaces foreach --all --topological-dev --include '@infinia/v2-*' run test",
-    "gates": "node scripts/check-provenance.mjs && node scripts/check-boundaries.mjs && node scripts/check-file-size.mjs --root packages --root apps/infinia --root scripts",
+    "gates": "node scripts/check-provenance.mjs && node scripts/check-boundaries.mjs && node scripts/check-file-size.mjs --root packages --root apps/infinia --root scripts --root plugins-private",
     "e2e": "node scripts/e2e-v2.mjs",
     "e2e:cloud": "node scripts/e2e-cloud.mjs",
     "dev:web": "yarn workspace @infinia/v2-web run dev",

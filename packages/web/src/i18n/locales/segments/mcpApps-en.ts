@@ -18,7 +18,6 @@ const mcpAppsEn = {
   'app.chat.mcpApps.excelAppName': 'Excel Splitter',
   'app.chat.mcpApps.qrsyncAppName': 'Offline Transfer',
   'app.chat.mcpApps.emailAppName': 'Email Center',
-  'app.chat.mcpApps.learningAppName': 'Learning Progress',
   'app.chat.mcpApps.emptyCallLog': 'No calls while open',
   'app.chat.mcpApps.builtinBadge': 'Built-in',
   'app.chat.mcpApps.builtinDeleteHint': 'Built-in servers cannot be deleted',

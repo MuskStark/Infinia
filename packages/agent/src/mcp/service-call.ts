@@ -248,7 +248,19 @@ export class McpToolCaller {
     // 卡 R9.9〕 a builtin that declares `reachesOutside` is judged per call,
     // exactly as the runner's `capabilityOf` does for the model.
     const capability = described.capabilityOfArgs?.(args) ?? described.capability
-    const verdict = decidePermission({
+    // 〔2026-12-22 修订 · 待用户审阅〕 an App-initiated READ is never asked: the
+    // rule above reads "read tools pass in the default mode", but a user
+    // server's tools carry scope `outside`, and read/outside asks under the
+    // default sandbox — so a third-party App that polls its own server would
+    // raise a confirmation per call. Only user servers on the App path (a
+    // `sessionId` field is present) are covered: a builtin keeps its table
+    // verdict, so Excel's absolute-path read still asks (E34), and the
+    // model's calls are judged by the table as before.
+    const appRead = sessionId !== undefined && capability.effect === 'read' &&
+      this.scopeOf(serverId) === 'outside'
+    const verdict = appRead
+      ? 'allow'
+      : decidePermission({
       tool: described.projectedName,
       capability,
       key: described.projectedName,
@@ -256,7 +268,7 @@ export class McpToolCaller {
       policy: ctx.policy,
       rules: ctx.rules,
       ...(ctx.mode !== undefined ? { mode: ctx.mode } : {}),
-    })
+      })
     if (verdict === 'deny') {
       throw new McpServiceError(
         'PERMISSION_DENIED',

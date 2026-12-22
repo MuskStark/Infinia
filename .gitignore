@@ -42,6 +42,8 @@ coverage/
 .zcode/
 packages/*/dist/
 packages/*/dist-types/
+plugins-private/*/dist/
+plugins-private/*/dist-types/
 apps/infinia/dist/
 packages/*/dist-demo/
 vendor/*/dist/
