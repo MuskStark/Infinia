@@ -27,7 +27,7 @@ import { ACTION_BUTTON_CLASS, Hint, PRIMARY_BUTTON_CLASS } from '../controls.js'
 import { SettingDivider, SettingGroup, SettingRow, SettingTitle } from '../appearance/primitives.js'
 
 /** The official cloud origin when no custom one is configured (specs/account 概念). */
-export const DEFAULT_CLOUD_URL = 'https://infinia.app'
+export const DEFAULT_CLOUD_URL = 'https://www.infinia.fyi'
 
 const ERROR_CLASS = 'text-[length:var(--fs-13)] text-[color:var(--danger)]'
 /** Text-only action under the identity row (R134: 重新打开授权页 / 账号中心). */
@@ -45,16 +45,21 @@ const VERIFIED_TAG_CLASS = 'rounded-md bg-[color:var(--bg-muted)] px-1.5 py-0.5 
 /** The identity row's and action items' in-flight circle. */
 const SPINNER_CLASS = 'h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent'
 
-/** The client-invented codes are not server error codes — no `error.<code>` key exists. */
-function isServerError(code: string): boolean {
-  return code !== 'INVALID_RESPONSE' && code !== 'NETWORK_FAILED'
-}
+/** The server error codes that have a line of their own; every other code reads the generic one. */
+const ACCOUNT_ERROR_CODES = [
+  'INVALID_GRANT',
+  'UNAUTHORIZED',
+  'UNPROCESSABLE_CLOUD_UNCONFIGURED',
+  'UPSTREAM_STORE_FAILED',
+  'UPSTREAM_MAIL_FAILED',
+  'ACCOUNT_CONFLICT',
+] as const
 
-/** Localized line for a server error code; unknown codes take the generic one. */
+/** Localized line for a failure; codes without a line of their own take the generic one. */
 export function accountErrorLine(code: string, t: TFunction): string {
-  if (!isServerError(code)) return t('app.account.error.generic')
-  const key = `app.account.error.${code}`
-  return (t as (key: string) => string)(key)
+  return (ACCOUNT_ERROR_CODES as readonly string[]).includes(code)
+    ? t(`app.account.error.${code}` as 'app.account.error.generic')
+    : t('app.account.error.generic')
 }
 
 type AccountActionKind = 'sign-in' | 'cancel' | 'sign-out'

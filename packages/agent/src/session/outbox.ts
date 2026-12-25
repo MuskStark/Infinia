@@ -1,6 +1,7 @@
 import type { Event } from '@infinia/v2-protocol'
 
 import { foldEvent } from './fold.js'
+import { SessionError } from './errors.js'
 import { sessionErrorFrom } from './orchestration-errors.js'
 import type { SessionLogService } from './service.js'
 import type { OutboxEntry, PublishEvent, SessionRuntime } from './session-wiring.js'
@@ -36,13 +37,22 @@ export class SessionOutbox {
           job.resolve()
         } catch (error) {
           runtime.error = sessionErrorFrom(error)
-          runtime.outbox.length = 0
+          this.dropQueued(runtime, runtime.error)
           job.reject(error)
         }
       }
     } finally {
       runtime.draining = false
     }
+  }
+
+  /**
+   * Fails every job still queued behind the current one with `error`: a caller
+   * awaiting `enqueue` must always settle, never hang on a dropped frame.
+   */
+  dropQueued(runtime: SessionRuntime, error: Error): void {
+    const queued = runtime.outbox.splice(0, runtime.outbox.length)
+    for (const job of queued) job.reject(error)
   }
 
   private async deliver(runtime: SessionRuntime, entry: OutboxEntry): Promise<void> {

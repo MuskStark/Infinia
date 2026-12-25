@@ -1,7 +1,7 @@
 // The deployment smoke checks of the deploy kit: three probes (site document,
 // health, signed catalog) against a base URL, locally and over ssh. Split out
 // of deploy-lib.mjs, which sits at the 500-line cap.
-import { DeployError, runRemote, say } from './deploy-lib.mjs'
+import { DeployError, runRemote, say, shellQuote } from './deploy-lib.mjs'
 
 /**
  * One smoke check set against `base`: `/` is the site document,

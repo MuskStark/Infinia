@@ -72,11 +72,12 @@ export function useChatSettingsQuery() {
 }
 
 /** The app-level workspace binding; `name` is null while unbound (R16). */
-export function useWorkspaceQuery() {
+export function useWorkspaceQuery(sessionId?: string | null) {
   const api = useApi()
   return useQuery<Workspace, ApiError>({
-    queryKey: WORKSPACE_QUERY_KEY,
-    queryFn: ({ signal }) => api.workspace.getWorkspace({}, { signal }),
+    // A session reads its own project's binding (specs/projects R10).
+    queryKey: [...WORKSPACE_QUERY_KEY, sessionId ?? 'host'],
+    queryFn: ({ signal }) => api.workspace.getWorkspace(sessionId === null || sessionId === undefined ? {} : { sessionId }, { signal }),
   })
 }
 

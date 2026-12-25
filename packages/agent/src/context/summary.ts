@@ -80,6 +80,18 @@ function sectionBodyWellFormed(lines: readonly string[]): boolean {
 }
 
 /**
+ * Index of the first retained message: the retained tail of `workingSet`,
+ * moved forward past any leading `tool` message, so the retained set never
+ * opens with a tool result whose call was folded into the summary (specs/turn
+ * R4a: every tool result in a request is paired with its call).
+ */
+export function retainedStart(workingSet: readonly ChatMessage[], retainedMessages: number): number {
+  let start = Math.max(0, workingSet.length - retainedMessages)
+  while (start < workingSet.length && workingSet[start]?.role === 'tool') start += 1
+  return start
+}
+
+/**
  * R6/R8: the post-compaction working set — the trimmed summary as the first
  * message (R12 applies to summary texts too), followed by the retained last
  * messages, in order. The optional R21 `recoveryBlock` (〔2026-12-04 补〕,
@@ -94,7 +106,7 @@ export function withSummaryMessage(
   recoveryBlock?: string | undefined,
   retainedMessages: number = RETAINED_MESSAGE_COUNT,
 ): ChatMessage[] {
-  const retained = workingSet.slice(Math.max(0, workingSet.length - retainedMessages))
+  const retained = workingSet.slice(retainedStart(workingSet, retainedMessages))
   let text = `${SUMMARY_PREFIX}\n\n${trimText(summary)}`
   if (recoveryBlock !== undefined && recoveryBlock !== '') text = `${text}\n\n${recoveryBlock}`
   const summaryMessage: ChatMessage = {

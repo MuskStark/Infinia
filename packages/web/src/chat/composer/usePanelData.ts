@@ -34,13 +34,18 @@ function fileItems(nodes: readonly TreeNode[]): { files: TreeNode[]; dirs: strin
 }
 
 /** BFS over the lazy tree route; resolves early at the 200-file cap. */
-export async function walkWorkspaceFiles(api: WorkspaceApi, signal: AbortSignal): Promise<TreeNode[]> {
+export async function walkWorkspaceFiles(
+  api: WorkspaceApi,
+  signal: AbortSignal,
+  sessionId?: string | null,
+): Promise<TreeNode[]> {
+  const scope = sessionId === null || sessionId === undefined ? {} : { sessionId }
   const files: TreeNode[] = []
   const pendingDirs: string[] = ['']
   let requests = 0
   while (pendingDirs.length > 0 && files.length < MENTION_FILE_LIMIT && requests < MAX_TREE_REQUESTS) {
     const dir = pendingDirs.shift() ?? ''
-    const page = await api.listTree({ path: dir === '' ? undefined : dir, limit: MENTION_FILE_LIMIT }, { signal })
+    const page = await api.listTree({ path: dir === '' ? undefined : dir, limit: MENTION_FILE_LIMIT, ...scope }, { signal })
     requests += 1
     const { files: dirFiles, dirs } = fileItems(page.items)
     for (const file of dirFiles) {
@@ -52,7 +57,7 @@ export async function walkWorkspaceFiles(api: WorkspaceApi, signal: AbortSignal)
     // but honour it so a huge flat directory still walks its second page.
     let cursor = page.nextCursor
     while (cursor !== null && files.length < MENTION_FILE_LIMIT && requests < MAX_TREE_REQUESTS) {
-      const next = await api.listTree({ path: dir === '' ? undefined : dir, cursor, limit: MENTION_FILE_LIMIT }, { signal })
+      const next = await api.listTree({ path: dir === '' ? undefined : dir, cursor, limit: MENTION_FILE_LIMIT, ...scope }, { signal })
       requests += 1
       const more = fileItems(next.items)
       for (const file of more.files) {
@@ -67,13 +72,13 @@ export async function walkWorkspaceFiles(api: WorkspaceApi, signal: AbortSignal)
 }
 
 /** Tree-derived, cap-limited file list for the `@` panel. */
-export function useWorkspaceFiles(open: boolean) {
+export function useWorkspaceFiles(open: boolean, sessionId: string | null) {
   const api = useApi()
   return useQuery<TreeNode[], ApiError, TriggerItem[]>({
-    queryKey: [...WORKSPACE_QUERY_KEY, 'files'],
-    queryFn: ({ signal }) => walkWorkspaceFiles(api.workspace, signal),
+    queryKey: [...WORKSPACE_QUERY_KEY, 'files', sessionId ?? 'host'],
+    queryFn: ({ signal }) => walkWorkspaceFiles(api.workspace, signal, sessionId),
     enabled: open,
-    staleTime: Number.POSITIVE_INFINITY,
+    staleTime: 10_000,
     select: (files) =>
       files.slice(0, MENTION_FILE_LIMIT).map((file) => ({
         id: file.path,

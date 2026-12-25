@@ -220,6 +220,12 @@ describe('E8 超过大小上限（错误）', () => {
     expect(await reasonOf(buildIpk(files))).toBe('TOO_LARGE')
   })
 
+  it('refuses a directory entry that declares content (the caps never see it otherwise)', async () => {
+    const bytes = buildIpk({ 'plugin.json': e1ManifestJson(), 'skills/demo/': zeros(64) })
+    patchCentral(bytes, 'skills/demo/', 24, 10 * MIB + 1, 32)
+    expect(await reasonOf(bytes)).toBe('ARCHIVE')
+  })
+
   it('refuses a single entry and a total beyond their caps before inflating', async () => {
     const bigEntry = buildIpk({ 'big.bin': zeros(10 * MIB + 1) }, { level: 6 })
     expect(bigEntry.byteLength).toBeLessThan(20 * MIB)

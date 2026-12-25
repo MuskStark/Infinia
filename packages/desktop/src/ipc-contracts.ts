@@ -25,9 +25,28 @@ export const PickFilePathRequestSchema = z.strictObject({
   /** MIME types or extensions for the picker filter, e.g. `image/png` or `.xlsx`. */
   accept: z.array(z.string()).optional(),
 })
-// One full-screen JPEG frame for the qrsync App (specs/qrsync R11, S-07 R30b):
-// no parameters — the frame is always the primary display, downscaled main-side.
-export const CaptureFrameRequestSchema = z.strictObject({})
+// One JPEG frame for the qrsync App (specs/qrsync R11, 2026-12-22 revision):
+// an optional normalized region — every coordinate finite in 0..1, `w`/`h` in
+// (0, 1]; omitted = the whole frame. The main process crops the region
+// natively before any resize and answers raw JPEG bytes over IPC (structured
+// clone carries `Uint8Array`) — never a data URL, never base64.
+export const CaptureFrameRegionSchema = z.strictObject({
+  x: z.number().finite().min(0).max(1),
+  y: z.number().finite().min(0).max(1),
+  w: z.number().finite().gt(0).max(1),
+  h: z.number().finite().gt(0).max(1),
+})
+export const CaptureFrameRequestSchema = z.strictObject({
+  region: CaptureFrameRegionSchema.optional(),
+})
+export type CaptureFrameRegion = z.infer<typeof CaptureFrameRegionSchema>
+// specs/qrsync R11 (2026-12-22 revision): `infinia/select-region` — the
+// full-screen picker over the primary display; `{}` request, region or null
+// answer (null = cancelled with Esc / a click without drag / an unusable
+// drag). And `infinia/hide-for-capture`: hide / restore the main window while
+// the App captures.
+export const SelectRegionRequestSchema = z.strictObject({})
+export const HideForCaptureRequestSchema = z.strictObject({ hidden: z.boolean() })
 export const OpenExternalRequestSchema = z.strictObject({ url: z.string() })
 export const RevealInFolderRequestSchema = z.strictObject({ path: z.string().min(1) })
 export const CopyTextRequestSchema = z.strictObject({ text: z.string() })
@@ -69,6 +88,8 @@ export type PickFilesRequest = z.infer<typeof PickFilesRequestSchema>
 export type PickDirectoryRequest = z.infer<typeof PickDirectoryRequestSchema>
 export type PickFilePathRequest = z.infer<typeof PickFilePathRequestSchema>
 export type CaptureFrameRequest = z.infer<typeof CaptureFrameRequestSchema>
+export type SelectRegionRequest = z.infer<typeof SelectRegionRequestSchema>
+export type HideForCaptureRequest = z.infer<typeof HideForCaptureRequestSchema>
 export type OpenExternalRequest = z.infer<typeof OpenExternalRequestSchema>
 export type RevealInFolderRequest = z.infer<typeof RevealInFolderRequestSchema>
 export type CopyTextRequest = z.infer<typeof CopyTextRequestSchema>
@@ -107,13 +128,28 @@ export interface PickFilePathResponse {
 }
 
 /**
- * `platform:captureFrame` answer (specs/qrsync R11): one full-screen JPEG of
- * the primary display as a data URL, with the (downscaled) pixel size.
+ * `platform:captureFrame` answer (specs/qrsync R11, 2026-12-22 revision): the
+ * primary display — or the requested normalized region of it — as raw JPEG
+ * bytes (`Uint8Array`, never a data URL or base64), with the answered pixel
+ * size (at most 1280 px wide). `occluded` is true when the main window's
+ * bounds (global logical points) intersect the selected region on the primary
+ * display — the whole display when no region was given (E16e); a window
+ * entirely on another display never occludes.
  */
 export interface CaptureFrameResponse {
-  jpeg: string
+  jpeg: Uint8Array
   width: number
   height: number
+  occluded: boolean
+}
+
+/**
+ * `platform:selectRegion` answer (specs/qrsync R11, E16f): the dragged
+ * rectangle normalized to the primary display, or null when the user
+ * cancelled (Esc, a click without drag, a drag below the usable threshold).
+ */
+export interface SelectRegionResponse {
+  region: CaptureFrameRegion | null
 }
 
 export interface OpenExternalResponse {
@@ -216,8 +252,17 @@ export interface InfiniaDesktopBridge {
   pickDirectory(): Promise<string | null>
   /** Absolute path of one chosen file (null when cancelled); nothing is read (card R9.9, S-20 R28). */
   pickFilePath(opts?: PickFilePathRequest): Promise<string | null>
-  /** One full-screen JPEG frame of the primary display (specs/qrsync R11, S-07 R30b). */
-  captureFrame(): Promise<CaptureFrameResponse>
+  /** One JPEG frame of the primary display, optionally cropped to a normalized `region` (specs/qrsync R11). */
+  captureFrame(opts?: CaptureFrameRequest): Promise<CaptureFrameResponse>
+  /**
+   * Opens the full-screen region picker over the primary display (specs/qrsync
+   * R11, E16f): hides the main window, grabs one frame, lets the user drag a
+   * rectangle on a transparent overlay, and answers the normalized region —
+   * null on cancel. The main window is restored in every path.
+   */
+  selectRegion(): Promise<CaptureFrameRegion | null>
+  /** Hides (true) or restores and focuses (false) the main window during capture (specs/qrsync R11, E16g). */
+  hideForCapture(hidden: boolean): Promise<void>
   openExternal(url: string): Promise<void>
   revealInFolder(path: string): Promise<boolean>
   copyImageToClipboard(blob: Blob): Promise<void>

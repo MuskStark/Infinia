@@ -158,10 +158,18 @@ export function parseClientPreferences(client: Record<string, unknown>): ClientP
  * re-read first and the previous values of the untouched keys are carried
  * over — PATCH replaces the whole group (S-14 R4).
  */
-export async function patchClientKeys(
+let clientPatches: Promise<void> = Promise.resolve()
+
+export function patchClientKeys(
   api: Api,
   keys: Record<string, unknown>,
 ): Promise<void> {
-  const doc = await api.settings.getSettings()
-  await api.settings.updateSettings({ client: { ...doc.client, ...keys } })
+  // Two saves fired back to back both used to read the same stored document,
+  // so the second wrote the first one's field back. They run one after another.
+  const run = clientPatches.then(async () => {
+    const doc = await api.settings.getSettings()
+    await api.settings.updateSettings({ client: { ...doc.client, ...keys } })
+  })
+  clientPatches = run.catch(() => undefined)
+  return run
 }

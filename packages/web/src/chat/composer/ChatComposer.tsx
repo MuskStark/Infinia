@@ -116,7 +116,7 @@ export function ChatComposer({ sessionId, uploader }: ChatComposerProps): ReactN
 
   // — Reference chips and the @ / / panels —
   const trigger = detectTrigger(draft)
-  const mentionQuery = useWorkspaceFiles(trigger?.kind === 'mention')
+  const mentionQuery = useWorkspaceFiles(trigger?.kind === 'mention', sessionId)
   const skillQuery = useEnabledSkills(trigger?.kind === 'skill')
   const [activeIndex, setActiveIndex] = useState(0)
   const [dismissed, setDismissed] = useState(false)
@@ -231,6 +231,7 @@ export function ChatComposer({ sessionId, uploader }: ChatComposerProps): ReactN
           // the sidebar resolve the new session's title instead of a raw id.
           void queryClient.invalidateQueries({ queryKey: SESSIONS_QUERY_KEY })
           void navigate({ to: '/sessions/$id', params: { id: created.id } })
+          clearSentChips() // the chips went with this message
           api.sessions
             .sendMessage(created.id, bodyOf(text))
             .then(() => {
@@ -350,16 +351,16 @@ export function ChatComposer({ sessionId, uploader }: ChatComposerProps): ReactN
       toast.error(t('app.chat.approval.resolveFailed'))
     })
   }
-  const answerQuestion = (questionId: string, answer: QuestionAnswer): void => {
-    api.approvals.answerQuestion(questionId, answer).catch(() => {
+  const answerQuestion = (questionId: string, answer: QuestionAnswer): Promise<unknown> =>
+    api.approvals.answerQuestion(questionId, answer).catch((error: unknown) => {
       toast.error(t('app.chat.question.answerFailed'))
+      throw error
     })
-  }
-  const answerQuestions = (answers: readonly BatchAnswerItem[]): void => {
-    api.approvals.answerQuestions(answers).catch(() => {
+  const answerQuestions = (answers: readonly BatchAnswerItem[]): Promise<unknown> =>
+    api.approvals.answerQuestions(answers).catch((error: unknown) => {
       toast.error(t('app.chat.question.answerFailed'))
+      throw error
     })
-  }
 
   // §9.4 遗留: general.sendKey (client group) decides whether Enter or
   // Ctrl/⌘+Enter sends; unset reads as the default 'enter'.

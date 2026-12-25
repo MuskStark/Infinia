@@ -112,7 +112,10 @@ function plausibleMeta(meta: MetaFrame): boolean {
     meta.totalChunks * meta.chunkSize <= MAX_TOTAL_BYTES &&
     meta.deflateSize >= 1 &&
     meta.deflateSize <= meta.totalChunks * meta.chunkSize &&
-    meta.rawSize >= 0
+    // The inflated size is allocated up front below, so it is bounded here:
+    // a stream that inflates past what its M frame declares is refused.
+    meta.rawSize >= 0 &&
+    meta.rawSize <= MAX_TOTAL_BYTES
   )
 }
 
@@ -217,7 +220,7 @@ function maybeComplete(bucket: Bucket): CompleteResult | null {
   const deflated = concatenated.subarray(0, meta.deflateSize)
   let bytes: Uint8Array
   try {
-    bytes = unzlibSync(deflated)
+    bytes = unzlibSync(deflated, { out: new Uint8Array(meta.rawSize) })
   } catch {
     bytes = Uint8Array.from(deflated)
   }

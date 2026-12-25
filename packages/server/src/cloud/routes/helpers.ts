@@ -123,10 +123,24 @@ export function packageBytesOf(request: FastifyRequest): Buffer {
   return request.body
 }
 
-/** `changelog` query parameter of the upload route; absent reads as `null` (specs/store R21). */
+/**
+ * `changelog` query parameter of the upload route; absent reads as `null`
+ * (specs/store R21). The field limit of specs/store (`changelog` ≤ 4000) is
+ * enforced here: the stored row is validated against the same limit on every
+ * later read, so an over-long value would turn the package into a permanent
+ * 404.
+ */
+const CHANGELOG_MAX_CHARS = 4000
+
 export function changelogParamOf(request: FastifyRequest): string | null {
   const value = (request.query as Record<string, unknown>)['changelog']
-  return typeof value === 'string' ? value : null
+  if (value === undefined) return null
+  if (typeof value !== 'string' || value.length > CHANGELOG_MAX_CHARS) {
+    throw new CloudError('INVALID_QUERY', `query parameter 'changelog' must be a string of at most ${CHANGELOG_MAX_CHARS} characters`, {
+      details: { path: 'changelog' },
+    })
+  }
+  return value
 }
 
 // --- test support -----------------------------------------------------------
@@ -273,7 +287,7 @@ export interface CloudHarness {
  * scripted package inspector. Mail counts as configured unless asked not to.
  */
 export function cloudHarness(
-  options: { mailConfigured?: boolean; publicUrl?: string; secure?: boolean; downloadsDir?: string; staticDir?: string } = {},
+  options: { mailConfigured?: boolean; publicUrl?: string; secure?: boolean; downloadsDir?: string; staticDir?: string; releaseVersion?: string } = {},
 ): CloudHarness {
   const publicUrl = options.publicUrl ?? CLOUD_PUBLIC_URL
   const secure = options.secure ?? true
@@ -321,7 +335,10 @@ export function cloudHarness(
     supportEmail: null,
     businessEmail: null,
     mailConfigured,
-    release: null,
+    release:
+      options.releaseVersion === undefined
+        ? null
+        : { version: options.releaseVersion, publishedAt: '2026-01-01T00:00:00Z', assets: [] },
   }
   const app = createCloudApp({
     accounts,

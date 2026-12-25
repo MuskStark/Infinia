@@ -1,4 +1,4 @@
-import { applyPolicy, evaluate, firstRuleDecision } from './service.js'
+import { applyPolicy, evaluate, firstRuleDecision, planDenialOf } from './service.js'
 import type { EvaluateInput, Verdict } from './service.js'
 
 /**
@@ -44,6 +44,8 @@ function stricter(a: Verdict, b: Verdict): Verdict {
  * judged as a single command.
  */
 export function evaluateCommand(input: EvaluateInput): Verdict {
+  // R23: a plan session denies write and execute before any rule can loosen it.
+  if (planDenialOf(input)) return 'deny'
   const wholeString = firstRuleDecision(input.rules, input.tool, input.key)
   if (wholeString !== undefined) return applyPolicy(wholeString, input.policy)
   const subcommands = splitCommand(input.key)

@@ -33,6 +33,12 @@ services:
       - '${CLOUD_BIND_ADDRESS:-127.0.0.1}:${CLOUD_HOST_PORT:-24180}:24180'
     volumes:
       - data:/data
+      # The website bundle lives on the VM, not in the image (2026-12-23): the
+      # `site` command of the deploy kit syncs a built bundle into ./site and
+      # the running container serves it at once. It shadows the image's own
+      # /app/site; `mkdir -p site` and publish a bundle before the first
+      # `up`, or the site answers 404 (the API is not affected).
+      - ./site:/app/site:ro
     environment:
       # The flags' env defaults (see the Dockerfile header): the public origin
       # cookies and mail links are built from, the mail service, the release
@@ -40,6 +46,9 @@ services:
       # addresses behind the tunnel (rate limiting is per source address).
       INFINIA_CLOUD_ORIGIN: ${CLOUD_ORIGIN:-}
       INFINIA_CLOUD_MAIL: ${CLOUD_MAIL:-}
+      # The sender address; unset reads as noreply@<smtp host>. Most mail
+      # services only send from a verified address, so set it with SMTP.
+      INFINIA_CLOUD_MAIL_FROM: ${CLOUD_MAIL_FROM:-}
       # The deploy pipeline mirrors releases onto the volume and rewrites this
       # file; an absent file is fine (the download page then shows "not yet
       # released").

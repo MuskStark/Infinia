@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { SiteConfig } from '@infinia/v2-protocol'
 
 import { App } from '../../App.js'
+import { channelOf } from '../DownloadPage.js'
 import { DEFAULT_SITE_CONFIG, type SiteBootstrap } from '../../lib/site.js'
 
 /*
@@ -136,5 +137,13 @@ describe('E17 download page without a release', () => {
     const link = screen.getByRole('link', { name: '查看仓库' })
     expect(link.getAttribute('href')).toBe('https://git.example/infinia')
     expect(within(document.querySelector('main') ?? document.body).queryByRole('link', { name: /下载/ })).toBeNull()
+  })
+})
+
+describe('the channel line', () => {
+  it('labels a pre-release version as one and a bare version as stable', () => {
+    expect(channelOf('0.1.0-alpha.2')).toBe('download.prerelease')
+    expect(channelOf('0.1.0-preview.1')).toBe('download.prerelease')
+    expect(channelOf('1.2.0')).toBe('download.stable')
   })
 })

@@ -50,7 +50,7 @@ function endRecordOffset(view: DataView, byteLength: number): number {
  * a missing end record, ZIP64 markers, a directory outside the bytes, or a
  * directory that disagrees with the end record — throw
  * `PACKAGE_INVALID`/`ARCHIVE`. Entry names ending in `/` are directory
- * entries: not counted and not returned.
+ * entries: not counted and not returned — unless one declares content, which is refused.
  */
 export function readZipDirectory(bytes: Uint8Array): ZipDirectoryEntry[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -84,7 +84,15 @@ export function readZipDirectory(bytes: Uint8Array): ZipDirectoryEntry[] {
       externalAttributes: view.getUint32(pos + 38, true),
     }
     pos = entryEnd
-    if (entry.name.endsWith('/')) continue
+    if (entry.name.endsWith('/')) {
+      // A directory entry declares no uncompressed size. One that does would still be
+      // handed to the inflater by name-based filters, which allocate that size
+      // before inflating, past every cap in specs/packages R2 — so it is refused.
+      if (entry.size > 0) {
+        throw archive(`directory entry '${entry.name}' declares content`)
+      }
+      continue
+    }
     entries.push(entry)
   }
   return entries

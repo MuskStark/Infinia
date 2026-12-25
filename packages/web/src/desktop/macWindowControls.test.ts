@@ -117,6 +117,35 @@ describe('useMacWindowControls (E234/E237)', () => {
     expect(result.current).toEqual({ kind: 'leading', width: 88, height: 40 })
   })
 
+  // E238 (2026-12-22, the fourth traffic-lights regression): a FIRST reading
+  // that lands on a resize transient must never be read as "no traffic
+  // lights" — that put the avatar under the lights until a usable reading
+  // came, and none comes while the transient persists.
+  it('falls back to the env() reserve when the first reading is a transient (E238)', () => {
+    overlay = installWindowControlsOverlay({
+      visible: true,
+      rect: { x: 88, width: window.innerWidth - 300, height: 40 },
+    })
+    const { result } = renderHook(() => useMacWindowControls(true))
+    expect(result.current).toEqual({ kind: 'unsupported' })
+    // The transient persists across a resize: still never "hidden".
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(result.current).toEqual({ kind: 'unsupported' })
+    // A usable reading replaces the fallback reserve.
+    act(() => {
+      overlay?.set({ visible: true, rect: { x: 88, width: window.innerWidth - 88, height: 40 } })
+    })
+    expect(result.current).toEqual({ kind: 'leading', width: 88, height: 40 })
+  })
+
+  it('falls back to the env() reserve when the first reading has height 0 (E238)', () => {
+    overlay = installWindowControlsOverlay({ visible: true, rect: { x: 88, width: window.innerWidth - 88, height: 0 } })
+    const { result } = renderHook(() => useMacWindowControls(true))
+    expect(result.current).toEqual({ kind: 'unsupported' })
+  })
+
   it('never reads the overlay while disabled', () => {
     const overlayLike = overlayOf({ visible: true, rect: { x: 88, width: INNER_WIDTH - 88, height: 40 } })
     const addSpy = vi.spyOn(overlayLike, 'addEventListener')

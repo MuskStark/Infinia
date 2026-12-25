@@ -16,6 +16,14 @@ import { asRecord, clampInt, resolvePath, toToolResult, toolError, toolOutput } 
 const MAX_QUERY_LENGTH = 256
 /** maxResults bounds (builtin.md: 1–200, out-of-range takes the boundary). */
 const MAX_RESULTS = 200
+/** Files the scan reads at most; past it the result is marked truncated. */
+const MAX_SCANNED_FILES = 5000
+/** Matches kept at most, well past `MAX_RESULTS`; past it the scan stops. */
+const MAX_COLLECTED = 2000
+/** Directory levels followed below the search root. */
+const MAX_DEPTH = 32
+/** Never read: version control, dependencies and build output. */
+const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set(['.git', 'node_modules', '.hg', '.svn', 'dist', 'build', '.next', '.cache'])
 /** Snippet cap (builtin.md: >240 characters → first 239 + '…'). */
 const MAX_SNIPPET_LENGTH = 240
 
@@ -94,30 +102,56 @@ async function executeSearch(input: SearchInput, ctx: ToolContext): Promise<Tool
   const limit = clampInt(input.maxResults, 1, MAX_RESULTS)
   const matchesFile = input.glob === undefined ? () => true : globMatcher(input.glob)
   const matches: SearchMatch[] = []
+  // The scan is bounded however large the tree is: a cap on files read, on
+  // matches kept (well past what is returned) and on depth, and the version
+  // control and dependency folders are never read.
+  let scanned = 0
+  let capped = false
+  const exhausted = (): boolean => scanned >= MAX_SCANNED_FILES || matches.length >= MAX_COLLECTED
 
   const scanFile = async (rel: string): Promise<void> => {
+    if (exhausted()) {
+      capped = true
+      return
+    }
+    scanned += 1
     const read = await ctx.ports.fs.readFile(resolved.root, rel)
     if (read.binary) return
     const lines = splitLines(read.content)
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index] ?? ''
       if (!lineMatches(line, input.query)) continue
+      if (matches.length >= MAX_COLLECTED) {
+        capped = true
+        break
+      }
       matches.push({ path: rel, line: index + 1, snippet: clipSnippet(line) })
     }
   }
 
-  const walk = async (rel: string): Promise<void> => {
+  const walk = async (rel: string, depth: number): Promise<void> => {
     const children = await ctx.ports.fs.listDir(resolved.root, rel)
     for (const child of children) {
+      if (exhausted()) {
+        capped = true
+        return
+      }
       const childRel = rel === '.' ? child.name : `${rel}/${child.name}`
-      if (child.kind === 'directory') await walk(childRel)
+      if (child.kind === 'directory') {
+        if (SKIPPED_DIRECTORIES.has(child.name)) continue
+        if (depth >= MAX_DEPTH) {
+          capped = true
+          continue
+        }
+        await walk(childRel, depth + 1)
+      }
       if (child.kind === 'file' && matchesFile(child.name)) await scanFile(childRel)
     }
   }
 
   try {
     if (scopeKind === 'file') await scanFile(resolved.path)
-    else await walk(resolved.path)
+    else await walk(resolved.path, 0)
   } catch (error) {
     const mapped = toToolResult(error, scopeRaw, { code: 'PATH_NOT_FOUND', noun: 'path' })
     if (mapped !== undefined) return mapped
@@ -125,7 +159,7 @@ async function executeSearch(input: SearchInput, ctx: ToolContext): Promise<Tool
   }
 
   matches.sort(byPathThenLine)
-  const truncated = matches.length > limit
+  const truncated = matches.length > limit || capped
   return toolOutput({
     query: input.query,
     matches: truncated ? matches.slice(0, limit) : matches,

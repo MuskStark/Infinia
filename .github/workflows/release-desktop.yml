@@ -257,6 +257,15 @@ jobs:
       - name: Build desktop shell
         run: corepack yarn workspace @infinia/v2-desktop run build
 
+      # The updater's feed address (specs/desktop R15): a packaged app reads
+      # it ONLY from this resource file. Without it every installed copy keeps
+      # the updater disabled and never learns about a new release.
+      - name: Write the update feed address for the packaged app
+        # Node, not shell syntax: the Windows runner's default shell is
+        # PowerShell (a bash line there failed Alpha 2's first packaging run).
+        run: |
+          node -e "const fs = require('node:fs'); fs.mkdirSync('packages/desktop/packaging', { recursive: true }); fs.writeFileSync('packages/desktop/packaging/update-feed.json', JSON.stringify({ feedUrl: 'https://www.infinia.fyi/updates/releases.json' }) + '\n'); process.stdout.write(fs.readFileSync('packages/desktop/packaging/update-feed.json', 'utf8'))"
+
       # 包脚本先跑 prepare-host.mjs（宿主 dist + web bundle + 生产依赖闭包），
       # 再 electron-builder。矩阵参数追加在脚本尾部（yarn run 转发）。
       - name: Package desktop (${{ matrix.target }})

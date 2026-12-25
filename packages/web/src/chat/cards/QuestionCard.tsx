@@ -21,7 +21,7 @@ export interface QuestionCardProps {
   /** The Question resource (protocol `QuestionSchema`). */
   question: Question
   /** Called once per submit; the shell answers via POST /questions/:id. */
-  onAnswer?: ((answer: QuestionAnswer) => void) | undefined
+  onAnswer?: ((answer: QuestionAnswer) => Promise<unknown> | void) | undefined
 }
 
 const BUTTON_PRIMARY =
@@ -95,7 +95,8 @@ export function QuestionCard({ question, onAnswer }: QuestionCardProps): ReactNo
   const submit = (): void => {
     if (!canSubmit) return
     setSubmitted(true)
-    onAnswer?.(buildAnswer(selected, text.trim()))
+    // R5: a failed answer keeps the card as it was before the submit, for a retry.
+    void Promise.resolve(onAnswer?.(buildAnswer(selected, text.trim()))).catch(() => setSubmitted(false))
   }
 
   const answered = settled !== null

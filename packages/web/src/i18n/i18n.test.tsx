@@ -41,6 +41,8 @@ describe('i18n', () => {
     expect(await screen.findByRole('heading', { name: 'New session' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: '新会话' })).toBeNull()
     expect(screen.getByRole('heading', { name: 'What would you like to do today?', level: 2 })).toBeTruthy()
+    // The document language follows a switch too (E179b).
+    expect(document.documentElement.lang).toBe('en')
   })
 
   it('persists the chosen language to localStorage', () => {

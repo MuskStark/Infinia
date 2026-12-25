@@ -49,3 +49,6 @@ packages/*/dist-demo/
 vendor/*/dist/
 vendor/*/storybook-static/
 secrets/
+
+# Written by the release workflow only: a local build has no updater feed
+/packages/desktop/packaging/update-feed.json

@@ -451,11 +451,13 @@ export class WorkflowEngine {
   private failStep(exec: Execution, step: CompiledStep, error: { code: string; message: string }): void {
     if (exec.cancelled || exec.states.get(step.stepId) !== 'running') return
     exec.states.set(step.stepId, 'failed')
-    void this.deps.store.save(exec.record)
+    // Both are best-effort bookkeeping on a run that is already failing: a
+    // rejected one must stay rejected, never surface as an unhandled rejection.
+    void this.deps.store.save(exec.record).catch(() => {})
     void this.emit(
       exec,
       stepUpdatedFrame(this.base(exec), exec.record.id, step.stepId, 'failed', { finishedAt: this.nowIso() }),
-    )
+    ).catch(() => {})
     if (step.onFailure === 'stop') {
       if (exec.stopped === null) exec.stopped = { stepId: step.stepId, message: error.message }
     }

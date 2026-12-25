@@ -42,6 +42,13 @@ describe('composite detection and splitting (S-03 R9/R10)', () => {
 })
 
 describe('composite verdicts (S-03 E9/E10/E11/E12)', () => {
+  it('keeps the plan gate in front of a whole-string allow rule (R23)', () => {
+    const rule: UserRule = { tool: 'run-command', match: 'npm test', decision: 'allow' }
+    const input = commandInput({ key: 'npm test', mode: 'plan', rules: [rule] })
+    expect(evaluateCommand(input)).toBe('deny')
+    expect(evaluateCommand({ ...input, mode: 'default' })).toBe('allow')
+  })
+
   it('E9: && takes the strictest subcommand verdict (ask)', () => {
     const rules: UserRule[] = [{ tool: 'run-command', match: 'git status', decision: 'allow' }]
     const verdict = evaluateCommand(

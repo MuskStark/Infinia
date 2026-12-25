@@ -7,9 +7,11 @@ import { App } from '../App.js'
 import { DEFAULT_SITE_CONFIG, type SiteBootstrap } from '../lib/site.js'
 
 /*
- * First-screen tests of the website foundation (S-25 E1–E3, E6, E17, E18).
- * Layout examples read the rendered class names; the real pixel values are
- * the main agent's browser walkthrough.
+ * First-screen tests of the website foundation (S-25 E1, E2, E6, E17, E18).
+ * The first screen and the home window moved to `pages/home/*` with the v2
+ * redesign (specs/website「首页 v2」, E25–E26). Layout examples read the
+ * rendered class names; the real pixel values are the main agent's browser
+ * walkthrough.
  */
 
 const SIGNED_OUT: SiteBootstrap = { config: DEFAULT_SITE_CONFIG, account: null }
@@ -95,81 +97,15 @@ describe('E2 header', () => {
   })
 })
 
-describe('E3 first screen', () => {
-  it('renders the headline, three underlined keywords and the neutral button', () => {
-    mount(FULL)
-    const heading = screen.getByRole('heading', { level: 1 })
-    expect(heading.textContent).toBe('本地优先的 AI 工作台')
-    for (const token of ['text-[60px]', 'font-semibold', 'leading-none', 'tracking-[-0.025em]']) {
-      expect(heading.className).toContain(token)
-    }
-    const subtitle = heading.nextElementSibling
-    expect(subtitle?.className).toContain('text-[18px]')
-    expect(subtitle?.className).toContain('leading-7')
-    expect(subtitle?.className).toContain('text-[color:var(--text-2)]')
-    const keys = subtitle?.querySelectorAll('[data-part="hero-key"]')
-    expect(keys).toHaveLength(3)
-    for (const key of keys ?? []) {
-      expect(key.className).toContain('border-b-2')
-      expect(key.className).toContain('border-[color:var(--accent)]')
-    }
-    const cta = screen.getByRole('link', { name: /下载 Infinia/ })
-    expect(cta.getAttribute('data-part')).toBe('hero-cta')
-    for (const token of ['h-12', 'rounded-2xl', 'px-8', 'bg-[color:var(--text)]', 'text-[color:var(--bg)]']) {
-      expect(cta.className).toContain(token)
-    }
-    expect(cta.getAttribute('href')).toBe('/download')
-  })
-
-  it('shows the light chat shot and switches it from the tab bar', () => {
-    mount(SIGNED_OUT)
-    const shot = screen.getByRole('img', { name: '对话' })
-    expect(shot.getAttribute('src')).toBe('/shots/chat-light.jpg')
-    fireEvent.click(screen.getByRole('tab', { name: '工作流' }))
-    expect(screen.getByRole('img', { name: '工作流' }).getAttribute('src')).toBe('/shots/workflows-light.jpg')
-    expect(screen.getByRole('tab', { name: '工作流' }).getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByRole('tab', { name: '对话' }).getAttribute('aria-selected')).toBe('false')
-  })
-
-  it('takes the dark shots while the theme is dark', () => {
-    localStorage.setItem('infinia.site.theme', 'dark')
-    mount(SIGNED_OUT)
-    fireEvent.click(screen.getByRole('tab', { name: '工作流' }))
-    expect(screen.getByRole('img', { name: '工作流' }).getAttribute('src')).toBe('/shots/workflows-dark.jpg')
-  })
-
-  it('keeps an empty frame when a shot fails to load, and loads the next scene on its own', () => {
-    mount(SIGNED_OUT)
-    const frame = screen.getByRole('img', { name: '对话' }).parentElement
-    fireEvent.error(screen.getByRole('img', { name: '对话' }))
-    // No broken-image glyph or alt text: the frame stays, the image is gone.
-    expect(frame?.querySelector('img')).toBeNull()
-    expect(frame?.className).toContain('aspect-[16/10]')
-    // The outgoing shot overlays the frame, so the frame is the positioned ancestor.
-    expect(frame?.className).toContain('relative')
-    fireEvent.click(screen.getByRole('tab', { name: '工作流' }))
-    expect(screen.getByRole('img', { name: '工作流' }).getAttribute('src')).toBe('/shots/workflows-light.jpg')
-  })
-
-  it('switches the theme from the segmented control and persists it', () => {
-    mount(SIGNED_OUT)
-    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: '浅色' }))
-    expect(document.documentElement.classList.contains('dark')).toBe(false)
-    expect(document.documentElement.dataset.theme).toBe('light')
-    expect(localStorage.getItem('infinia.site.theme')).toBe('light')
-    expect(screen.getByRole('img', { name: '对话' }).getAttribute('src')).toBe('/shots/chat-light.jpg')
-  })
-})
-
 describe('E6 language switch', () => {
   it('relabels the page, the document language, the title and stores the choice', () => {
     mount(SIGNED_OUT)
-    expect(document.title).toBe('Infinia — 本地优先的 AI 工作台')
+    expect(document.title).toBe('Infinia — 功能齐全的 AI 工作台，重复的事交给工作流')
     fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: '语言' }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'English' }))
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('The local-first AI workbench')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('The complete AI workbench. Repetitive work goes to flows.')
     expect(document.documentElement.lang).toBe('en')
-    expect(document.title).toBe('Infinia — The local-first AI workbench')
+    expect(document.title).toBe('Infinia — The complete AI workbench. Repetitive work goes to flows.')
     expect(localStorage.getItem('infinia.site.lang')).toBe('en')
     expect(within(screen.getByRole('banner')).getAllByRole('link', { name: 'Download' }).length).toBe(2)
   })
@@ -177,7 +113,7 @@ describe('E6 language switch', () => {
   it('restores the stored language on the next visit', () => {
     localStorage.setItem('infinia.site.lang', 'en')
     mount(SIGNED_OUT)
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('The local-first AI workbench')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('The complete AI workbench. Repetitive work goes to flows.')
   })
 })
 

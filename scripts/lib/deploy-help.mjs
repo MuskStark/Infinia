@@ -3,7 +3,7 @@
 // so every subcommand's --help stays truthful.
 
 /** The subcommands, in help order. */
-export const COMMANDS = ['pack', 'push', 'deploy', 'rollback', 'mirror-releases', 'smoke', 'backup', 'down']
+export const COMMANDS = ['site', 'pack', 'push', 'deploy', 'rollback', 'mirror-releases', 'smoke', 'backup', 'down']
 
 /** `command -> help paragraphs`; the empty key is the main usage. */
 export const HELP = {
@@ -11,6 +11,8 @@ export const HELP = {
     'usage: node scripts/deploy-cloud.mjs <command> [options]',
     '',
     'The official cloud deployment kit (deploy/README.md). Commands:',
+    '  site            build the website and sync it into the VM directory the',
+    '                  cloud container mounts — no image, no restart',
     '  pack            tag the built image and write <out>/<image>-<tag>.tar.gz + .sha256',
     '  push            scp the tarball to the VM, verify the checksum, docker load',
     '  deploy          write the host .env (merged, secrets via stdin), compose up,',
@@ -38,6 +40,20 @@ export const HELP = {
     'smoke: --public-url · backup: --backup-dir + --keep · mirror-releases: --repo',
     '',
     'Every command takes --help. Exit codes: 0 ok · 1 failed · 2 usage.',
+  ],
+  site: [
+    'usage: site --host user@host [--public-url https://www.infinia.fyi] [--no-build]',
+    '                [--ssh-key /path] [--host-dir /opt/infinia]',
+    '',
+    'Builds the website (@infinia/v2-website) unless --no-build, then syncs',
+    'packages/website/dist IN PLACE into <host-dir>/site on the VM — the',
+    'directory the cloud container mounts as its website (deploy/',
+    'docker-compose.yml): new files first, stale ones after. The running',
+    'container serves the new bundle at once; nothing is rebuilt or',
+    'restarted. With --public-url the public site document is then compared',
+    'with the published index.html (sha256) — a mismatch means the container',
+    'does not mount the site directory. This is THE way the website is',
+    'published: no workflow deploys it.',
   ],
   pack: [
     'usage: pack --tag <tag> [--from <tag>] [--image infinia/cloud] [--out dir]',
@@ -79,7 +95,8 @@ export const HELP = {
     'usage: mirror-releases [--host user@host] [--repo owner/name]',
     '                       [--public-url https://www.infinia.fyi]',
     '',
-    'Downloads the LATEST GitHub Release assets (gh release download) into',
+    'Downloads the LATEST GitHub Release assets (one by one, resumable,',
+    '    checked against SHA256SUMS.txt) into',
     '/data/downloads/<version>/ on the data volume, writes the releases file',
     'the cloud reads (--releases-file, default /data/releases.json) and',
     'restarts the cloud service so the download page picks it up.',

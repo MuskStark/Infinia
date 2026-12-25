@@ -10,7 +10,9 @@ import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, Input, useToast } from '@infinia/v2-ui'
+import { Button, Input, useDialog, useToast } from '@infinia/v2-ui'
+
+import { confirmRestore } from '../restoreConfirm.js'
 import type { ApiError } from '@infinia/v2-client'
 
 import { useOptionalApi } from '../../../../chat/session/api.js'
@@ -25,6 +27,7 @@ export type CloudTarget = 'webdav' | 'nutstore'
 export function CloudPanel({ target }: { target: CloudTarget }): ReactNode {
   const { t } = useTranslation()
   const toast = useToast()
+  const dialog = useDialog()
   const api = useOptionalApi()
   const queryClient = useQueryClient()
   const dataSettings = useDataSettingsGroup(api)
@@ -206,7 +209,7 @@ export function CloudPanel({ target }: { target: CloudTarget }): ReactNode {
           <Button variant="outline" size="sm" disabled={!configured || run.isPending} data-testid={`data-cloud-backup-${target}`} onClick={() => run.mutate('backup')}>
             {t('app.settings.data.cloudBackup')}
           </Button>
-          <Button variant="outline" size="sm" disabled={!configured || run.isPending} data-testid={`data-cloud-restore-${target}`} onClick={() => run.mutate('restore')}>
+          <Button variant="outline" size="sm" disabled={!configured || run.isPending} data-testid={`data-cloud-restore-${target}`} onClick={() => void confirmRestore(dialog, t).then((confirmed) => { if (confirmed) run.mutate('restore') })}>
             {t('app.settings.data.restore')}
           </Button>
         </div>

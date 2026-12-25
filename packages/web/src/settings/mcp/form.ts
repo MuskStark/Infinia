@@ -145,7 +145,13 @@ function withTransportFields<T extends CreateMcpServerBody | UpdateMcpServerBody
   } else {
     next.url = state.url.trim()
     const headers = mergeHeaderRows(state.headerRows, originalHeaders)
-    if (headers !== undefined) next.headers = headers
+    if (headers !== undefined) {
+      next.headers = headers
+    } else if (originalHeaders !== undefined && Object.keys(originalHeaders).length > 0) {
+      // Every existing row was removed: the update is a partial merge on the
+      // server, so an explicit empty record is what clears the stored headers.
+      next.headers = {}
+    }
   }
   return next
 }

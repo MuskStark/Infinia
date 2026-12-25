@@ -178,13 +178,20 @@ export class DataBackupService {
         throw new DataError('INVALID_BODY', `'${key}' is a secret key and cannot be imported`)
       }
     }
-    if (mode === 'replace') {
-      for (const key of await this.store.list('')) await this.store.delete(key)
-    }
+    // Replace writes the imported keys first and deletes only afterwards, so
+    // a failure on the way leaves the new data beside the old — never a
+    // store that was wiped and only partly refilled.
+    const importedKeys = new Set<string>()
     let imported = 0
     for (const [key, value] of Object.entries(parsed.data.keys)) {
       await this.store.set(key, value)
+      importedKeys.add(key)
       imported += 1
+    }
+    if (mode === 'replace') {
+      for (const key of await this.store.list('')) {
+        if (!importedKeys.has(key)) await this.store.delete(key)
+      }
     }
     return { imported }
   }

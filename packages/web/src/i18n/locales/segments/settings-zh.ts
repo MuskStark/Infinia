@@ -358,7 +358,9 @@ const settingsZh = {
   // archived-sessions list.
 
   'app.updates.title': '更新',
-  'app.updates.state.idle': '当前已是最新版本。',
+  // Idle means "not checked": on a host without an update feed nothing can
+  // claim the build is the latest, so the line states no more than that.
+  'app.updates.state.idle': '尚未检查更新。',
   'app.updates.state.checking': '正在检查更新…',
   'app.updates.state.available': '新版本 {{version}} 已发布——当前构建无法自动更新，请手动下载并安装新版本。',
   'app.updates.state.availablePreview': '开发者预览 {{version}} 已发布——当前构建无法自动更新，请手动下载并安装新版本。',

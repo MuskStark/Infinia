@@ -19,15 +19,15 @@ internet ── Cloudflare ── cloudflared (container) ── http://cloud:24
 
 | Repository | Visibility | Role |
 |---|---|---|
-| `MuskStark/Infinia-Dev` | private | where development and every secret-using CI run happens: deploy the cloud, publish official store packages, **rehearse release builds** |
+| `MuskStark/Infinia-Dev` | private | where development happens: publish official store packages, **rehearse release builds**. It deploys nothing (2026-12-23) — deploys are pushed by hand with the kit |
 | `MuskStark/Infinia` | public | the release repository: users get the source, the GitHub Release and the installers from here |
 
 Development happens in the dev repository. A release is **promoted** to the
 public repository by `.github/workflows/promote-release.yml` (fast-forward of
 `main` + the release tag, via the `RELEASE_REPO_DEPLOY_KEY` deploy key — never
 forced). The public repository's own `release-desktop.yml` then builds the
-installers and publishes the GitHub Release there; `deploy-cloud` mirrors the
-assets onto the VM so downloads come from
+installers and publishes the GitHub Release there; `mirror-downloads.yml` in
+the public repository mirrors the assets onto the VM so downloads come from
 `https://www.infinia.fyi/downloads/<version>/<file>`.
 
 In the dev repository a pushed tag is a **full rehearsal**: everything except
@@ -42,17 +42,26 @@ The pieces:
 | `.env.example` | every variable, explained — copy to `.env` and fill in |
 | `README.md` | this guide |
 
-The deploy commands live in `scripts/deploy-cloud.mjs` (run from the repo):
+The commands live in `scripts/deploy-cloud.mjs` (run from the repo):
 
 ```
-node scripts/deploy-cloud.mjs <pack|push|deploy|rollback|mirror-releases|smoke|backup|down> --help
+node scripts/deploy-cloud.mjs <site|pack|push|deploy|rollback|mirror-releases|smoke|backup|down> --help
 ```
 
-Without `--host` they all target your LOCAL Docker daemon (throwaway
-project/volume/port), so you can rehearse the whole flow before touching the
-VM — and, since the runner now lives ON the VM, that is also how CI deploys
-(see section 6). GitHub Actions runs the same commands in
-`.github/workflows/deploy-cloud.yml`.
+**No workflow deploys anything any more (2026-12-23).** `.github/workflows/deploy-cloud.yml`
+is gone from the development repository and `DEPLOY_ENABLED` with it: the
+agent (or an operator) runs these commands from a checkout and pushes to the
+VM over SSH. Nothing is installed for it — the kit is plain Node with the
+built-in `ssh`, `rsync` and `docker`. Without `--host` the commands target
+your LOCAL Docker daemon (throwaway project/volume/port), so the flow can be
+rehearsed before touching the VM.
+
+**The website is published on its own (section 6):** the cloud container
+mounts `<host-dir>/site` from the VM, and `node scripts/deploy-cloud.mjs
+site --host <user@host> --public-url https://www.infinia.fyi` builds the
+website and syncs it there — no image, no restart. The image-changing
+commands (`pack`, `push`, `deploy`) are for a change to the cloud SERVICE
+itself and are run by hand when one is needed.
 
 ---
 
@@ -131,8 +140,15 @@ tar xzf runner.tar.gz
    self-hosted,infinia-cloud
    ```
 
-   The jobs in `deploy-cloud.yml`, `store-official.yml` select
+   The jobs in `store-official.yml` select
    `runs-on: [self-hosted, infinia-cloud]` — those two labels exactly.
+3. **A second runner for the public release repository.** A runner belongs to
+   one repository, and `mirror-downloads.yml` runs in the PUBLIC one: install
+   a second runner on the same VM, in its own directory (e.g.
+   `/opt/infinia/runner-public`), as the same unprivileged user, registering
+   it under `MuskStark/Infinia` (Settings → Actions → Runners → New
+   self-hosted runner) with the same labels `self-hosted,infinia-cloud`. It
+   needs the same docker access and the same `.env` as the first one.
 
 3. The runner user needs **docker access through group membership** (already
    granted by the `usermod -aG docker` in section 1) and **no sudo**: the
@@ -260,6 +276,8 @@ On the VM, create `/opt/infinia/.env` (copy from `.env.example`) and fill in:
   production (verification / password-reset mail). `log` is for tests only:
   with `log` the service starts but mail lands in the container log and
   sign-up accounts stay unverified.
+* `CLOUD_MAIL_FROM=noreply@example.com` — the sender address. Unset it reads
+  as `noreply@<smtp host>`, which most mail services refuse to send from.
 * `CLOUD_BIND_ADDRESS` — `127.0.0.1` for the tunnel setup, the VM's LAN
   address for the reverse-proxy setup. The deploy workflow passes
   `--bind-address` (from `DEPLOY_BIND_ADDRESS`) on top of this file; this
@@ -305,10 +323,17 @@ Settings → Secrets and variables → Actions:
 
 | Name | What | Example |
 |---|---|---|
-| `DEPLOY_ENABLED` | `true` ONLY here: this repository deploys to the production VM; a mirror never deploys or builds for it | `true` |
-| `RELEASE_REPO` | the public release repository `deploy-cloud` mirrors from and `promote-release` pushes to | `MuskStark/Infinia` |
-| `DEPLOY_BIND_ADDRESS` | the VM LAN address the cloud port binds (empty = let `/opt/infinia/.env` decide) | `10.5.30.100` |
+| `RELEASE_REPO` | the public release repository `promote-release` pushes to | `MuskStark/Infinia` |
+| `DEPLOY_BIND_ADDRESS` | the VM LAN address the cloud port binds (empty = let `/opt/infinia/.env` decide). Also set on the public repository, for `mirror-downloads.yml` | `10.5.30.100` |
 | `STORE_PUBLISH_ENABLED` | `true` ONLY here: this repository publishes official store packages to the production cloud | `true` |
+
+On the PUBLIC release repository (`MuskStark/Infinia`), for
+`mirror-downloads.yml`:
+
+| Name | What | Example |
+|---|---|---|
+| `MIRROR_ENABLED` | `true` ONLY there: the release repository mirrors its own installers onto the VM; a copy of the workflow anywhere else never queues for the VM | `true` |
+| `DEPLOY_BIND_ADDRESS` | the same value as in the dev repository | `10.5.30.100` |
 
 **Secrets:**
 
@@ -319,26 +344,56 @@ Settings → Secrets and variables → Actions:
 | `OFFICIAL_PUBLISHER_PASSWORD` | that account's password | same account |
 
 No Cloudflare secret in GitHub: the tunnel token lives only in the VM's
-`.env`. No GHCR, no registry: the image travels as a checksummed tarball
-via the Actions cache (not an artifact: a private repository's artifact quota is too small for a 240 MB image). No SSH secrets: the deploy job runs ON the VM.
+`.env`. No GHCR, no registry: an image travels as a checksummed tarball
+pushed over SSH. No SSH secret in GitHub either: deploys are run by hand
+from a machine that holds the VM key.
 
-## 6. Deploying the cloud
+## 6. Publishing: the website by itself, the cloud service by hand
 
-* Automatic: a push to `main` (dev repository) that touches the
-  cloud/website/protocol/app code or the deploy kit runs
-  `.github/workflows/deploy-cloud.yml`:
-  `build` (ubuntu: linux/amd64 image → checksummed tarball stored in the Actions cache) →
-  `deploy` (on the VM's runner: `docker load`, LOCAL-mode deploy of the
-  compose stack `infinia`, auto-rollback if unhealthy, smoke) →
-  `mirror` (mirror release assets into the data volume + download smoke).
-* Manual: **Actions → deploy-cloud → Run workflow** — `image_tag` names the
-  deployment (default `run-<number>`), `dry_run` builds and packs only,
-  `mirror_only` skips build/deploy and only re-mirrors release assets
-  (what a release promotion needs).
+Nothing here runs from GitHub Actions (see the top of this guide).
 
-Any failed deploy step triggers `deploy-cloud.mjs rollback`, which puts the
-previous image tag back and waits for its health again. The old image stays
-on the VM, so rollback needs no rebuild.
+### 6a. The website — every change
+
+The cloud container mounts `/opt/infinia/site` (on the VM) at `/app/site`,
+the path the image serves the website from (`docker-compose.yml`, the
+`./site:/app/site:ro` line, 2026-12-23). The image's own copy is shadowed,
+so the website is whatever is in that directory:
+
+```sh
+node scripts/deploy-cloud.mjs site --host <runner-user>@<vm-address> --public-url https://www.infinia.fyi
+```
+
+It builds `@infinia/v2-website` (`--no-build` skips that), syncs
+`packages/website/dist` into the directory IN PLACE — a bind mount follows
+the directory itself, so it is never swapped — and only then removes the
+files that are no longer in the bundle. The running container serves the new
+bundle at once: nothing is rebuilt, nothing restarts, the API is not
+disturbed. With `--public-url` it then fetches the site document and
+compares it with the published `index.html` (sha256). The VM's SSH port
+flaps, so every step is retried on a cut connection. Stale files are removed
+by name because macOS's built-in `openrsync` fails rsync's own `--delete`.
+
+A fresh VM needs the directory before the first `up`: `mkdir -p
+/opt/infinia/site` and publish a bundle (or the image's own: `docker cp
+<container>:/app/site/. /opt/infinia/site/`), otherwise the site answers 404
+— the API is not affected.
+
+### 6b. The cloud service — by hand, when the service itself changes
+
+```sh
+docker buildx build --platform linux/amd64 --load -t infinia/cloud:<tag> .
+node scripts/deploy-cloud.mjs pack   --tag <tag>
+node scripts/deploy-cloud.mjs push   --host <runner-user>@<vm-address> --tag <tag>
+node scripts/deploy-cloud.mjs deploy --host <runner-user>@<vm-address> --tag <tag> --origin https://www.infinia.fyi
+node scripts/deploy-cloud.mjs smoke  --host <runner-user>@<vm-address> --public-url https://www.infinia.fyi
+```
+
+`deploy` syncs `deploy/docker-compose.yml` to the VM, merges the tag into
+`.env`, runs `compose up -d` and waits for health; a failed health wait
+triggers `rollback` itself, and `deploy-cloud.mjs rollback --host …` puts
+the previous tag back by hand (the old image stays on the VM). Mirroring the
+release installers is not part of a deploy: it runs in the public repository
+(section 9).
 
 Rehearse the identical steps locally (no VM needed):
 
@@ -382,11 +437,13 @@ the tag without the leading `v` — **bumping it is the release commit's job**.
    GitHub Release: previews as `--prerelease` titled
    `Infinia v0.1.0-preview.1 — Developer Preview 1` (body starts with the
    Developer Preview banner), stable releases titled `Infinia v0.1.0`.
-5. **Mirror the downloads.** Actions → **deploy-cloud** (dev repository) →
-   `mirror_only=true`: the VM's runner downloads the release from the public
-   repository and mirrors it into the data volume, rewrites the download
+5. **Mirror the downloads — automatic.** The published Release starts
+   `mirror-downloads.yml` in the PUBLIC repository: the VM's runner downloads
+   the release, mirrors it into the data volume, rewrites the download
    page's release list, and smoke-checks that every asset answers 200 at
-   `https://www.infinia.fyi/downloads/<version>/<file>`.
+   `https://www.infinia.fyi/downloads/<version>/<file>`. To mirror again by
+   hand: Actions → **mirror-downloads** (public repository) → Run workflow.
+   It needs the public repository's own runner on the VM (section 2, step 3).
 6. **Check.** `https://www.infinia.fyi/releases` lists the release with its
    installers; the desktop app on `0.1.0-preview.1` sees
    `0.1.0-preview.2`/`0.1.0` when they come (never the reverse — specs/desktop
@@ -418,13 +475,21 @@ never a downgrade or an overwrite.
 
 ## 9. Releases and downloads (mirror mechanics)
 
-`deploy-cloud.mjs mirror-releases` picks the newest PUBLISHED release of the
-PUBLIC repository (prereleases included — `gh release view` alone would
+`deploy-cloud.mjs mirror-releases` (run by `mirror-downloads.yml` in the
+public release repository, on that repository's own runner on the VM) picks
+the newest PUBLISHED release of that repository (prereleases included — `gh
+release view` alone would
 skip a repository whose only release is a preview), strips the tag's
 leading `v`, downloads its assets and copies them onto the data volume at
 `/data/downloads/<version>/` (e.g. `/data/downloads/0.1.0-preview.1/`),
 matching the update feed's URLs and the `/downloads/<version>/<file>`
-route. It rewrites `/data/releases.json` — the platform → installer map the
+route. The assets are downloaded ONE BY ONE (`scripts/lib/deploy-fetch.mjs`):
+the VM's line to the release CDN resets mid-transfer, and one `gh release
+download` of the whole release never finished (2026-12-22) — each asset now
+resumes from the bytes already on disk, an attempt that transfers under
+1 KiB/s for a minute or runs past 20 minutes is cut and resumed (up to 60
+times), and an asset the release's `SHA256SUMS.txt` lists is checked against
+it (a mismatch fails the mirror: delete the file and mirror again). It rewrites `/data/releases.json` — the platform → installer map the
 download page renders; if the release carries an update-source asset named
 `releases.json` its platform map wins, otherwise installer filenames are
 matched by pattern (`arm64`/`.dmg`/`.exe`/`.AppImage`…). The cloud
@@ -471,7 +536,7 @@ docker compose start cloud
 | Tunnel "unhealthy" / flapping in the Cloudflare dashboard | the network blocks QUIC (UDP 443) | pin HTTP/2: `command: tunnel --no-autoupdate --protocol http2 run` (section 3) |
 | `https://www.infinia.fyi` answers 502 from Cloudflare | cloudflared is up but the cloud service is down or not healthy | `docker compose ps` on the VM; `docker compose logs cloud`; `deploy-cloud.mjs rollback` if a deploy just failed |
 | Login (cookie) writes fail with an origin/CSRF error | `CLOUD_ORIGIN` in the VM's `.env` does not match the host you browse | set `CLOUD_ORIGIN=https://www.infinia.fyi` exactly, then `docker compose up -d cloud` |
-| Downloads 404 although a release exists | `mirror-releases` has not run since the release (run `deploy-cloud` with `mirror_only`), or the platform map came out empty | check the mirror step's "platforms mapped" line; verify the release has the usual installer filenames |
+| Downloads 404 although a release exists | `mirror-releases` has not run since the release (run **mirror-downloads** in the public repository), or the platform map came out empty | check the mirror step's "platforms mapped" line; verify the release has the usual installer filenames |
 | `store-official.yml` dry-run answers 403 "Just a moment" | something ran against `https://www.infinia.fyi` from a GitHub-hosted runner | nothing that touches the public site may run on ubuntu-latest; keep `dry-run`/`publish` on `[self-hosted, infinia-cloud]` (verified 2026-12-14) |
 | `setup-node` hangs on the VM | nodejs.org unreachable at that moment | it is a one-time download into the runner's tool cache; retry, or copy a tool cache from a connected machine |
 | Deploy says "did not turn healthy" | the previous image stays; rollback already ran | read the cloud logs the failure printed; fix the cause; re-run the deploy |

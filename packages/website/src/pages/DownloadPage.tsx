@@ -18,6 +18,15 @@ import { PLATFORM_TABLE } from './download/platforms.js'
  * The initial tab comes from the user agent; client hints refine it once.
  */
 
+/**
+ * The channel line of a version: anything with a pre-release suffix
+ * (`-preview.1`, `-alpha.2`) is a pre-release; only a bare `X.Y.Z` is a
+ * stable release. A developer preview must never be presented as 正式版.
+ */
+export function channelOf(version: string): 'download.stable' | 'download.prerelease' {
+  return /-[^+]+$/.test(version.split('+')[0] ?? '') ? 'download.prerelease' : 'download.stable'
+}
+
 const DOWNLOAD_BUTTON_CLASS =
   'inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[color:var(--text)] px-8 text-[15px] font-semibold text-[color:var(--bg)] transition-colors hover:bg-[color:var(--border-strong)] hover:text-[color:var(--bg)]'
 
@@ -56,7 +65,7 @@ export default function DownloadPage() {
         </h1>
         {release !== null && (
           <p className="mt-4 text-base leading-6 text-[color:var(--text-2)]">
-            {t('download.stable')}
+            {t(channelOf(release.version))}
             {' · '}
             {formatDate(release.publishedAt, language)}
             {repository !== null && (

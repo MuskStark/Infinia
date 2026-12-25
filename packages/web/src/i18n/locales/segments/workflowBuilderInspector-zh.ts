@@ -156,6 +156,8 @@ const workflowBuilderInspectorZh = {
   'app.workflow.builder.settings.deleteTitle': '删除工作流？',
   'app.workflow.builder.settings.deleteMessage': '将永久删除「{{name}}」。',
   'app.workflow.builder.settings.deleteConfirm': '删除',
+  'app.workflow.builder.inspector.start.intro': '一次运行的起点：手动触发、定时或 Webhook 到达时从这里开始。',
+  'app.workflow.builder.chat.selection': '已引用 {{count}} 个选中节点',
 }
 
 export default workflowBuilderInspectorZh

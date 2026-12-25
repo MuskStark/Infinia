@@ -34,11 +34,17 @@ export interface HistoryItem {
   readonly createdAt: string
 }
 
-/** The `infinia/capture-frame` answer, mirrored from the host bridge (R11). */
+/** The `infinia/capture-frame` answer, mirrored from the host bridge (R11,
+ *  revision 2026-12-22): `jpeg` is a data URL or the raw JPEG bytes — the App
+ *  must accept both shapes. When a region was sent the host has already
+ *  cropped, so the frame decodes whole. */
 export interface CaptureFrame {
-  readonly jpeg: string
+  readonly jpeg: string | Uint8Array
   readonly width: number
   readonly height: number
+  /** R14: true when the main window's rectangle intersects the selected
+   *  region (or the whole screen); a missing flag in the answer is false. */
+  readonly occluded: boolean
 }
 
 /** The screen-capture region, normalized 0..1 against the preview (R14). */

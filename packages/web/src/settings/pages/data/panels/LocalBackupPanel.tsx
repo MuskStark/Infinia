@@ -8,7 +8,9 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Button, useToast } from '@infinia/v2-ui'
+import { Button, useDialog, useToast } from '@infinia/v2-ui'
+
+import { confirmRestore } from '../restoreConfirm.js'
 
 import { useOptionalApi } from '../../../../chat/session/api.js'
 import { SETTINGS_QUERY_KEY } from '../../../../chat/session/queries.js'
@@ -21,6 +23,7 @@ import { FolderOpenIcon } from '../icons.js'
 export function LocalBackupPanel(): ReactNode {
   const { t } = useTranslation()
   const toast = useToast()
+  const dialog = useDialog()
   const api = useOptionalApi()
   const queryClient = useQueryClient()
   const platform = usePlatform()
@@ -128,7 +131,7 @@ export function LocalBackupPanel(): ReactNode {
             disabled={restoreLast.isPending || lastBackupFile === null}
             title={lastBackupFile ?? undefined}
             data-testid="data-local-backup-restore"
-            onClick={() => restoreLast.mutate()}
+            onClick={() => void confirmRestore(dialog, t).then((confirmed) => { if (confirmed) restoreLast.mutate() })}
           >
             <FolderOpenIcon />
             {t('app.settings.data.restoreLast')}

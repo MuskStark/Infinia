@@ -5,6 +5,8 @@ import { constants as osConstants } from 'node:os'
 
 import type { ExecOptions, ExecPort, ExecResult } from '@infinia/v2-protocol'
 
+import { signalTree } from './terminate.js'
+
 /**
  * Node implementation of `ExecPort` (card R2.3): commands run under the
  * platform shell with exactly the whitelisted environment. Timeout and
@@ -53,16 +55,6 @@ function signalExitCode(signal: string): number {
   return SIGNAL_KILL_BASE + (table[signal] ?? 15)
 }
 
-/** Signal the whole process group (the shell and everything it spawned). */
-function signalGroup(pid: number | undefined, signal: NodeJS.Signals): void {
-  if (pid === undefined) return
-  try {
-    process.kill(-pid, signal)
-  } catch {
-    // The group is already gone; nothing to terminate.
-  }
-}
-
 /**
  * Result of a call whose signal was already aborted: nothing is spawned and
  * the answer is the one an abort produces (〔2026-12-13 补 · 代码审查〕 — an
@@ -107,10 +99,10 @@ function run(command: string, options: ExecOptions): Promise<ExecResult> {
     }
 
     const terminate = (): void => {
-      signalGroup(child.pid, 'SIGTERM')
+      signalTree(child.pid, 'SIGTERM', isWindows)
       graceTimer = setTimeout(() => {
         if (settled) return
-        signalGroup(child.pid, 'SIGKILL')
+        signalTree(child.pid, 'SIGKILL', isWindows)
       }, KILL_GRACE_MS)
     }
 

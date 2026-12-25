@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildSummaryRequest, isWellFormedSummary, withSummaryMessage } from './summary.js'
+import { buildSummaryRequest, isWellFormedSummary, retainedStart, withSummaryMessage } from './summary.js'
 import { SUMMARY_PREFIX } from './summary.js'
 import type { ChatMessage } from '@infinia/v2-protocol'
 
@@ -161,5 +161,21 @@ describe('withSummaryMessage', () => {
     // The default (no count) keeps the last 4.
     const plain = withSummaryMessage(workingSet, '## Goal\n- x\n## Decisions\n- x\n## Facts\n- x\n## Open items\n- x')
     expect(plain.slice(1)).toEqual(workingSet.slice(-4))
+  })
+})
+
+describe('retainedStart (specs/turn R4a: no orphan tool result after compaction)', () => {
+  const text = (role: 'user' | 'assistant'): ChatMessage => ({ role, content: [{ type: 'text', text: 'x' }] })
+  const tool: ChatMessage = { role: 'tool', content: [{ type: 'tool_result', callId: 'c1', content: [{ type: 'text', text: 'r' }], isError: false }] }
+
+  it('moves the cut past tool results whose calls are folded', () => {
+    const workingSet = [text('user'), text('assistant'), tool, text('user')]
+    expect(retainedStart(workingSet, 2)).toBe(3)
+    expect(withSummaryMessage(workingSet, 's', undefined, 2).map((message) => message.role)).toEqual(['user', 'user'])
+  })
+
+  it('keeps a cut that already opens on a non-tool message', () => {
+    const workingSet = [text('user'), tool, text('assistant'), text('user')]
+    expect(retainedStart(workingSet, 2)).toBe(2)
   })
 })

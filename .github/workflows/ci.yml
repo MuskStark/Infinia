@@ -78,6 +78,8 @@ jobs:
           scripts/version.test.mjs
           scripts/check-release-version.test.mjs
           scripts/deploy-version.test.mjs
+          scripts/deploy-fetch.test.mjs
+          scripts/deploy-site.test.mjs
 
       # 提交信息门禁（发布卡）：每条提交必须是英文 Conventional Commits，
       # 主题与正文不得出现 CJK 字符；merge 提交跳过；空区间通过。

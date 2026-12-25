@@ -180,7 +180,17 @@ export class SseFrameWriter {
     this.#queuedChars += frame.length
     this.#send()
     while (this.#waitingDrain && !this.#closed) {
-      await new Promise<void>((resolve) => this.#raw.once('drain', resolve))
+      // A destroyed socket never emits `drain`; `close` ends the wait so the
+      // handler can return and release its subscriber.
+      await new Promise<void>((resolve) => {
+        const done = (): void => {
+          this.#raw.off('drain', done)
+          this.#raw.off('close', done)
+          resolve()
+        }
+        this.#raw.once('drain', done)
+        this.#raw.once('close', done)
+      })
     }
     return !this.#closed
   }
@@ -308,6 +318,13 @@ export function registerEventRoutes(app: FastifyInstance, options: EventRouteOpt
     // subscriber is released and the socket closed so it can reconnect.
     writer = new SseFrameWriter(raw, maxPausedChars, () => teardown(true))
 
+    // `close` on the request and on the response covers client disconnects in
+    // real sockets, from the first replayed frame on: a client that goes away
+    // during the burst must release its subscriber too. Under
+    // `fastify.inject()` aborting the request signal emits it on the request.
+    request.raw.on('close', () => teardown(false))
+    reply.raw.on('close', () => teardown(false))
+
     const seen = new Set<string>()
     let alive = true
     for (const event of history) {
@@ -350,11 +367,5 @@ export function registerEventRoutes(app: FastifyInstance, options: EventRouteOpt
       writer?.offer(serializeHeartbeat())
     }, heartbeatMs)
     if (typeof heartbeat.unref === 'function') heartbeat.unref()
-
-    // `close` on the request and on the response covers client disconnects in
-    // real sockets; under `fastify.inject()` aborting the request signal
-    // emits it on the request.
-    request.raw.on('close', () => teardown(false))
-    reply.raw.on('close', () => teardown(false))
   })
 }

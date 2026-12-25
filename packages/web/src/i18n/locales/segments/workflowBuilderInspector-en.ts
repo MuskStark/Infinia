@@ -156,6 +156,8 @@ const workflowBuilderInspectorEn = {
   'app.workflow.builder.settings.deleteTitle': 'Delete workflow?',
   'app.workflow.builder.settings.deleteMessage': 'This permanently deletes "{{name}}".',
   'app.workflow.builder.settings.deleteConfirm': 'Delete',
+  'app.workflow.builder.inspector.start.intro': 'Where a run begins: manually, on a schedule, or when a webhook arrives.',
+  'app.workflow.builder.chat.selection': 'Referencing {{count}} selected nodes',
 }
 
 export default workflowBuilderInspectorEn

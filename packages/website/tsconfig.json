@@ -26,6 +26,7 @@
     "dist-types",
     "node_modules",
     "vite.config.ts",
-    "src/structure.test.ts"
+    "src/structure.test.ts",
+    "src/pages/home/shots.test.ts"
   ]
 }

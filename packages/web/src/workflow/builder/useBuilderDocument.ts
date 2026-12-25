@@ -28,11 +28,16 @@ export function useBuilderDocument(
 ): BuilderDocument {
   const [editor, setEditor] = useState<EditorDocument | null>(null)
   const [readyWorkflow, setReadyWorkflow] = useState<Workflow | null>(null)
-  const openRequested = useRef(false)
+  /** The workflow id the editor currently holds; a different one reopens. */
+  const openedFor = useRef<string | null>(null)
 
   useEffect(() => {
-    if (workflow === undefined || openRequested.current) return
-    openRequested.current = true
+    if (workflow === undefined || openedFor.current === workflowId) return
+    openedFor.current = workflowId
+    // The route reused this component for another workflow: nothing of the
+    // previous one may stay (saving would write it under the new id).
+    setEditor(null)
+    setReadyWorkflow(null)
     const initial: EditorDocumentData = {
       name: workflow.name,
       graph: workflow.graph,

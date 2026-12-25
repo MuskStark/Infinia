@@ -258,6 +258,9 @@ export function ModelPicker({
     })
   }
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    // The Enter that commits an input-method composition confirms the typed
+    // text; it must not also pick the highlighted model and close the panel.
+    if (event.key === 'Enter' && event.nativeEvent.isComposing) return
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       moveHighlight(event.key === 'ArrowDown' ? 1 : -1)

@@ -15,6 +15,11 @@
 import type { WorkflowGraph } from '@infinia/v2-protocol'
 
 /** One document state: the editable projection of `GET /workflows/:id`. */
+/** Value identity of a document: two states with the same content are the same. */
+function documentKey(doc: EditorDocumentData): string {
+  return JSON.stringify({ name: doc.name, description: doc.description, graph: doc.graph })
+}
+
 export interface EditorDocumentData {
   readonly name: string
   /** Editable in the inspector's unselected state (ui-workflow R18). */
@@ -69,7 +74,7 @@ export class WorkflowEditor {
 
   /** True when the document differs from the last saved snapshot (R15/E17). */
   get dirty(): boolean {
-    return this.current !== this.saved
+    return this.current !== this.saved && documentKey(this.current) !== documentKey(this.saved)
   }
 
   /**
@@ -101,10 +106,15 @@ export class WorkflowEditor {
   }
 
   /**
-   * Records the current state as saved (after `PUT /workflows/:id` settled)
-   * and clears history — the R20 rule that saving wipes the stacks.
+   * Records the state that was sent (`sent`, the current state by default)
+   * as saved after `PUT /workflows/:id` settled, and — when nothing changed
+   * meanwhile — clears history, the R20 rule that saving wipes the stacks.
+   * An edit made while the request was in flight stays unsaved: `dirty` keeps
+   * reporting it and its history stays undoable.
    */
-  markSaved(): void {
+  markSaved(sent: EditorDocumentData = this.current): void {
+    this.saved = sent
+    if (this.dirty) return
     this.saved = this.current
     this.past = []
     this.future = []

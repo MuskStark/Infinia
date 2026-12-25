@@ -12,6 +12,8 @@ import type {
   BackgroundExecPort,
 } from '@infinia/v2-protocol'
 
+import { signalTree } from './terminate.js'
+
 /**
  * Node implementation of `BackgroundExecPort` (specs/tools/builtin.md「后台
  * 任务生命周期」, card C33; design reference ZCode `apps/zcode-cli/docs/设计稿（已归档于仓库外）
@@ -21,21 +23,12 @@ import type {
  * the command has not written a byte yet), stdout and stderr share that one
  * file descriptor, the child runs detached in its own process group, and the
  * root exit settles the task without waiting for grandchildren or pipe EOF.
- * `kill` signals the whole group (SIGTERM, then SIGKILL after a short grace).
+ * `kill` signals the whole tree (SIGTERM, then SIGKILL after a short grace).
  */
 
 const KILL_GRACE_MS = 500
 const SIGNAL_KILL_BASE = 128
 const SPAWN_FAILURE_EXIT_CODE = 127
-
-function signalGroup(pid: number | undefined, signal: NodeJS.Signals): void {
-  if (pid === undefined) return
-  try {
-    process.kill(-pid, signal)
-  } catch {
-    // The group is already gone; nothing to terminate.
-  }
-}
 
 function signalExitCode(signal: string): number {
   // Killed by signal: the shell convention `128 + n` (SIGTERM=15, SIGKILL=9).
@@ -109,10 +102,10 @@ export function createNodeBackgroundExecPort(options: { root: string }): Backgro
         taskId: input.taskId,
         kill(): void {
           if (settled) return
-          signalGroup(child.pid, 'SIGTERM')
+          signalTree(child.pid, 'SIGTERM', isWindows)
           graceTimer = setTimeout(() => {
             if (settled) return
-            signalGroup(child.pid, 'SIGKILL')
+            signalTree(child.pid, 'SIGKILL', isWindows)
           }, KILL_GRACE_MS)
         },
       }

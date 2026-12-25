@@ -29,7 +29,10 @@ export type RunStreamConnect = (options: RunStreamConnectOptions) => AsyncGenera
 /** Default connect: the client's reconnecting SSE consumer over the seam. */
 export function runEventStream(seam: SessionStreamSeam): RunStreamConnect {
   return ({ baseUrl, token, sessionId, signal }) =>
-    connectWithRetry({ baseUrl, token, fetchImpl: seam.fetch, sessionId, signal })
+    // `lastEventId: '0'` asks for the run's whole recorded log first: without
+    // an offset the stream is live-only, so a run already waiting for an
+    // approval would never show its card on entry (ui-workflow E8).
+    connectWithRetry({ baseUrl, token, fetchImpl: seam.fetch, sessionId, signal, lastEventId: '0' })
 }
 
 /**

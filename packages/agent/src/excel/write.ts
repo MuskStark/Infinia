@@ -14,6 +14,11 @@ import { buildOutputZip } from './package.js'
 import { planSplit } from './split.js'
 import { openWorkbook } from './workbook.js'
 
+/** Output files one split writes at most; every one of them is built in memory. */
+const MAX_OUTPUT_FILES = 5000
+/** Total bytes of those files at most, before the first one is written. */
+const MAX_OUTPUT_BYTES = 512 * 1024 * 1024
+
 /** Options of `runSplit` (card R6.2b). */
 export interface SplitOptions {
   /**
@@ -140,11 +145,20 @@ export async function runSplit(
   let built: PlannedWrite[]
   try {
     const workbook = await openWorkbook(fs, root, planned.source)
+    if (planned.files.length > MAX_OUTPUT_FILES) {
+      throw new ExcelError('SPLIT_FAILED', `the split would write ${String(planned.files.length)} files; at most ${String(MAX_OUTPUT_FILES)} are written in one run`)
+    }
+    let totalBytes = 0
     built = planned.files.map((file) => {
       const path = `${dir}/${file.name}`
+      const bytes = buildOutputZip(workbook, file)
+      totalBytes += bytes.byteLength
+      if (totalBytes > MAX_OUTPUT_BYTES) {
+        throw new ExcelError('SPLIT_FAILED', 'the split would produce more than 512 MiB of output files; use fewer or larger groups')
+      }
       return {
         path,
-        bytes: buildOutputZip(workbook, file),
+        bytes,
         original: originals.get(path) ?? null,
       }
     })

@@ -33,9 +33,16 @@ function fakeBridge(): FakeBridge {
       calls.push(`pickFilePath:${JSON.stringify(opts?.accept ?? null)}`)
       return '/tmp/report.xlsx'
     },
-    captureFrame: async () => {
-      calls.push('captureFrame')
-      return { jpeg: 'data:image/jpeg;base64,AAAA', width: 1280, height: 720 }
+    captureFrame: async (opts) => {
+      calls.push(`captureFrame:${JSON.stringify(opts ?? null)}`)
+      return { jpeg: new Uint8Array([0xff, 0xd8, 0xff, 0xdb]), width: 756, height: 473, occluded: false }
+    },
+    selectRegion: async () => {
+      calls.push('selectRegion')
+      return null
+    },
+    hideForCapture: async (hidden) => {
+      calls.push(`hideForCapture:${hidden}`)
     },
     openExternal: async (url) => {
       calls.push(`openExternal:${url}`)

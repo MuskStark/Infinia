@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { App } from '@modelcontextprotocol/ext-apps'
-import { CAPTURE_FRAME_METHOD, createAppBridgeClient, PICK_PATH_METHOD } from './real.js'
+import {
+  CAPTURE_FRAME_METHOD,
+  createAppBridgeClient,
+  HIDE_FOR_CAPTURE_METHOD,
+  PICK_PATH_METHOD,
+  SELECT_REGION_METHOD,
+} from './real.js'
 import { preparedOf } from './client.js'
 
 /** A minimal fake of the official `App`: only what attach, markConnected and the extensions touch. */
@@ -25,6 +31,7 @@ describe('handshake flags (specs/qrsync R11, S-07 R30a/R30b)', () => {
     const client = createAppBridgeClient()
     expect(client.canPickPath).toBe(false)
     expect(client.canCaptureFrame).toBe(false)
+    expect(client.canSelectRegion).toBe(false)
     expect(client.ready).toBe(false)
   })
 
@@ -41,6 +48,18 @@ describe('handshake flags (specs/qrsync R11, S-07 R30a/R30b)', () => {
       canCaptureFrame: false,
     })
     expect(connectedClient({})).toMatchObject({ canPickPath: false, canCaptureFrame: false })
+  })
+
+  it('E16f: canSelectRegion is true iff the handshake declares infinia/select-region', () => {
+    const desktop = { [CAPTURE_FRAME_METHOD]: {}, [SELECT_REGION_METHOD]: {}, [HIDE_FOR_CAPTURE_METHOD]: {} }
+    expect(connectedClient({ experimental: desktop })).toMatchObject({
+      canCaptureFrame: true,
+      canSelectRegion: true,
+    })
+    expect(connectedClient({ experimental: { [CAPTURE_FRAME_METHOD]: {} } })).toMatchObject({
+      canCaptureFrame: true,
+      canSelectRegion: false,
+    })
   })
 })
 
@@ -62,13 +81,59 @@ describe('pickPath', () => {
   })
 })
 
-describe('captureFrame (specs/qrsync R11)', () => {
+describe('captureFrame (specs/qrsync R11, revision 2026-12-22)', () => {
   it('sends `{}` params and returns the validated frame', async () => {
-    const frame = { jpeg: 'data:image/jpeg;base64,AAAA', width: 1280, height: 720 }
+    const frame = { jpeg: 'data:image/jpeg;base64,AAAA', width: 1280, height: 720, occluded: false }
     const request = vi.fn((_request: unknown, _schema: unknown) => Promise.resolve(frame))
     const client = connectedClient({ experimental: { [CAPTURE_FRAME_METHOD]: {} }, request })
     await expect(client.captureFrame()).resolves.toEqual(frame)
     expect(request.mock.calls[0]?.[0]).toEqual({ method: CAPTURE_FRAME_METHOD, params: {} })
+  })
+
+  it('no region and an explicit null both send `{}` — the host answers the full frame', async () => {
+    const request = vi.fn((_request: unknown, _schema: unknown) =>
+      Promise.resolve({ jpeg: 'data:image/jpeg;base64,AAAA', width: 1280, height: 720 }))
+    const client = connectedClient({ experimental: { [CAPTURE_FRAME_METHOD]: {} }, request })
+    await client.captureFrame()
+    await client.captureFrame(null)
+    expect(request.mock.calls[0]?.[0]).toEqual({ method: CAPTURE_FRAME_METHOD, params: {} })
+    expect(request.mock.calls[1]?.[0]).toEqual({ method: CAPTURE_FRAME_METHOD, params: {} })
+  })
+
+  it('sends the selected region on the wire, normalized {x, y, w, h}', async () => {
+    const request = vi.fn((_request: unknown, _schema: unknown) =>
+      Promise.resolve({ jpeg: 'data:image/jpeg;base64,AAAA', width: 756, height: 600 }))
+    const client = connectedClient({ experimental: { [CAPTURE_FRAME_METHOD]: {} }, request })
+    await expect(client.captureFrame({ x: 0.1, y: 0.2, w: 0.25, h: 0.5 })).resolves.toBeTruthy()
+    expect(request.mock.calls[0]?.[0]).toEqual({
+      method: CAPTURE_FRAME_METHOD,
+      params: { region: { x: 0.1, y: 0.2, w: 0.25, h: 0.5 } },
+    })
+  })
+
+  it('accepts raw JPEG bytes as well as a data URL; a non-string/byte jpeg is null', async () => {
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0])
+    const request = vi.fn((_request: unknown, _schema: unknown) =>
+      Promise.resolve({ jpeg: bytes, width: 640, height: 480 }))
+    const client = connectedClient({ experimental: { [CAPTURE_FRAME_METHOD]: {} }, request })
+    await expect(client.captureFrame()).resolves.toEqual({ jpeg: bytes, width: 640, height: 480, occluded: false })
+    const wrong = connectedClient({ request: () => Promise.resolve({ jpeg: 42, width: 640, height: 480 }) })
+    await expect(wrong.captureFrame()).resolves.toBeNull()
+  })
+
+  it('occluded crosses when true and defaults to false when missing or not a boolean', async () => {
+    const occluded = connectedClient({
+      request: () => Promise.resolve({ jpeg: 'data:image/jpeg;base64,AAAA', width: 10, height: 10, occluded: true }),
+    })
+    await expect(occluded.captureFrame()).resolves.toMatchObject({ occluded: true })
+    const missing = connectedClient({
+      request: () => Promise.resolve({ jpeg: 'data:image/jpeg;base64,AAAA', width: 10, height: 10 }),
+    })
+    await expect(missing.captureFrame()).resolves.toMatchObject({ occluded: false })
+    const junk = connectedClient({
+      request: () => Promise.resolve({ jpeg: 'data:image/jpeg;base64,AAAA', width: 10, height: 10, occluded: 'yes' }),
+    })
+    await expect(junk.captureFrame()).resolves.toMatchObject({ occluded: false })
   })
 
   it('a rejection (no Screen Recording permission) or a malformed answer is null', async () => {
@@ -78,6 +143,55 @@ describe('captureFrame (specs/qrsync R11)', () => {
       const client = connectedClient({ request: () => Promise.resolve(answer) })
       await expect(client.captureFrame()).resolves.toBeNull()
     }
+  })
+})
+
+describe('selectRegion (specs/qrsync R11, revision 2026-12-22; E16f)', () => {
+  it('asks `{}` params and returns the dragged normalized region', async () => {
+    const region = { x: 0.25, y: 0.5, w: 0.3, h: 0.2 }
+    const request = vi.fn((_request: unknown, _schema: unknown) => Promise.resolve({ region }))
+    const client = connectedClient({ experimental: { [SELECT_REGION_METHOD]: {} }, request })
+    await expect(client.selectRegion()).resolves.toEqual(region)
+    expect(request.mock.calls[0]?.[0]).toEqual({ method: SELECT_REGION_METHOD, params: {} })
+  })
+
+  it('Esc / a click on blank space answers `{region: null}` → null', async () => {
+    const client = connectedClient({ request: () => Promise.resolve({ region: null }) })
+    await expect(client.selectRegion()).resolves.toBeNull()
+  })
+
+  it('a denial, a stale host or a malformed answer all read as cancelled (null)', async () => {
+    const denied = connectedClient({ request: () => Promise.reject(new Error('method not found')) })
+    await expect(denied.selectRegion()).resolves.toBeNull()
+    for (const answer of [
+      {},
+      { region: 7 },
+      { region: { x: 0.1, y: 0.2, w: 0.3 } },
+      { region: { x: Number.NaN, y: 0.2, w: 0.3, h: 0.3 } },
+      { region: [0.1, 0.2, 0.3, 0.3] },
+      null,
+    ]) {
+      const client = connectedClient({ request: () => Promise.resolve(answer) })
+      await expect(client.selectRegion()).resolves.toBeNull()
+    }
+  })
+})
+
+describe('hideForCapture (specs/qrsync R11, revision 2026-12-22; E16g)', () => {
+  it('sends `{hidden: true}` to hide and `{hidden: false}` to restore', async () => {
+    const request = vi.fn((_request: unknown, _schema: unknown) => Promise.resolve({}))
+    const client = connectedClient({ experimental: { [HIDE_FOR_CAPTURE_METHOD]: {} }, request })
+    await expect(client.hideForCapture(true)).resolves.toBeUndefined()
+    await expect(client.hideForCapture(false)).resolves.toBeUndefined()
+    expect(request.mock.calls[0]?.[0]).toEqual({ method: HIDE_FOR_CAPTURE_METHOD, params: { hidden: true } })
+    expect(request.mock.calls[1]?.[0]).toEqual({ method: HIDE_FOR_CAPTURE_METHOD, params: { hidden: false } })
+  })
+
+  it('never throws — a denial or a malformed answer resolves quietly', async () => {
+    const denied = connectedClient({ request: () => Promise.reject(new Error('-32000: hide failed')) })
+    await expect(denied.hideForCapture(true)).resolves.toBeUndefined()
+    const junk = connectedClient({ request: () => Promise.resolve(null) })
+    await expect(junk.hideForCapture(false)).resolves.toBeUndefined()
   })
 })
 

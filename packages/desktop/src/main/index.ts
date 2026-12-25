@@ -1,4 +1,4 @@
-import { app, autoUpdater, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, nativeImage, Notification, screen, shell, Tray } from 'electron'
+import { app, autoUpdater, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, Notification, screen, shell, Tray } from 'electron'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
@@ -8,9 +8,11 @@ import { IpcError, type BackendStatePayload, type UpdateStatusPayload } from '..
 import { BackendSupervisor, DEFAULT_BACKEND_PORT } from './backend.js'
 import { backendProxyEnvOf } from './desktop-settings.js'
 import { DesktopSettingsRuntime } from './desktop-settings-runtime.js'
+import { type LogicalRect } from './capture-frame.js'
 import { createChannelRegistry, registerIpcHandlers, type ChannelDeps } from './ipc.js'
 import { acceptToFilters, readPickedFiles } from './pickers.js'
-import { capturePrimaryFrame } from './capture-frame.js'
+import { capturePrimaryDisplayFrame } from './primary-capture.js'
+import { overlayRegionListener, pickRegion, setMainWindowHidden } from './region-picker.js'
 import { acquireSingleInstanceLock } from './single-instance.js'
 import { applyTrayUnread, createTray } from './tray.js'
 import { UpdateControlServer } from './update-control.js'
@@ -20,7 +22,7 @@ import { createManualUpdateAvailability } from './update-availability.js'
 import { darwinBuildIsSigned } from './update-signing.js'
 import { UpdateMonitor } from './update.js'
 import { attachZoomReapply, createFileZoomStore, createZoomControl, type ZoomControl } from './zoom.js'
-import { createMainWindow, loadAppUrl } from './window.js'
+import { asPickerOverlay, createMainWindow, createRegionOverlay, loadAppUrl } from './window.js'
 
 // Application entry (R3.1 + R3.3): single instance → update control server →
 // backend supervisor → main window → tray → typed IPC. All Electron/OS access
@@ -147,6 +149,12 @@ function focusMainWindow(): void {
   mainWindow.focus()
 }
 
+/** The main window's logical bounds — null without a live, visible, un-minimized window. */
+function mainWindowBounds(): LogicalRect | null {
+  const live = mainWindow !== null && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()
+  return live && mainWindow !== null ? mainWindow.getBounds() : null
+}
+
 function pushBackendState(event: BackendStatePayload): void {
   if (mainWindow === null || mainWindow.isDestroyed()) return
   mainWindow.webContents.send(IPC_CHANNELS.backendState, event)
@@ -245,26 +253,38 @@ function buildChannelDeps(): ChannelDeps {
       return { path: result.filePaths[0] ?? null }
     },
 
-    // specs/qrsync R11 (S-07 R30b): one full-screen JPEG of the primary
-    // display for the qrsync App — the App crops and decodes it itself. The
-    // grab runs at the display's physical resolution (sharper QR modules);
-    // capture-frame.ts downscales the answer to ≤ 1280 px wide.
-    captureFrame: async () => {
-      const display = screen.getPrimaryDisplay()
-      const { width, height } = display.size
-      const scale = display.scaleFactor > 0 ? display.scaleFactor : 1
-      return capturePrimaryFrame({
-        capturer: {
-          getSources: async (options) =>
-            (
-              await desktopCapturer.getSources({
-                ...options,
-                thumbnailSize: { width: Math.round(width * scale), height: Math.round(height * scale) },
-              })
-            ).map((source) => ({ displayId: source.display_id, thumbnail: source.thumbnail })),
-        },
-        primaryDisplayId: () => String(display.id),
-      })
+    // specs/qrsync R11 (2026-12-22 revision): one JPEG frame of the primary
+    // display — or of a normalized region of it — as raw bytes over IPC,
+    // with the E16e occlusion verdict for the main window.
+    captureFrame: (input) =>
+      capturePrimaryDisplayFrame({ region: input.region, windowBounds: mainWindowBounds() }),
+
+    // R11 (E16f): the full-screen region picker — hide → settle → grab →
+    // overlay drag → restore; null = cancelled. The overlay reports over the
+    // dedicated channel; only its own webContents is accepted.
+    selectRegion: async () => {
+      const target = mainWindow
+      if (target === null || target.isDestroyed()) {
+        throw new IpcError('CAPTURE_FAILED', 'region selection failed: the main window is gone')
+      }
+      return {
+        region: await pickRegion({
+          mainWindow: target,
+          displayBounds: () => screen.getPrimaryDisplay().bounds,
+          captureFrame: async () => ({
+            jpeg: (await capturePrimaryDisplayFrame({ windowBounds: null })).jpeg,
+          }),
+          createOverlay: () => asPickerOverlay(createRegionOverlay()),
+          listenForRegion: (sender, handler) =>
+            overlayRegionListener(ipcMain, IPC_CHANNELS.regionSelected, sender, handler),
+        }),
+      }
+    },
+
+    // R11 (E16g): hide / restore the main window while the App captures.
+    hideForCapture: async (input) => {
+      setMainWindowHidden(mainWindow, input.hidden)
+      return {}
     },
 
     openExternal: async (input) => {

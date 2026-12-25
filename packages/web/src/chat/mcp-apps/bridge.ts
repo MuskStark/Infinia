@@ -13,10 +13,15 @@
  * a host that has the picker.
  *
  * 〔2026-12-21 · 卡「QRSync App + host」〕`infinia/capture-frame` (S-07 R30b,
- * specs/qrsync R11) rides the same way: the desktop shell grabs one full-screen
- * JPEG of the primary display so the Offline Transfer App can crop and decode
- * it. Declared only for a built-in server's App on a host that has the
- * capture, enforced per request exactly like the pick.
+ * specs/qrsync R11) rides the same way: the desktop shell grabs one JPEG frame
+ * of the primary display — since the R11 revision (2026-12-22) optionally
+ * cropped to the App's normalized region and answered as raw bytes — so the
+ * Offline Transfer App can decode it. Declared only for a built-in server's
+ * App on a host that has the capture, enforced per request exactly like the
+ * pick. The extension's shapes live in `bridgeCapture.ts`; its handler — and
+ * the revision's two siblings `infinia/select-region` (the full-screen
+ * overlay drag) and `infinia/hide-for-capture` (hide/restore the main window
+ * while frames are taken) — live in `bridgeHostMethods.ts`.
  *
  * Error codes: the SDK passes a thrown error's numeric `code` straight into
  * the JSON-RPC error response (its `encodeErrorCode` is the identity for
@@ -32,9 +37,22 @@ import {
 
 import { ApiError } from '@infinia/v2-client'
 
+import type { CaptureFrameRegion, CaptureFrameResult } from './bridgeCapture.js'
+import {
+  ANY_PARAMS,
+  CAPTURE_FRAME_METHOD,
+  codedError,
+  HIDE_FOR_CAPTURE_METHOD,
+  registerCaptureMethods,
+  SELECT_REGION_METHOD,
+  type SelectRegionAnswer,
+} from './bridgeHostMethods.js'
 import { toolResultParams } from './toolResult.js'
 
 export { toolResultParams }
+export type { CaptureFrameRegion, CaptureFrameResult } from './bridgeCapture.js'
+export { CAPTURE_FRAME_METHOD, HIDE_FOR_CAPTURE_METHOD, SELECT_REGION_METHOD } from './bridgeHostMethods.js'
+export type { SelectRegionAnswer } from './bridgeHostMethods.js'
 
 /** Host identification sent in the `ui/initialize` answer (R27). */
 const HOST_NAME = 'infinia'
@@ -49,16 +67,6 @@ export const MAX_MESSAGE_BYTES = 256 * 1024
 
 /** The project's pick extension (S-07 R30a, card R9.9): upstream has no native picker method. */
 export const PICK_PATH_METHOD = 'infinia/pick-path'
-
-/** The project's screen-capture extension (S-07 R30b, specs/qrsync R11). */
-export const CAPTURE_FRAME_METHOD = 'infinia/capture-frame'
-
-/** The `infinia/capture-frame` answer: one full-screen JPEG of the primary display. */
-export interface CaptureFrameResult {
-  jpeg: string
-  width: number
-  height: number
-}
 
 /** The validated `infinia/pick-path` params: which dialog, and the file dialog's type filters. */
 interface PickPathParams {
@@ -91,19 +99,6 @@ function pickPathParamsOf(raw: unknown): PickPathParams | null {
     return null
   }
   return { kind, accept }
-}
-
-/**
- * A permissive StandardSchemaV1 for the extension's params: the handler
- * validates them itself, so a wrong shape answers the spec's own message
- * instead of the SDK's schema error.
- */
-const ANY_PARAMS = {
-  '~standard': {
-    version: 1 as const,
-    vendor: 'infinia',
-    validate: (value: unknown): { value: unknown } => ({ value }),
-  },
 }
 
 export type AppConfirmRequest =
@@ -158,11 +153,45 @@ export interface AppBridgeDeps {
   /** The capture's per-request counterpart of {@link AppBridgeDeps.pathPickAllowed}. */
   readonly captureFrameAllowed: () => boolean
   /**
-   * One full-screen JPEG of the primary display; null when the platform
-   * bridge has no capture (must not happen while `captureFrameAllowed`
+   * One JPEG frame of the primary display, cropped to the App's normalized
+   * `region` when given (specs/qrsync R11 rev 2026-12-22); null when the
+   * platform bridge has no capture (must not happen while
+   * `captureFrameAllowed` holds — answered as a failure).
+   */
+  captureFrameOnce(region?: CaptureFrameRegion): Promise<CaptureFrameResult | null>
+  /**
+   * 〔specs/qrsync R11 rev 2026-12-22〕Whether the handshake declares the
+   * select-region extension: the host's platform bridge has `selectRegion`
+   * and the owning server is not known to be a user server.
+   */
+  readonly selectRegion: boolean
+  /** The select-region's per-request counterpart of {@link AppBridgeDeps.pathPickAllowed}. */
+  readonly selectRegionAllowed: () => boolean
+  /**
+   * One pass of the desktop's full-screen region overlay: the dragged
+   * normalized region, or null on Esc or a stray click (E16f). Null only
+   * when the platform bridge has no `selectRegion` (must not happen while
+   * `selectRegionAllowed` holds — answered as a failure); the wiring wraps
+   * the desktop's bare cancel-null so a cancel and a missing bridge stay
+   * distinguishable. May stay pending for minutes: like the pick's native
+   * dialog, nothing times it out.
+   */
+  selectRegionOnce(): Promise<SelectRegionAnswer | null>
+  /**
+   * 〔specs/qrsync R11 rev 2026-12-22〕Whether the handshake declares the
+   * hide-for-capture extension (E16g): the host's platform bridge has
+   * `hideForCapture` and the owning server is not known to be a user server.
+   */
+  readonly hideForCapture: boolean
+  /** The hide-for-capture's per-request counterpart of {@link AppBridgeDeps.pathPickAllowed}. */
+  readonly hideForCaptureAllowed: () => boolean
+  /**
+   * Hides (`true`) or restores and focuses (`false`) the main window during
+   * a capture; the platform answers nothing (void). Null when the platform
+   * bridge lacks the method (must not happen while `hideForCaptureAllowed`
    * holds — answered as a failure).
    */
-  captureFrameOnce(): Promise<CaptureFrameResult | null>
+  hideForCaptureOnce(hidden: boolean): Promise<unknown>
   /**
    * 〔卡 R17 · specs/qrsync〕The card's height clamp ceiling: 640 in chat
    * (R25); the tools page passes its stage height so a resident App may fill
@@ -191,12 +220,6 @@ export interface HostedAppBridge {
 type CallToolParams = Parameters<NonNullable<AppBridge['oncalltool']>>[0]
 type CallToolResult = Awaited<ReturnType<NonNullable<AppBridge['oncalltool']>>>
 type TransportOnMessage = NonNullable<PostMessageTransport['onmessage']>
-
-function codedError(code: number, message: string): Error {
-  const error = new Error(message) as Error & { code: number }
-  error.code = code
-  return error
-}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -269,6 +292,8 @@ export function createAppBridge(deps: AppBridgeDeps): HostedAppBridge {
   const experimental: Record<string, Record<string, never>> = {}
   if (deps.pathPick) experimental[PICK_PATH_METHOD] = {}
   if (deps.captureFrame) experimental[CAPTURE_FRAME_METHOD] = {}
+  if (deps.selectRegion) experimental[SELECT_REGION_METHOD] = {}
+  if (deps.hideForCapture) experimental[HIDE_FOR_CAPTURE_METHOD] = {}
   const hostCapabilities: McpUiHostCapabilities =
     Object.keys(experimental).length > 0 ? { experimental } : {}
   const bridge = new AppBridge(null, { name: HOST_NAME, version: HOST_VERSION }, hostCapabilities, { hostContext: deps.hostContext })
@@ -408,40 +433,12 @@ export function createAppBridge(deps: AppBridgeDeps): HostedAppBridge {
     }
   })
 
-  // — S-07 R30b: infinia/capture-frame (specs/qrsync R11). Like the pick, the
-  // capture serves built-in servers' Apps only; the params are exactly `{}`,
-  // and the answer is one JPEG data URL with its pixel size. —
-  bridge.setRequestHandler(CAPTURE_FRAME_METHOD, { params: ANY_PARAMS }, async (raw: unknown) => {
-    if (!deps.captureFrameAllowed()) throw codedError(-32601, 'method not found')
-    if (!ready) throw codedError(-32000, 'capture frame before initialized')
-    if (!isPlainObject(raw) || Object.keys(raw).length > 0) {
-      throw codedError(-32602, 'invalid capture request')
-    }
-    const frame = await captureFrameAnswer()
-    return { jpeg: frame.jpeg, width: frame.width, height: frame.height }
-  })
-
-  /** One validated capture; every failure path answers the same -32000 code. */
-  async function captureFrameAnswer(): Promise<CaptureFrameResult> {
-    let frame: CaptureFrameResult | null
-    try {
-      frame = await deps.captureFrameOnce()
-    } catch {
-      frame = null
-    }
-    if (
-      frame === null ||
-      typeof frame.jpeg !== 'string' ||
-      !frame.jpeg.startsWith('data:image/jpeg') ||
-      !Number.isFinite(frame.width) ||
-      !Number.isFinite(frame.height) ||
-      frame.width <= 0 ||
-      frame.height <= 0
-    ) {
-      throw codedError(-32000, 'capture frame failed')
-    }
-    return frame
-  }
+  // — S-07 R30b: the capture family (specs/qrsync R11, rev 2026-12-22) —
+  // `infinia/capture-frame`, `infinia/select-region`, `infinia/hide-for-capture`.
+  // Like the pick, all three serve built-in servers' Apps only, refuse per
+  // request when the declaration no longer holds, and are registered by the
+  // sibling module that owns their params, answers and validation.
+  registerCaptureMethods(bridge, deps, () => ready)
 
   const transportFor = (contentWindow: Window): PostMessageTransport => {
     const transport = new PostMessageTransport(contentWindow, contentWindow)

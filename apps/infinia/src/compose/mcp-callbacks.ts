@@ -54,6 +54,13 @@ export function createMcpCallbacks(wiring: McpCallbackWiring): McpCallbackHandle
   const seams = new Map<string, McpSessionCallbackSeam>()
   /** serverId → the current in-flight call's owner (card MCP 收尾). */
   const owners = new Map<string, McpCallOwner>()
+  /**
+   * serverId → the tail of that server's queue of owned calls. The owner is
+   * kept per server, so two owned calls on one server would overwrite each
+   * other and a sampling or elicitation request would be attributed to the
+   * wrong session; owned calls on one server therefore run one at a time.
+   */
+  const ownedQueues = new Map<string, Promise<unknown>>()
 
   const sampling = new McpSamplingService({
     resolveChat: wiring.resolveChat,
@@ -80,12 +87,20 @@ export function createMcpCallbacks(wiring: McpCallbackWiring): McpCallbackHandle
     callTool: async (serverId, tool, args, options) => {
       const owner = options?.owner
       if (owner === undefined) return wiring.adapter.callTool(serverId, tool, args, options)
-      owners.set(serverId, owner)
-      try {
-        return await wiring.adapter.callTool(serverId, tool, args, options)
-      } finally {
-        if (owners.get(serverId) === owner) owners.delete(serverId)
-      }
+      const previous = ownedQueues.get(serverId) ?? Promise.resolve()
+      const run = previous.catch(() => undefined).then(async () => {
+        owners.set(serverId, owner)
+        try {
+          return await wiring.adapter.callTool(serverId, tool, args, options)
+        } finally {
+          if (owners.get(serverId) === owner) owners.delete(serverId)
+        }
+      })
+      ownedQueues.set(serverId, run)
+      void run.catch(() => undefined).then(() => {
+        if (ownedQueues.get(serverId) === run) ownedQueues.delete(serverId)
+      })
+      return run
     },
   }
 

@@ -46,7 +46,7 @@ const SERVER_IDS = ['pkg-fixture-echo', 'pkg-fixture-second']
 const FIXTURE_DIR = fileURLToPath(new URL('../apps/infinia/src/cli/__fixtures__/v1-valid', import.meta.url))
 const MAIN_JS = fileURLToPath(new URL('../apps/infinia/dist/main.js', import.meta.url))
 const WEB_DIR = fileURLToPath(new URL('../packages/website/dist', import.meta.url))
-const SITE_TITLE = 'Infinia — 本地优先的 AI 工作台'
+const SITE_TITLE = 'Infinia — 功能齐全的 AI 工作台，重复的事交给工作流'
 
 const run = createRunner(TAG)
 const processes = []

@@ -30,3 +30,8 @@ secrets
 
 # Release / docs artefacts not needed for the cloud image
 CHANGELOG.md
+
+# Operator env files written by the deploy kit (tunnel token, SMTP credentials)
+deploy/.env
+deploy/.env.previous
+.env.*

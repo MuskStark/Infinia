@@ -105,6 +105,8 @@ export function LogsPage(): ReactNode {
     },
     enabled: api !== null,
     retry: false,
+    // The page has a follow switch: a stationary viewer still sees new lines.
+    refetchInterval: 3000,
   })
 
   const visible = query.data?.visible ?? []

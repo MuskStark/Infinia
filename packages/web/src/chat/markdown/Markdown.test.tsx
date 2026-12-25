@@ -170,10 +170,12 @@ describe('Markdown (F2.4)', () => {
     // The diagram viewer is a lazy chunk: until it resolves, Suspense shows
     // the skeleton in place of the whole block. After it lands, the block
     // wrapper with the upstream pan-zoom/fullscreen/copy/download controls is
-    // there (real SVG rendering is beyond jsdom; see file header).
+    // there (real SVG rendering is beyond jsdom; see file header). The chunk
+    // load is I/O, not the behaviour under test: a loaded parallel run can
+    // take longer than the default second, so wait for it patiently.
     await vi.waitFor(() => {
       expect(container.querySelector('[data-streamdown="mermaid-block"]')).not.toBeNull()
-    })
+    }, { timeout: 15_000 })
     expect(container.querySelector('[data-streamdown="mermaid-block-actions"]')).not.toBeNull()
     // The Mermaid fence keeps the exact upstream passthrough: no Infinia
     // wrap wrapper, no wrap toggle button.

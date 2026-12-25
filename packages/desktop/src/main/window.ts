@@ -2,6 +2,7 @@ import { BrowserWindow, shell } from 'electron'
 import { fileURLToPath } from 'node:url'
 
 import { windowOpenDecision } from './external-url.js'
+import type { OverlayWindowLike } from './region-picker.js'
 import { mainWindowOptions } from './window-options.js'
 
 // Main window (spec S-20 R6–R9, R26). The window loads the loopback URL the
@@ -39,6 +40,67 @@ export interface MainWindowOptions {
  */
 export function defaultPreloadPath(): string {
   return fileURLToPath(new URL('../preload-cjs/preload/index.js', import.meta.url))
+}
+
+/** The compiled sandboxed overlay preload (region picker, specs/qrsync R11). */
+export function overlayPreloadPath(): string {
+  return fileURLToPath(new URL('../preload-cjs/preload/overlay-preload.js', import.meta.url))
+}
+
+/**
+ * The region-picker overlay window (specs/qrsync R11, E16f): a bare,
+ * transparent, always-on-top sheet covering exactly the primary display — no
+ * frame, no shadow, no taskbar entry, no title band, so it draws nothing
+ * under the macOS traffic lights (specs/desktop E21 does not apply: there is
+ * no first row). Created hidden; the picker bounds it to the display, shows
+ * it and loads the self-contained `data:` page. Same hardening baseline as
+ * the main window: contextIsolation on, no Node integration, sandbox on.
+ */
+export function createRegionOverlay(options?: { preloadPath?: string }): BrowserWindow {
+  const overlay = new BrowserWindow({
+    show: false,
+    transparent: true,
+    frame: false,
+    hasShadow: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    skipTaskbar: true,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      preload: options?.preloadPath ?? overlayPreloadPath(),
+    },
+  })
+  // 'screen-saver' sits above full-screen apps and the dock — the overlay
+  // must cover whatever the user is about to select over.
+  overlay.setAlwaysOnTop(true, 'screen-saver')
+  return overlay
+}
+
+/**
+ * Adapts the overlay `BrowserWindow` to the region picker's structural port:
+ * the picker stays Electron-free; this translation (events → handler
+ * callbacks, `render-process-gone` → the picker's crash signal) is the only
+ * bridge.
+ */
+export function asPickerOverlay(overlay: BrowserWindow): OverlayWindowLike {
+  return {
+    webContents: overlay.webContents,
+    setBounds: (bounds) => overlay.setBounds(bounds),
+    show: () => overlay.show(),
+    loadURL: (url) => overlay.loadURL(url),
+    close: () => overlay.close(),
+    isDestroyed: () => overlay.isDestroyed(),
+    onClosed: (handler) => {
+      overlay.once('closed', () => handler())
+    },
+    onRenderCrashed: (handler) => {
+      overlay.webContents.on('render-process-gone', () => handler())
+    },
+  }
 }
 
 export function createMainWindow(options: MainWindowOptions): BrowserWindow {

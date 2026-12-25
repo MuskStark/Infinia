@@ -96,3 +96,17 @@ export function pixelRectOf(region: Region | null, width: number, height: number
     h: Math.max(1, Math.round(region.h * height)),
   }
 }
+
+/** Composes a drag made over the CROPPED preview back into full-screen
+ *  coordinates (R11, revision 2026-12-22): when a region is set, the host
+ *  answers that crop, so a re-drag on the preview is relative to it. The
+ *  crop is a subset of [0,1]² and the drag is clamped to [0,1]², so the
+ *  composition stays inside the screen. */
+export function regionInCrop(drag: Region, crop: Region): Region {
+  return {
+    x: crop.x + drag.x * crop.w,
+    y: crop.y + drag.y * crop.h,
+    w: drag.w * crop.w,
+    h: drag.h * crop.h,
+  }
+}

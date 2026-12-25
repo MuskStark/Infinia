@@ -29,8 +29,11 @@ function trim1(value: number): string {
  * Compact token count in Cherry's `{{value}} Tokens` shape: ≥10000 reads in
  * 万 (zh-cn convention), ≥1000 in k, smaller counts verbatim.
  */
-export function formatTokens(count: number): string {
-  if (count >= 10000) return `${trim1(count / 10000)}万 Tokens`
+export function formatTokens(count: number, language?: string): string {
+  // 万 is the Chinese convention; every other language reads large counts in k.
+  if (count >= 10000 && (language === undefined || language.toLowerCase().startsWith('zh'))) {
+    return `${trim1(count / 10000)}万 Tokens`
+  }
   if (count >= 1000) return `${trim1(count / 1000)}k Tokens`
   return `${count} Tokens`
 }

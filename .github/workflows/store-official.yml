@@ -84,8 +84,10 @@ jobs:
   dry-run:
     needs: verify
     # The public release repository has no self-hosted runner: without this
-    # variable the job would wait for one forever.
-    if: ${{ vars.STORE_PUBLISH_ENABLED == 'true' }}
+    # variable the job would wait for one forever. Never on a pull request:
+    # the job mounts the checkout's scripts/ into a container on the
+    # production host, so a PR would run its own code there.
+    if: ${{ vars.STORE_PUBLISH_ENABLED == 'true' && github.event_name != 'pull_request' }}
     runs-on: [self-hosted, infinia-cloud]
     timeout-minutes: 30
     steps:

@@ -128,6 +128,7 @@ export class FramePlayer {
   async tick(): Promise<void> {
     if (this.state !== 'playing') return
     await this.prefetch()
+    this.evictBehind()
     this.render()
     this.checkEnd()
   }
@@ -155,6 +156,14 @@ export class FramePlayer {
       // A failed fetch leaves the buffer to starve; the stall path reports it.
     } finally {
       this.inFlight = false
+    }
+  }
+
+  /** Drops frames the playhead has passed and will not need again (loop mode otherwise grows for hours). */
+  private evictBehind(): void {
+    const keep = this.nextPosition - lookaheadOf(this.options.stride, this.fps)
+    for (const position of this.buffer.keys()) {
+      if (position < keep) this.buffer.delete(position)
     }
   }
 

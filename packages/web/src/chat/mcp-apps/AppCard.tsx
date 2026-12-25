@@ -18,7 +18,12 @@ import { claimOpenApp, touchOpenApp } from './registry.js'
 import { useMcpApps } from './context.js'
 import { useAppHostContext } from './theme.js'
 import { ConfirmBar } from './ConfirmBar.js'
-import { captureFrameAvailable, nativePathPickerAvailable } from '../../platform/desktopBridge.js'
+import {
+  captureFrameAvailable,
+  hideForCaptureAvailable,
+  nativePathPickerAvailable,
+  selectRegionAvailable,
+} from '../../platform/desktopBridge.js'
 import { useEnterViewOnce } from './useEnterViewOnce.js'
 import { AppCardHeader } from './AppCardHeader.js'
 import { AppCardStatus } from './AppCardStatus.js'
@@ -107,12 +112,23 @@ export function AppCard(props: AppCardProps): ReactNode {
     nativePathPickerAvailable() && builtinStateOf(queryClient, serverId) === 'builtin'
   /**
    * 卡「QRSync App + host」(S-07 R30b, specs/qrsync R11): the screen capture
-   * rides the same declare-from-cache / enforce-per-request split as the pick.
+   * rides the same declare-from-cache / enforce-per-request split as the pick,
+   * and so do the revision's two siblings (R11 rev 2026-12-22): the
+   * full-screen region overlay (`selectRegion`) and the capture window
+   * hiding (`hideForCapture`).
    */
   const captureFrameRef = useRef(false)
   const captureFrameAllowedRef = useRef((): boolean => false)
   captureFrameAllowedRef.current = () =>
     captureFrameAvailable() && builtinStateOf(queryClient, serverId) === 'builtin'
+  const selectRegionRef = useRef(false)
+  const selectRegionAllowedRef = useRef((): boolean => false)
+  selectRegionAllowedRef.current = () =>
+    selectRegionAvailable() && builtinStateOf(queryClient, serverId) === 'builtin'
+  const hideForCaptureRef = useRef(false)
+  const hideForCaptureAllowedRef = useRef((): boolean => false)
+  hideForCaptureAllowedRef.current = () =>
+    hideForCaptureAvailable() && builtinStateOf(queryClient, serverId) === 'builtin'
   // R17: the clamp ceiling is read through a ref — the bridge is built once
   // per mount, and a window resize must not rebuild a live bridge.
   const maxHeightRef = useRef<number | undefined>(undefined)
@@ -203,6 +219,8 @@ export function AppCard(props: AppCardProps): ReactNode {
         if (cancelled) return
         pathPickRef.current = nativePathPickerAvailable() && builtinStateOf(queryClient, serverId) !== 'user'
         captureFrameRef.current = captureFrameAvailable() && builtinStateOf(queryClient, serverId) !== 'user'
+        selectRegionRef.current = selectRegionAvailable() && builtinStateOf(queryClient, serverId) !== 'user'
+        hideForCaptureRef.current = hideForCaptureAvailable() && builtinStateOf(queryClient, serverId) !== 'user'
         let policy: string
         let declared: string[]
         try {
@@ -255,6 +273,10 @@ export function AppCard(props: AppCardProps): ReactNode {
         pathPickAllowed: () => pathPickAllowedRef.current(),
         captureFrame: captureFrameRef.current,
         captureFrameAllowed: () => captureFrameAllowedRef.current(),
+        selectRegion: selectRegionRef.current,
+        selectRegionAllowed: () => selectRegionAllowedRef.current(),
+        hideForCapture: hideForCaptureRef.current,
+        hideForCaptureAllowed: () => hideForCaptureAllowedRef.current(),
         maxHeightPx: maxHeightRef.current,
         onCallsChanged: () => {
           setCalls([...(hostedRef.current?.calls ?? [])])

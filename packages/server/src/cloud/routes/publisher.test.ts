@@ -153,6 +153,22 @@ describe('the publish flow (S-12 E14, R20–R22)', () => {
     expect(versions[1]).toMatchObject({ version: '1.3.0', changelog: null })
   })
 
+  it('refuses a changelog past the 4000-character field limit and keeps the package readable', async () => {
+    await seedPublishedPackage(harness, DOC_TOOLS)
+    const cookie = await ownerCookie()
+    const response = await harness.app.inject({
+      method: 'POST',
+      url: `/api/v1/store/publisher/packages/${DOC_TOOLS.id}/versions?changelog=${'x'.repeat(4001)}`,
+      headers: { ...ownHeaders(cookie), 'content-type': 'application/octet-stream' },
+      payload: Buffer.from(packageBytes(9)),
+    })
+    expect(response.statusCode).toBe(400)
+    expect(response.json().error).toMatchObject({ code: 'INVALID_QUERY', details: { path: 'changelog' } })
+    const entry = await harness.app.inject({ url: `/api/v1/store/packages/${DOC_TOOLS.id}` })
+    expect(entry.statusCode).toBe(200)
+    expect(entry.json().versions).toHaveLength(1)
+  })
+
   it('updates the own package fields', async () => {
     await seedPublishedPackage(harness, DOC_TOOLS)
     const cookie = await ownerCookie()

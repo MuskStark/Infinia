@@ -39,8 +39,6 @@ const INPUT_CLASS =
   'h-8 w-full rounded-[var(--r-sm)] border border-[color:var(--border)] bg-[color:var(--bg)] px-2 ' +
   'text-[length:var(--fs-13)] text-[color:var(--text)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none'
 
-export const NEW_PROJECT_DIRECTORY_PLACEHOLDER = '/绝对路径/到/文件夹'
-
 export function NewProjectDialog({ open, onOpenChange, onCreated }: NewProjectDialogProps): ReactNode {
   const { t } = useTranslation()
   const api = useApi()
@@ -110,7 +108,7 @@ export function NewProjectDialog({ open, onOpenChange, onCreated }: NewProjectDi
                   data-part="new-project-directory"
                   value={directory}
                   onChange={(event) => setDirectory(event.target.value)}
-                  placeholder={NEW_PROJECT_DIRECTORY_PLACEHOLDER}
+                  placeholder={t('app.sidebar.project.dialog.directoryPlaceholder')}
                   className={`${INPUT_CLASS} min-w-0 flex-1`}
                 />
                 {desktop ? (

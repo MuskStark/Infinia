@@ -1,6 +1,7 @@
 // download page copy, Chinese source (specs/website R18). The page's card fills it.
 export const downloadZh = {
   'download.stable': '正式版',
+  'download.prerelease': '预发布版',
   'download.changelog': '更新日志',
   'download.otherBuilds': '其他构建',
   'download.none': '安装包尚未发布',

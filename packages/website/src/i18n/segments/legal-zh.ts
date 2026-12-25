@@ -3,7 +3,7 @@ export const legalZh = {
   'legal.draftNotice': '本文档为草稿，正式发布前须经法律审阅。',
 
   'legal.terms.scope.title': '服务范围',
-  'legal.terms.scope.body': 'Infinia 是一款以 AGPL-3.0 许可发布的本地优先 AI 工作台。本条款适用于 Infinia 官网、账号服务与插件商店（合称「服务」）。下载应用与阅读文档不需要注册账号。',
+  'legal.terms.scope.body': 'Infinia 是一款以 AGPL-3.0 许可发布的AI 工作台。本条款适用于 Infinia 官网、账号服务与插件商店（合称「服务」）。下载应用与阅读文档不需要注册账号。',
   'legal.terms.account.title': '账号',
   'legal.terms.account.body': '注册时应提供真实、准确的邮箱地址；你须妥善保管账号与口令，并对账号下发生的行为负责。发现未经授权的使用时，请尽快通过支持邮箱与我们联系。',
   'legal.terms.use.title': '可接受的使用',

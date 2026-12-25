@@ -1,5 +1,5 @@
 import type { App, McpUiHostContext, StandardSchemaV1 } from '@modelcontextprotocol/ext-apps'
-import type { CaptureFrame } from '../types.js'
+import type { CaptureFrame, Region } from '../types.js'
 import type { BridgeClient, InitialCall } from './client.js'
 import { inferTool, mapCallFailure, mapToolResult, type ToolResult } from './result.js'
 
@@ -10,6 +10,12 @@ export const PICK_PATH_METHOD = 'infinia/pick-path'
 
 /** The host's screen-capture extension (S-07 R30b, specs/qrsync R11). */
 export const CAPTURE_FRAME_METHOD = 'infinia/capture-frame'
+
+/** The host's full-screen region picker (specs/qrsync R11, revision 2026-12-22). */
+export const SELECT_REGION_METHOD = 'infinia/select-region'
+
+/** The host's hide / restore of the main window during capture (R11, 2026-12-22). */
+export const HIDE_FOR_CAPTURE_METHOD = 'infinia/hide-for-capture'
 
 /**
  * The wire answers `{ path }` / `{ jpeg, width, height }`, checked loosely —
@@ -90,6 +96,7 @@ export function createAppBridgeClient(onChange?: () => void): AppBridgeClient {
     initial: null,
     canPickPath: false,
     canCaptureFrame: false,
+    canSelectRegion: false,
 
     prepare(args) {
       const request: Record<string, unknown> = {}
@@ -148,17 +155,30 @@ export function createAppBridgeClient(onChange?: () => void): AppBridgeClient {
       }
     },
 
-    async captureFrame(): Promise<CaptureFrame | null> {
+    async captureFrame(region?: Region | null): Promise<CaptureFrame | null> {
       if (app === null) return null
+      // R11 (revision 2026-12-22): the selected region rides along, normalized;
+      // the host answers the already-cropped frame. No region → `{}` params.
+      const params: Record<string, unknown> = {}
+      if (region !== undefined && region !== null) {
+        params['region'] = { x: region.x, y: region.y, w: region.w, h: region.h }
+      }
       try {
-        const result = await app.request({ method: CAPTURE_FRAME_METHOD, params: {} }, LOOSE_RESULT, {
+        const result = await app.request({ method: CAPTURE_FRAME_METHOD, params }, LOOSE_RESULT, {
           timeout: LONG_TIMEOUT_MS,
         })
-        const jpeg = result['jpeg']
+        const rawJpeg: unknown = result['jpeg']
         const width = result['width']
         const height = result['height']
+        // Both wire shapes (R11 revision): a data URL string or raw JPEG bytes.
+        const jpeg: string | Uint8Array | null =
+          typeof rawJpeg === 'string' && rawJpeg.length > 0
+            ? rawJpeg
+            : rawJpeg instanceof Uint8Array
+              ? rawJpeg
+              : null
         if (
-          typeof jpeg !== 'string' ||
+          jpeg === null ||
           typeof width !== 'number' ||
           typeof height !== 'number' ||
           width <= 0 ||
@@ -166,11 +186,44 @@ export function createAppBridgeClient(onChange?: () => void): AppBridgeClient {
         ) {
           return null
         }
-        return { jpeg, width, height }
+        // R14: the main window covers the selected area (or the screen) — a
+        // stale host answers without the flag, which reads as false.
+        return { jpeg, width, height, occluded: result['occluded'] === true }
       } catch {
         // No Screen Recording permission, a stale preload, a user server — the screen
         // source reads as unavailable and the interface offers the fallbacks.
         return null
+      }
+    },
+
+    async selectRegion(): Promise<Region | null> {
+      if (app === null) return null
+      try {
+        const result = await app.request({ method: SELECT_REGION_METHOD, params: {} }, LOOSE_RESULT, {
+          timeout: LONG_TIMEOUT_MS,
+        })
+        const raw: unknown = result['region']
+        if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+        const rect = raw as Record<string, unknown>
+        const { x, y, w, h } = rect
+        if (![x, y, w, h].every((value) => typeof value === 'number' && Number.isFinite(value))) return null
+        return { x: x as number, y: y as number, w: w as number, h: h as number }
+      } catch {
+        // Esc, a click on blank space, a denial, a stale host — all read as
+        // cancelled, leaving the App's own region untouched.
+        return null
+      }
+    },
+
+    async hideForCapture(hidden: boolean): Promise<void> {
+      if (app === null) return
+      try {
+        await app.request({ method: HIDE_FOR_CAPTURE_METHOD, params: { hidden } }, LOOSE_RESULT, {
+          timeout: LONG_TIMEOUT_MS,
+        })
+      } catch {
+        // A refused hide or restore stays silent (R14): the interface never
+        // blocks on it — frames keep answering and the alert keeps its state.
       }
     },
 
@@ -204,6 +257,7 @@ export function createAppBridgeClient(onChange?: () => void): AppBridgeClient {
         applyContext(context)
         client.canPickPath = declares(app, PICK_PATH_METHOD)
         client.canCaptureFrame = declares(app, CAPTURE_FRAME_METHOD)
+        client.canSelectRegion = declares(app, SELECT_REGION_METHOD)
       }
       client.ready = true
       publishInitial()

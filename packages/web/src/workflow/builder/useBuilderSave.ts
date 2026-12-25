@@ -47,7 +47,7 @@ export interface BuilderSaveOptions {
   /** Null while the workflow still loads; save is a no-op then. */
   doc: EditorDocumentData | null
   /** Applied on 200 (mark saved, clear the draft, refresh caches). */
-  onSaved(updated: Workflow): void
+  onSaved(updated: Workflow, sent: EditorDocumentData): void
   /** Applied on 422 (the stage alert + the offending-node marks). */
   onIssues(issues: BuilderIssue[]): void
 }
@@ -63,6 +63,8 @@ export function useBuilderSave(options: BuilderSaveOptions): BuilderSave {
   const save = (): void => {
     if (api === null || saving || doc === null) return
     setSaving(true)
+    // The state that leaves now; edits made until the answer arrives are newer.
+    const sent: EditorDocumentData = { name: doc.name, graph: doc.graph, ...(doc.description !== undefined ? { description: doc.description } : {}) }
     api.workflows
       .updateWorkflow(workflowId, {
         name: doc.name,
@@ -73,7 +75,7 @@ export function useBuilderSave(options: BuilderSaveOptions): BuilderSave {
       .then(
         (updated) => {
           setSaving(false)
-          onSaved(updated)
+          onSaved(updated, sent)
         },
         (error: unknown) => {
           setSaving(false)

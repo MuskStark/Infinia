@@ -31,11 +31,20 @@ import {
 export interface ListTreeParams extends PageParams {
   /** Root-relative directory to list; omitted lists the root. */
   path?: string | undefined
+  /** That session's effective root instead of the host binding (specs/projects R10). */
+  sessionId?: string | undefined
 }
 
 export interface FilePathParams {
   /** Root-relative path of the file. */
   path: string
+  /** That session's effective root instead of the host binding (specs/projects R10). */
+  sessionId?: string | undefined
+}
+
+/** `sessionId` names the session whose effective root a change-list request reads. */
+export interface ChangesParams extends PageParams {
+  sessionId?: string | undefined
 }
 
 /** `GET /workspace` parameters: a session id resolves THAT session's effective root (specs/projects R10). */
@@ -78,6 +87,7 @@ export function createWorkspaceApi(ctx: ApiContext) {
             path: params.path,
             cursor: params.cursor,
             limit: params.limit,
+            sessionId: params.sessionId,
           }),
         },
         options.signal,
@@ -91,14 +101,14 @@ export function createWorkspaceApi(ctx: ApiContext) {
         WorkspaceFileSchema,
         'GET',
         '/api/v1/workspace/file',
-        { query: buildQuery({ path: params.path }) },
+        { query: buildQuery({ path: params.path, sessionId: params.sessionId }) },
         options.signal,
       )
     },
 
     /** GET /workspace/changes — changes eligible for revert (R18). */
     listChanges(
-      params: PageParams = {},
+      params: ChangesParams = {},
       options: RequestOptions = {},
     ): Promise<{ items: FileChange[]; nextCursor: string | null }> {
       return fetchResource(
@@ -106,7 +116,7 @@ export function createWorkspaceApi(ctx: ApiContext) {
         ListEnvelopeSchema(FileChangeSchema),
         'GET',
         '/api/v1/workspace/changes',
-        { query: buildQuery({ cursor: params.cursor, limit: params.limit }) },
+        { query: buildQuery({ cursor: params.cursor, limit: params.limit, sessionId: params.sessionId }) },
         options.signal,
       )
     },
@@ -118,14 +128,20 @@ export function createWorkspaceApi(ctx: ApiContext) {
         DiffSchema,
         'GET',
         '/api/v1/workspace/diff',
-        { query: buildQuery({ path: params.path }) },
+        { query: buildQuery({ path: params.path, sessionId: params.sessionId }) },
         options.signal,
       )
     },
 
     /** POST /workspace/revert — omit `path` to revert everything (R18). */
-    revertWorkspace(body: RevertBody = {}, options: RequestOptions = {}): Promise<void> {
-      return fetchVoid(ctx, 'POST', '/api/v1/workspace/revert', { body }, options.signal)
+    revertWorkspace(
+      body: RevertBody,
+      options: RequestOptions & { sessionId?: string | undefined } = {},
+    ): Promise<void> {
+      // `?sessionId=` scopes the revert to that session's project folder
+      // (specs/projects R10); without it the host binding is reverted.
+      const url = `/api/v1/workspace/revert${options.sessionId === undefined ? '' : `?sessionId=${encodeURIComponent(options.sessionId)}`}`
+      return fetchVoid(ctx, 'POST', url, { body }, options.signal)
     },
   }
 }

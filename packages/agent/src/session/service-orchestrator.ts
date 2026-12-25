@@ -191,7 +191,7 @@ export class SessionService {
     closeRuntime(runtime) // R21〔2026-12-13 补〕: no frame may recreate the log.
     // Card C33〔2026-12-04 补〕: closing the runtime kills its tasks.
     await this.tasks?.drop(sessionId)
-    runtime.outbox.length = 0
+    this.outbox.dropQueued(runtime, new SessionError('SESSION_NOT_FOUND', `session '${sessionId}' not found`))
     const ts = this.nowIso()
     const seq = await this.logs.append(sessionId, { ts, sessionId, turnId: null, type: 'session.deleted', payload: { sessionId } })
     this.runtimes.delete(sessionId)

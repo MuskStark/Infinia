@@ -146,7 +146,7 @@ export function readAuthorizeRequest(query: URLSearchParams): AuthorizeRequestRe
  * account center. `//host` would leave the site, so it counts as absent.
  */
 export function returnToPath(raw: string | null): string {
-  return raw !== null && raw.startsWith('/') && !raw.startsWith('//') ? raw : '/account'
+  return raw !== null && raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/\\') ? raw : '/account'
 }
 
 /** True when the server's `details.path` names one of the form's fields. */

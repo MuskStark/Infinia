@@ -1,7 +1,10 @@
 import Fastify from 'fastify'
 import { describe, expect, it } from 'vitest'
 
-import { addBearerAuth } from './auth.js'
+import type { FastifyInstance } from 'fastify'
+
+import { addBearerAuth, addHostGuard } from './auth.js'
+import { installErrorHandler } from './errors.js'
 
 const TOKEN = 't0k3n'
 
@@ -66,5 +69,30 @@ describe('bearer auth — an API path is recognised after percent-decoding', () 
     expect((await app.inject({ method: 'PUT', url: '/api/v1/hooks/wh_1' })).statusCode).toBe(401)
     expect((await app.inject({ method: 'POST', url: '/api/v1/ping' })).statusCode).toBe(401)
     expect((await app.inject({ method: 'POST', url: '/api/v1/webhooks' })).statusCode).toBe(401)
+  })
+})
+
+describe('Host guard (a loopback deployment answers loopback names only)', () => {
+  function guardedApp(token: string): FastifyInstance {
+    const app = Fastify()
+    installErrorHandler(app)
+    addHostGuard(app)
+    addBearerAuth(app, token)
+    app.get('/api/v1/ping', async () => ({ ok: true }))
+    return app
+  }
+
+  it('answers a loopback Host and refuses a rebound name', async () => {
+    const app = guardedApp('t'.repeat(64))
+    const headers = { authorization: `Bearer ${'t'.repeat(64)}` }
+    for (const host of ['127.0.0.1:9381', 'localhost:9381', '[::1]:9381']) {
+      const response = await app.inject({ url: '/api/v1/ping', headers: { ...headers, host } })
+      expect(response.statusCode, host).toBe(200)
+    }
+    for (const host of ['r.evil.example:9381', '10.5.20.222:9381', 'infinia.local']) {
+      const response = await app.inject({ url: '/api/v1/ping', headers: { ...headers, host } })
+      expect(response.statusCode, host).toBe(403)
+      expect(response.json().error.code, host).toBe('FORBIDDEN_HOST')
+    }
   })
 })

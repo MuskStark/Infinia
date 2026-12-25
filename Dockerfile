@@ -47,6 +47,11 @@ RUN corepack yarn workspace @cherrystudio/ui run build
 RUN corepack yarn workspace @infinia/v2-website run build \
   && corepack yarn workspace @infinia/v2-infinia run build
 
+# Everything the entry needs from the workspaces, DERIVED from the dependency
+# graph (the closure of apps/infinia's workspace dependencies) into one
+# directory — see deploy/stage-runtime.mjs for why it is not a hand-kept list.
+RUN node deploy/stage-runtime.mjs /runtime
+
 # --- Stage 2: runtime -------------------------------------------------------
 FROM node:22-bookworm-slim AS runtime
 
@@ -61,16 +66,11 @@ WORKDIR /repo
 
 # Only what the entry needs at runtime: the manifest files, the hoisted
 # dependencies (workspace links are relative symlinks into packages/, so the
-# layout below must mirror the build stage's), the built dists and the site.
+# staged layout mirrors the build stage's), the workspace packages the entry
+# reaches, and the site.
 COPY --from=build /repo/package.json /repo/yarn.lock /repo/.yarnrc.yml ./
 COPY --from=build /repo/node_modules ./node_modules
-COPY --from=build /repo/apps/infinia/package.json ./apps/infinia/package.json
-COPY --from=build /repo/apps/infinia/dist ./apps/infinia/dist
-COPY --from=build /repo/packages/protocol ./packages/protocol
-COPY --from=build /repo/packages/agent ./packages/agent
-COPY --from=build /repo/packages/adapters ./packages/adapters
-COPY --from=build /repo/packages/server ./packages/server
-COPY --from=build /repo/packages/cloud ./packages/cloud
+COPY --from=build /runtime ./
 COPY --from=build /repo/packages/website/dist /app/site
 # store/official is the single source of the official packages; `cloud seed`
 # builds them from here (specs/store R28).

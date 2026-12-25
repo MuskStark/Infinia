@@ -5,7 +5,13 @@
  */
 import { vi } from 'vitest'
 
-import { createAppBridge, type AppBridgeDeps } from './bridge.js'
+import {
+  createAppBridge,
+  type AppBridgeDeps,
+  type CaptureFrameRegion,
+  type CaptureFrameResult,
+  type SelectRegionAnswer,
+} from './bridge.js'
 
 export type Hosted = ReturnType<typeof createAppBridge>
 export type Bridge = Hosted['bridge']
@@ -38,7 +44,13 @@ export function makeDeps(overrides: Partial<AppBridgeDeps> = {}): AppBridgeDeps 
     pickPath: vi.fn<() => Promise<string | null>>(async () => null),
     captureFrame: false,
     captureFrameAllowed: () => false,
-    captureFrameOnce: vi.fn(async () => null),
+    captureFrameOnce: vi.fn<(region?: CaptureFrameRegion) => Promise<CaptureFrameResult | null>>(async () => null),
+    selectRegion: false,
+    selectRegionAllowed: () => false,
+    selectRegionOnce: vi.fn<() => Promise<SelectRegionAnswer | null>>(async () => null),
+    hideForCapture: false,
+    hideForCaptureAllowed: () => false,
+    hideForCaptureOnce: vi.fn<(hidden: boolean) => Promise<unknown>>(async () => null),
     hostContext: { displayMode: 'inline', availableDisplayModes: ['inline'], locale: 'zh', theme: 'light' },
     confirm: vi.fn(async () => true),
     log: vi.fn(),

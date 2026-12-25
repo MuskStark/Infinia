@@ -236,10 +236,6 @@ export class QuestionBrokerService {
     const onAbort = (): void => {
       entry.settle({ status: 'cancelled' })
     }
-    if (ctx.signal !== undefined) {
-      if (ctx.signal.aborted) onAbort()
-      else ctx.signal.addEventListener('abort', onAbort, { once: true })
-    }
     const entry: PendingEntry = {
       question: asked,
       turnId: ctx.turnId,
@@ -261,6 +257,11 @@ export class QuestionBrokerService {
       },
     }
     this.pending.set(id, entry)
+    // Only now may the signal fire: `onAbort` settles `entry`, which must exist.
+    if (ctx.signal !== undefined) {
+      if (ctx.signal.aborted) onAbort()
+      else ctx.signal.addEventListener('abort', onAbort, { once: true })
+    }
     return settled
   }
 

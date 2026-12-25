@@ -33,9 +33,17 @@ function fakeDeps(): ChannelDeps & { calls: string[] } {
       calls.push(`pickFilePath:${JSON.stringify(input)}`)
       return { path: '/tmp/report.xlsx' }
     },
-    captureFrame: async () => {
-      calls.push('captureFrame')
-      return { jpeg: 'data:image/jpeg;base64,AAAA', width: 1280, height: 720 }
+    captureFrame: async (input) => {
+      calls.push(`captureFrame:${JSON.stringify(input)}`)
+      return { jpeg: new Uint8Array([0xff, 0xd8, 0xff, 0xdb]), width: 1280, height: 720, occluded: false }
+    },
+    selectRegion: async () => {
+      calls.push('selectRegion')
+      return { region: { x: 0.25, y: 0.25, w: 0.5, h: 0.5 } }
+    },
+    hideForCapture: async (input) => {
+      calls.push(`hideForCapture:${input.hidden}`)
+      return {}
     },
     openExternal: async (input) => {
       calls.push(`openExternal:${input.url}`)
@@ -106,6 +114,8 @@ const ALL_INVOKE_CHANNELS = [
   IPC_CHANNELS.pickDirectory,
   IPC_CHANNELS.pickFilePath,
   IPC_CHANNELS.captureFrame,
+  IPC_CHANNELS.selectRegion,
+  IPC_CHANNELS.hideForCapture,
   IPC_CHANNELS.openExternal,
   IPC_CHANNELS.revealInFolder,
   IPC_CHANNELS.copyText,
@@ -130,6 +140,11 @@ describe('invokeChannel — valid payloads (per-channel positive case)', () => {
     [IPC_CHANNELS.pickFiles, { multiple: true }],
     [IPC_CHANNELS.pickDirectory, {}],
     [IPC_CHANNELS.captureFrame, {}],
+    [IPC_CHANNELS.captureFrame, { region: { x: 0.1, y: 0.2, w: 0.25, h: 0.25 } }],
+    [IPC_CHANNELS.captureFrame, { region: { x: 0, y: 0, w: 1, h: 1 } }],
+    [IPC_CHANNELS.selectRegion, {}],
+    [IPC_CHANNELS.hideForCapture, { hidden: true }],
+    [IPC_CHANNELS.hideForCapture, { hidden: false }],
     [IPC_CHANNELS.openExternal, { url: 'https://infinia.app/docs' }],
     [IPC_CHANNELS.openExternal, { url: 'http://example.com' }],
     [IPC_CHANNELS.revealInFolder, { path: '/var/log/infinia' }],
@@ -178,7 +193,24 @@ describe('invokeChannel — invalid payloads are rejected with INVALID_PARAMS (E
     [IPC_CHANNELS.pickFiles, {}],
     [IPC_CHANNELS.pickFiles, { multiple: false, accept: 'image/png' }],
     [IPC_CHANNELS.pickDirectory, { unexpected: true }],
+    // captureFrame region validation (specs/qrsync R11): normalized 0..1,
+    // finite, w/h in (0, 1], strictObject — rejected at the boundary.
     [IPC_CHANNELS.captureFrame, { region: 'full' }],
+    [IPC_CHANNELS.captureFrame, { region: { x: 0, y: 0, w: 0, h: 0.5 } }],
+    [IPC_CHANNELS.captureFrame, { region: { x: 0, y: 0, w: -0.25, h: 0.5 } }],
+    [IPC_CHANNELS.captureFrame, { region: { x: 0, y: 0, w: 1.5, h: 0.5 } }],
+    [IPC_CHANNELS.captureFrame, { region: { x: 0, y: 0, w: Number.NaN, h: 0.5 } }],
+    [IPC_CHANNELS.captureFrame, { region: { x: 0, y: 0, w: Number.POSITIVE_INFINITY, h: 0.5 } }],
+    [IPC_CHANNELS.captureFrame, { region: { x: 0, y: 0, w: 0.25 } }],
+    [IPC_CHANNELS.captureFrame, { region: { x: 0, y: 0, w: 0.25, h: 0.5, extra: 1 } }],
+    [IPC_CHANNELS.captureFrame, { region: { x: -0.1, y: 0, w: 0.25, h: 0.5 } }],
+    [IPC_CHANNELS.captureFrame, { region: { x: 0, y: 0, w: 0.25, h: 0.5 }, extra: 1 }],
+    // selectRegion / hideForCapture are strict `{}` / `{hidden: boolean}` (specs/qrsync R11).
+    [IPC_CHANNELS.selectRegion, { force: true }],
+    [IPC_CHANNELS.selectRegion, 'pick'],
+    [IPC_CHANNELS.hideForCapture, {}],
+    [IPC_CHANNELS.hideForCapture, { hidden: 'yes' }],
+    [IPC_CHANNELS.hideForCapture, { hidden: true, extra: 1 }],
     [IPC_CHANNELS.openExternal, { url: 42 }],
     [IPC_CHANNELS.openExternal, {}],
     [IPC_CHANNELS.revealInFolder, {}],
@@ -249,15 +281,23 @@ describe('invokeChannel — platform:pickFilePath (E22, card R9.9)', () => {
   )
 })
 
-describe('invokeChannel — platform:captureFrame (specs/qrsync R11, S-07 R30b)', () => {
-  it('passes {} to the handler and returns the JPEG frame answer as data', async () => {
+describe('invokeChannel — platform:captureFrame (specs/qrsync R11, 2026-12-22 revision)', () => {
+  it('passes {} to the handler and returns the raw JPEG bytes as data', async () => {
     const deps = fakeDeps()
     const result = await invokeChannel(createChannelRegistry(deps), IPC_CHANNELS.captureFrame, {})
     expect(result).toEqual({
       ok: true,
-      data: { jpeg: 'data:image/jpeg;base64,AAAA', width: 1280, height: 720 },
+      data: { jpeg: new Uint8Array([0xff, 0xd8, 0xff, 0xdb]), width: 1280, height: 720, occluded: false },
     })
-    expect(deps.calls).toEqual(['captureFrame'])
+    expect(deps.calls).toEqual(['captureFrame:{}'])
+  })
+
+  it('hands a valid normalized region to the handler unchanged', async () => {
+    const deps = fakeDeps()
+    const region = { x: 0.1, y: 0.2, w: 0.25, h: 0.5 }
+    const result = await invokeChannel(createChannelRegistry(deps), IPC_CHANNELS.captureFrame, { region })
+    expect(result.ok).toBe(true)
+    expect(deps.calls).toEqual([`captureFrame:${JSON.stringify({ region })}`])
   })
 
   it('a handler CAPTURE_FAILED crosses as the structured error (no Screen Recording permission)', async () => {
@@ -270,6 +310,42 @@ describe('invokeChannel — platform:captureFrame (specs/qrsync R11, S-07 R30b)'
       ok: false,
       error: { code: 'CAPTURE_FAILED', message: 'screen capture returned an empty image' },
     })
+  })
+})
+
+describe('invokeChannel — platform:selectRegion / platform:hideForCapture (specs/qrsync R11)', () => {
+  it('selectRegion answers the normalized region', async () => {
+    const deps = fakeDeps()
+    const result = await invokeChannel(createChannelRegistry(deps), IPC_CHANNELS.selectRegion, {})
+    expect(result).toEqual({ ok: true, data: { region: { x: 0.25, y: 0.25, w: 0.5, h: 0.5 } } })
+    expect(deps.calls).toEqual(['selectRegion'])
+  })
+
+  it('selectRegion answers a null region on cancel', async () => {
+    const deps = fakeDeps()
+    deps.selectRegion = async () => ({ region: null })
+    const result = await invokeChannel(createChannelRegistry(deps), IPC_CHANNELS.selectRegion, {})
+    expect(result).toEqual({ ok: true, data: { region: null } })
+  })
+
+  it('selectRegion rejects with CAPTURE_FAILED when the main window is gone', async () => {
+    const deps = fakeDeps()
+    deps.selectRegion = async () => {
+      throw new IpcError('CAPTURE_FAILED', 'region selection failed: the main window is gone')
+    }
+    const result = await invokeChannel(createChannelRegistry(deps), IPC_CHANNELS.selectRegion, {})
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'CAPTURE_FAILED', message: 'region selection failed: the main window is gone' },
+    })
+  })
+
+  it('hideForCapture relays the hidden flag and answers {}', async () => {
+    const deps = fakeDeps()
+    const shown = await invokeChannel(createChannelRegistry(deps), IPC_CHANNELS.hideForCapture, { hidden: false })
+    expect(shown).toEqual({ ok: true, data: {} })
+    await invokeChannel(createChannelRegistry(deps), IPC_CHANNELS.hideForCapture, { hidden: true })
+    expect(deps.calls).toEqual(['hideForCapture:false', 'hideForCapture:true'])
   })
 })
 

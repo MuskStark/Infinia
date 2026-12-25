@@ -76,11 +76,12 @@ function deferredServerList(): {
 }
 
 /** A preload-shaped bridge on `window.infiniaDesktop`; the named extras only when asked for. */
-function installDesktopBridge(withPickFilePath: boolean, withCaptureFrame = false): void {
+function installDesktopBridge(withPickFilePath: boolean, withCaptureFrame = false, withRegionExtras = false): void {
   const bridge: Record<string, unknown> = {}
   for (const method of DESKTOP_BRIDGE_METHODS) {
     if (method === 'pickFilePath' && !withPickFilePath) continue
     if (method === 'captureFrame' && !withCaptureFrame) continue
+    if ((method === 'selectRegion' || method === 'hideForCapture') && !withRegionExtras) continue
     bridge[method] = vi.fn()
   }
   bridge['capabilities'] = vi.fn(() => ({ desktop: true, systemNotifications: true, updates: false }))
@@ -281,6 +282,19 @@ describe('the capture extension at the App card (S-07 R30b, specs/qrsync R11)', 
     expect(capture['captureFrame']).toHaveBeenCalledTimes(1)
   })
 
+  it('R11 rev: the App-sent region rides through the wiring to the desktop bridge', async () => {
+    installDesktopBridge(true, true)
+    const card = await openedCard(BUILTIN, { warm: true })
+    await actFlush()
+    const capture = (window as unknown as { infiniaDesktop: Record<string, ReturnType<typeof vi.fn>> }).infiniaDesktop
+    capture['captureFrame'] = vi.fn(async () => FRAME)
+    const region = { x: 0.1, y: 0.2, w: 0.3, h: 0.4 }
+    const frame = await card.send(24, 'infinia/capture-frame', { region })
+    expect(frame).toMatchObject({ id: 24, result: FRAME })
+    // The desktop contract wraps the region in its request envelope.
+    expect(capture['captureFrame']).toHaveBeenCalledWith({ region })
+  })
+
   it('E16: a user server\'s App is not told and the capture never runs', async () => {
     installDesktopBridge(true, true)
     const card = await openedCard(USER, { warm: true })
@@ -299,5 +313,50 @@ describe('the capture extension at the App card (S-07 R30b, specs/qrsync R11)', 
     expect(declaredOf(card)).toEqual({ 'infinia/pick-path': {} })
     const refused = await card.send(22, 'infinia/capture-frame', {})
     expect(refused).toMatchObject({ id: 22, error: { code: -32601 } })
+  })
+})
+
+describe('the region/hide extensions at the App card (specs/qrsync R11 rev 2026-12-22)', () => {
+  it("E16f: a built-in App on a desktop with the overlay is told so, and its drag reaches the bridge", async () => {
+    installDesktopBridge(true, true, true)
+    const card = await openedCard(BUILTIN, { warm: true })
+    await actFlush()
+    expect(declaredOf(card)).toEqual({
+      'infinia/pick-path': {},
+      'infinia/capture-frame': {},
+      'infinia/select-region': {},
+      'infinia/hide-for-capture': {},
+    })
+    const desktop = (window as unknown as { infiniaDesktop: Record<string, ReturnType<typeof vi.fn>> }).infiniaDesktop
+    const region = { x: 0.1, y: 0.2, w: 0.3, h: 0.4 }
+    // The desktop answers the bare dragged region (null = cancel).
+    desktop['selectRegion'] = vi.fn(async () => region)
+    const picked = await card.send(25, 'infinia/select-region', {})
+    expect(picked).toMatchObject({ id: 25, result: { region } })
+    expect(desktop['selectRegion']).toHaveBeenCalledTimes(1)
+  })
+
+  it('E16g: hide-for-capture forwards the flag to the desktop bridge', async () => {
+    installDesktopBridge(true, true, true)
+    const card = await openedCard(BUILTIN, { warm: true })
+    await actFlush()
+    const desktop = (window as unknown as { infiniaDesktop: Record<string, ReturnType<typeof vi.fn>> }).infiniaDesktop
+    // The desktop answers nothing (void) — the App still gets `{}`.
+    desktop['hideForCapture'] = vi.fn(async () => undefined)
+    expect(await card.send(26, 'infinia/hide-for-capture', { hidden: true })).toMatchObject({ id: 26, result: {} })
+    expect(await card.send(27, 'infinia/hide-for-capture', { hidden: false })).toMatchObject({ id: 27, result: {} })
+    expect(desktop['hideForCapture']).toHaveBeenNthCalledWith(1, true)
+    expect(desktop['hideForCapture']).toHaveBeenNthCalledWith(2, false)
+  })
+
+  it('a stale desktop bridge without the extras declares neither new extension', async () => {
+    installDesktopBridge(true, true, false)
+    const card = await openedCard(BUILTIN, { warm: true })
+    await actFlush()
+    expect(declaredOf(card)).toEqual({ 'infinia/pick-path': {}, 'infinia/capture-frame': {} })
+    const refusedRegion = await card.send(28, 'infinia/select-region', {})
+    expect(refusedRegion).toMatchObject({ id: 28, error: { code: -32601 } })
+    const refusedHide = await card.send(29, 'infinia/hide-for-capture', { hidden: true })
+    expect(refusedHide).toMatchObject({ id: 29, error: { code: -32601 } })
   })
 })

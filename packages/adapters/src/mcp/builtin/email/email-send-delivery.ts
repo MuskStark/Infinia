@@ -269,13 +269,11 @@ export function countsFromLogs(
   const failedRows = mine.filter((log) => log.status === 'FAILED')
   const failedRecipients = failedRows.flatMap((log) => [...log.recipients.to])
   const undelivered = Math.max(0, totalCount - succeeded - failedRows.length)
+  // A FAILED row with no primary recipient (cc/bcc only) is still a failure.
+  const failed = Math.max(failedRecipients.length, failedRows.length)
   const status: SendStatus =
-    failedRecipients.length === 0 && undelivered === 0
-      ? 'COMPLETED'
-      : succeeded === 0
-        ? 'FAILED'
-        : 'PARTIAL_FAILED'
-  return { status, succeeded, failed: failedRecipients.length, failedRecipients }
+    failed === 0 && undelivered === 0 ? ('COMPLETED' as const) : succeeded === 0 ? ('FAILED' as const) : ('PARTIAL_FAILED' as const)
+  return { status, succeeded, failed, failedRecipients }
 }
 
 async function readLogs(ctx: EmailServiceContext): Promise<SentLogDocument> {

@@ -24,6 +24,7 @@ import { FilePreview } from './FilePreview.js'
 import { FileTree } from './FileTree.js'
 import { useWorkspaceFileQuery } from './queries.js'
 import { useWorkspacePanelWidth } from './width.js'
+import { WorkspaceSessionContext } from './sessionScope.js'
 
 export type WorkspacePanelTab = 'files' | 'changes'
 
@@ -131,6 +132,7 @@ export function WorkspacePanel({ workspace, sessionId, onOpenFile, previewPath, 
   }
 
   return (
+    <WorkspaceSessionContext value={sessionId ?? undefined}>
     <section
       data-part="workspace-panel"
       data-unbound={bound ? 'false' : 'true'}
@@ -233,6 +235,7 @@ export function WorkspacePanel({ workspace, sessionId, onOpenFile, previewPath, 
         )}
       </div>
     </section>
+    </WorkspaceSessionContext>
   )
 }
 

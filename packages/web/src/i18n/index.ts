@@ -46,14 +46,29 @@ async function ensureBundle(language: AppLanguage): Promise<void> {
   i18next.addResourceBundle(language, 'translation', mod.default, true, true)
 }
 
+/** The document's `lang` follows the UI language (screen readers, fonts). */
+function applyDocumentLanguage(language: AppLanguage): void {
+  document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN'
+}
+
 /** Initialises the shared i18next instance; idempotent across calls. */
 export function initI18n(): Promise<I18nInstance> {
   if (initialized !== null) return initialized
   initialized = (async () => {
+    // The saved language needs its bundle before the first render (specs/web
+    // R86, E179b): only the switch path loaded it, so an app saved as English
+    // booted in Chinese until the user switched by hand.
+    const language = readStoredLanguage()
+    const resources: Record<string, { translation: Record<string, string> }> = { zh: { translation: zh } }
+    if (language !== DEFAULT_LANGUAGE) {
+      const mod = await import('./locales/en.js')
+      resources[language] = { translation: mod.default }
+    }
+    applyDocumentLanguage(language)
     await i18next.use(initReactI18next).init({
-      lng: readStoredLanguage(),
+      lng: language,
       fallbackLng: DEFAULT_LANGUAGE,
-      resources: { zh: { translation: zh } },
+      resources,
       interpolation: { escapeValue: false },
       react: { useSuspense: false },
     })
@@ -66,6 +81,7 @@ export function initI18n(): Promise<I18nInstance> {
 export async function changeAppLanguage(language: AppLanguage): Promise<void> {
   await ensureBundle(language)
   await i18next.changeLanguage(language)
+  applyDocumentLanguage(language)
   persistLanguage(language)
 }
 

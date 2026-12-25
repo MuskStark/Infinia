@@ -143,7 +143,11 @@ export function ChangesList({ sessionId }: ChangesListProps): ReactNode {
     void dialog
       .confirm({
         title: t('app.chat.workspace.changes.revertAll.title'),
-        message: t('app.chat.workspace.changes.revertAll.message', { n: items.length }),
+        // A paged list undercounts: the revert still restores every tracked file.
+        message:
+          changes.data?.nextCursor !== null
+            ? t('app.chat.workspace.changes.revertAll.messageAll')
+            : t('app.chat.workspace.changes.revertAll.message', { n: items.length }),
         confirmLabel: t('app.chat.workspace.changes.confirm'),
         cancelLabel: t('app.chat.common.cancel'),
         danger: true,

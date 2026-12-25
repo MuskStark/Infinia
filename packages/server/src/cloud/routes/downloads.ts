@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-import { createReadStream, lstatSync } from 'node:fs'
+import { createReadStream, lstatSync, statSync } from 'node:fs'
 import path from 'node:path'
 
 
@@ -72,8 +72,30 @@ function resolveDownloadFile(root: string, version: string, file: string): strin
   }
 }
 
-/** Registers the downloads route on the host (the composition root's root). */
-export function registerDownloadsRoutes(app: FastifyInstance, root: string): void {
+/** `bytes=a-b`, `bytes=a-` or `bytes=-n`: the inclusive byte range asked for, or null. */
+export function parseRange(header: string | undefined, size: number): { start: number; end: number } | null | 'unsatisfiable' {
+  if (header === undefined) return null
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+  if (match === null || (match[1] === '' && match[2] === '')) return null
+  const [, from, to] = match as unknown as [string, string, string]
+  if (from === '') {
+    const suffix = Number(to)
+    if (suffix === 0) return 'unsatisfiable'
+    return { start: Math.max(0, size - suffix), end: size - 1 }
+  }
+  const start = Number(from)
+  const end = to === '' ? size - 1 : Math.min(Number(to), size - 1)
+  return start >= size || start > end ? 'unsatisfiable' : { start, end }
+}
+
+/** The macOS update feed of the release the site offers (Squirrel.Mac `releases.json`). */
+const UPDATE_FEED_ROUTE = '/updates/releases.json'
+
+/**
+ * Registers the downloads route and the update feed route on the host (the
+ * composition root's root).
+ */
+export function registerDownloadsRoutes(app: FastifyInstance, root: string, releaseVersion: string | null): void {
   // GET /downloads/:version/:file — 200 bytes, or the not-found envelope.
   // The parametric route outranks the site's `/*` wildcard, so a download
   // path can never fall through to the SPA document. The stream must be
@@ -93,6 +115,28 @@ export function registerDownloadsRoutes(app: FastifyInstance, root: string): voi
     reply.header('content-type', contentTypeOf(file))
     reply.header('content-disposition', `attachment; filename="${file}"`)
     reply.header('cache-control', DOWNLOAD_CACHE_CONTROL)
+    const size = statSync(resolved).size
+    const range = parseRange(request.headers.range, size)
+    if (range === 'unsatisfiable') {
+      reply.header('content-range', `bytes */${String(size)}`)
+      return reply.code(416).send()
+    }
+    // Installers run to hundreds of megabytes: a single byte range answers
+    // 206 so an interrupted download resumes instead of restarting.
+    reply.header('accept-ranges', 'bytes')
+    reply.header('content-length', String(range === null ? size : range.end - range.start + 1))
+    if (range !== null) reply.header('content-range', `bytes ${String(range.start)}-${String(range.end)}/${String(size)}`)
+    return reply
+      .code(range === null ? 200 : 206)
+      .send(range === null ? createReadStream(resolved) : createReadStream(resolved, { start: range.start, end: range.end }))
+  })
+  // GET /updates/releases.json — the update feed of the release the site
+  // offers, read from that release's mirrored assets; 404 until it is there.
+  app.get(UPDATE_FEED_ROUTE, async (_request, reply) => {
+    const resolved = releaseVersion === null ? null : resolveDownloadFile(root, releaseVersion, 'releases.json')
+    if (resolved === null) return reply.code(404).send({ error: { code: 'ROUTE_NOT_FOUND', message: 'No update feed yet' } })
+    reply.header('content-type', 'application/json; charset=utf-8')
+    reply.header('cache-control', 'no-cache')
     return reply.code(200).send(createReadStream(resolved))
   })
 }

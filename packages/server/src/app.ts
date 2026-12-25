@@ -2,7 +2,7 @@ import Fastify from 'fastify'
 
 import type { FastifyInstance } from 'fastify'
 
-import { addBearerAuth } from './auth.js'
+import { addBearerAuth, addHostGuard } from './auth.js'
 import { isApiRequestPath } from './api-path.js'
 import { addCors } from './cors.js'
 import { ApiError, installErrorHandler, sendError } from './errors.js'
@@ -132,6 +132,9 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
   // CORS first so preflight requests are answered before the auth hook runs
   // (preflights never carry the bearer token).
   addCors(app, options.extraOrigins ?? [])
+  // A deployment that serves the host token in its pages (a loopback bind)
+  // answers loopback names only; see `addHostGuard`.
+  if (options.hostTokenInHtml !== false) addHostGuard(app)
   addBearerAuth(app, options.token)
 
   const staticHosted = options.staticDir !== undefined

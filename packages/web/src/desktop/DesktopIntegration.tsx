@@ -32,6 +32,7 @@ import { useClientPreferences, useNotificationPolicy } from '../settings/queries
 import { usePlatform } from '../platform/PlatformProvider.js'
 import { getDesktopBridge } from '../platform/desktopBridge.js'
 import { DesktopSettingsSync, playCompletionChime, turnActivitySyncReducer, UpdatePopupSync } from './desktopSyncs.js'
+import { useTranslation } from 'react-i18next'
 
 export interface DesktopNotifierProps {
   /** Overrides the SSE transport (tests inject a fake pump). */
@@ -39,6 +40,7 @@ export interface DesktopNotifierProps {
 }
 
 export function DesktopNotifier({ connect }: DesktopNotifierProps): ReactNode {
+  const { t } = useTranslation()
   const platform = usePlatform()
   const api = useOptionalApi()
   const prefs = useClientPreferences(api)
@@ -65,7 +67,7 @@ export function DesktopNotifier({ connect }: DesktopNotifierProps): ReactNode {
         const settings = policyRef.current
         if (settings.completionSound) playCompletionChime(window.AudioContext)
         if (settings.popupsMaster && settings.popupTurnCompleted && platform.capabilities().systemNotifications) {
-          void platform.notify('Turn completed').catch(() => {})
+          void platform.notify(t('app.desktop.notify.turnCompleted')).catch(() => {})
         }
         return
       }

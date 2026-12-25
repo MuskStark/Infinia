@@ -9,6 +9,7 @@ import type { ApiError } from '@infinia/v2-client'
 import type { Diff, FileChange, TreeNode, WorkspaceFile } from '@infinia/v2-protocol'
 
 import { useApi } from '../session/api.js'
+import { sessionScopeOf, useWorkspaceSession } from './sessionScope.js'
 
 export const WORKSPACE_QUERY_ROOT = ['workspace'] as const
 
@@ -24,6 +25,11 @@ export function fileQueryKey(path: string): readonly [string, string, string] {
   return ['workspace', 'file', path]
 }
 
+/** The same key, owned by one session's project folder (the `host` bucket when unscoped). */
+function scoped(key: readonly (string | null)[], sessionId: string | undefined): (string | null)[] {
+  return [key[0] ?? '', sessionId ?? 'host', ...key.slice(1)]
+}
+
 /**
  * One directory listing. The tree mounts a level per expanded directory, so
  * children are requested only when their parent is expanded (F2.15 懒加载).
@@ -32,10 +38,11 @@ export function fileQueryKey(path: string): readonly [string, string, string] {
  */
 export function useWorkspaceTreeQuery(dirPath: string | null) {
   const api = useApi()
+  const sessionId = useWorkspaceSession()
   return useQuery<{ items: TreeNode[]; nextCursor: string | null }, ApiError>({
-    queryKey: treeQueryKey(dirPath),
+    queryKey: scoped(treeQueryKey(dirPath), sessionId),
     queryFn: ({ signal }) =>
-      api.workspace.listTree(dirPath === null ? {} : { path: dirPath }, { signal }),
+      api.workspace.listTree({ ...(dirPath === null ? {} : { path: dirPath }), ...sessionScopeOf(sessionId) }, { signal }),
     staleTime: TREE_STALE_TIME_MS,
   })
 }
@@ -43,18 +50,20 @@ export function useWorkspaceTreeQuery(dirPath: string | null) {
 /** The changes eligible for revert (R18) — the 变更 tab's whole list. */
 export function useWorkspaceChangesQuery() {
   const api = useApi()
+  const sessionId = useWorkspaceSession()
   return useQuery<{ items: FileChange[]; nextCursor: string | null }, ApiError>({
-    queryKey: ['workspace', 'changes'],
-    queryFn: ({ signal }) => api.workspace.listChanges({}, { signal }),
+    queryKey: scoped(['workspace', 'changes'], sessionId),
+    queryFn: ({ signal }) => api.workspace.listChanges(sessionScopeOf(sessionId), { signal }),
   })
 }
 
 /** The preview payload of one file; disabled while no file is selected. */
 export function useWorkspaceFileQuery(path: string | null) {
   const api = useApi()
+  const sessionId = useWorkspaceSession()
   return useQuery<WorkspaceFile, ApiError>({
-    queryKey: fileQueryKey(path ?? ''),
-    queryFn: ({ signal }) => api.workspace.getFile({ path: path ?? '' }, { signal }),
+    queryKey: scoped(fileQueryKey(path ?? ''), sessionId),
+    queryFn: ({ signal }) => api.workspace.getFile({ path: path ?? '', ...sessionScopeOf(sessionId) }, { signal }),
     enabled: path !== null,
     staleTime: TREE_STALE_TIME_MS,
   })
@@ -75,9 +84,11 @@ export function diffQueryKey(
 
 export function useWorkspaceDiffQuery(sessionId: string | null | undefined, path: string | null) {
   const api = useApi()
+  const scopedSession = useWorkspaceSession()
+  const scope = sessionScopeOf(sessionId === null || sessionId === undefined ? scopedSession : sessionId)
   return useQuery<Diff, ApiError>({
-    queryKey: diffQueryKey(sessionId ?? null, path ?? ''),
-    queryFn: ({ signal }) => api.workspace.getDiff({ path: path ?? '' }, { signal }),
+    queryKey: diffQueryKey(scope.sessionId ?? null, path ?? ''),
+    queryFn: ({ signal }) => api.workspace.getDiff({ path: path ?? '', ...scope }, { signal }),
     enabled: path !== null,
   })
 }
@@ -90,9 +101,13 @@ export function useWorkspaceDiffQuery(sessionId: string | null | undefined, path
 export function useWorkspaceRevert() {
   const api = useApi()
   const queryClient = useQueryClient()
+  const sessionId = useWorkspaceSession()
+  const query = sessionScopeOf(sessionId)
   return useMutation<void, ApiError, { path?: string }>({
     mutationFn: ({ path }) =>
-      path === undefined ? api.workspace.revertWorkspace({}) : api.workspace.revertWorkspace({ path }),
+      path === undefined
+        ? api.workspace.revertWorkspace({}, { sessionId })
+        : api.workspace.revertWorkspace({ path }, { sessionId }),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: WORKSPACE_QUERY_ROOT })
     },

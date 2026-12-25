@@ -26,11 +26,27 @@ export interface DesktopBackendState {
   message?: string
 }
 
-/** `platform:captureFrame` answer (specs/qrsync R11): one full-screen JPEG of the primary display. */
+/** `platform:captureFrame` request region — normalized coordinates (specs/qrsync R11 rev 2026-12-22). */
+export interface DesktopCaptureRegion {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/**
+ * `platform:captureFrame` answer (specs/qrsync R11 rev 2026-12-22): the
+ * display — or the requested region of it — as raw JPEG bytes (structured
+ * clone carries `Uint8Array` over the bridge), with the answered pixel size
+ * and whether the main window occluded the captured area (`occluded` is new
+ * at the revision; a stale preload answering the old shape omits it and the
+ * host reads that as `false`).
+ */
 export interface DesktopCaptureFrame {
-  jpeg: string
+  jpeg: Uint8Array
   width: number
   height: number
+  occluded: boolean
 }
 
 /** `platform:updateState` push payload — the server-side UpdateStatus (S-14 R29). */
@@ -47,9 +63,16 @@ export interface InfiniaDesktopBridge {
   // Card R9.9 (S-20 R27/R28): optional like the host extras — a preload built
   // before it shipped lacks it, and that must not turn the desktop into a browser.
   pickFilePath?(opts?: { accept?: string[] }): Promise<string | null>
-  // specs/qrsync R11 (S-07 R30b): optional like the host extras — a stale
-  // preload without it never declares `infinia/capture-frame` to an App.
-  captureFrame?(): Promise<DesktopCaptureFrame>
+  // specs/qrsync R11 (S-07 R30b, rev 2026-12-22): optional like the host
+  // extras — a stale preload without them never declares the capture family
+  // (`infinia/capture-frame`, `infinia/select-region`,
+  // `infinia/hide-for-capture`) to an App. The region rides in the capture
+  // request envelope; the overlay answers the dragged region normalized to
+  // the primary display, null on cancel (E16f), and its promise stays
+  // pending for as long as the user drags.
+  captureFrame?(opts?: { region?: DesktopCaptureRegion }): Promise<DesktopCaptureFrame>
+  selectRegion?(): Promise<DesktopCaptureRegion | null>
+  hideForCapture?(hidden: boolean): Promise<void>
   openExternal(url: string): Promise<void>
   revealInFolder(path: string): Promise<boolean>
   copyImageToClipboard(blob: Blob): Promise<void>
@@ -107,6 +130,8 @@ export const DESKTOP_CORE_BRIDGE_METHODS = [
 export const DESKTOP_EXTRA_BRIDGE_METHODS = [
   'pickFilePath',
   'captureFrame',
+  'selectRegion',
+  'hideForCapture',
   'setUnreadCount',
   'adjustZoom',
   'setDesktopSettings',
@@ -130,6 +155,8 @@ export function missingBridgeMethods(bridge: InfiniaDesktopBridge): string[] {
 const EXTRA_FEATURES: Record<string, string> = {
   pickFilePath: 'native file path picker',
   captureFrame: 'screen frame capture',
+  selectRegion: 'screen region picker',
+  hideForCapture: 'capture window hiding',
   setUnreadCount: 'dock/tray badge',
   adjustZoom: 'zoom relay',
   setDesktopSettings: 'desktop shell settings (tray/proxy/autostart)',
@@ -225,4 +252,26 @@ export function nativePathPickerAvailable(): boolean {
 export function captureFrameAvailable(): boolean {
   const bridge = getDesktopBridge()
   return bridge !== null && typeof bridge.captureFrame === 'function'
+}
+
+/**
+ * Whether this host can open the desktop's full-screen region overlay for an
+ * App (specs/qrsync R11 rev 2026-12-22): the desktop platform, on a bridge
+ * that carries `selectRegion`. The MCP Apps host declares its
+ * `infinia/select-region` extension only when this is true.
+ */
+export function selectRegionAvailable(): boolean {
+  const bridge = getDesktopBridge()
+  return bridge !== null && typeof bridge.selectRegion === 'function'
+}
+
+/**
+ * Whether this host can hide and restore the main window during a capture
+ * (specs/qrsync R11 rev 2026-12-22): the desktop platform, on a bridge that
+ * carries `hideForCapture`. The MCP Apps host declares its
+ * `infinia/hide-for-capture` extension only when this is true.
+ */
+export function hideForCaptureAvailable(): boolean {
+  const bridge = getDesktopBridge()
+  return bridge !== null && typeof bridge.hideForCapture === 'function'
 }

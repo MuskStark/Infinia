@@ -119,3 +119,37 @@ describe('E23 no directory listing (R32)', () => {
     expect(nested.rawPayload.equals(DMG_BYTES)).toBe(false)
   })
 })
+
+describe('resumable downloads and the update feed', () => {
+  it('answers a single byte range with 206 and exactly those bytes', async () => {
+    const response = await harness.app.inject({
+      url: `/downloads/${VERSION_DIR}/${DMG_NAME}`,
+      headers: { range: `bytes=1-${String(DMG_BYTES.length - 2)}` },
+    })
+    expect(response.statusCode).toBe(206)
+    expect(response.headers['content-range']).toBe(`bytes 1-${String(DMG_BYTES.length - 2)}/${String(DMG_BYTES.length)}`)
+    expect(response.headers['content-length']).toBe(String(DMG_BYTES.length - 2))
+    expect(response.rawPayload.equals(DMG_BYTES.subarray(1, DMG_BYTES.length - 1))).toBe(true)
+  })
+
+  it('answers a past-the-end range with 416 and leaves a full request untouched', async () => {
+    const refused = await harness.app.inject({ url: `/downloads/${VERSION_DIR}/${DMG_NAME}`, headers: { range: 'bytes=99999999-' } })
+    expect(refused.statusCode).toBe(416)
+    const full = await harness.app.inject(`/downloads/${VERSION_DIR}/${DMG_NAME}`)
+    expect(full.statusCode).toBe(200)
+    expect(full.headers['content-length']).toBe(String(DMG_BYTES.length))
+  })
+
+  it('serves the offered release’s update feed, and 404 while there is none', async () => {
+    // Without an offered release there is no feed to name.
+    expect((await harness.app.inject('/updates/releases.json')).statusCode).toBe(404)
+    const offered = cloudHarness({ mailConfigured: false, downloadsDir: downloadsRoot, releaseVersion: VERSION_DIR })
+    const feed = JSON.stringify({ currentRelease: '1.0.0', releases: [] })
+    writeFileSync(join(downloadsRoot, VERSION_DIR, 'releases.json'), feed)
+    const response = await offered.app.inject('/updates/releases.json')
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['content-type']).toContain('application/json')
+    expect(response.body).toBe(feed)
+    await offered.close()
+  })
+})

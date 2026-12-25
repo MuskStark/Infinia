@@ -242,6 +242,15 @@ describe('QuestionBrokerService timeout and cancellation', () => {
     expect(service.pendingQuestionIds()).toEqual([])
   })
 
+  it('a signal that is already aborted settles the ask as cancelled without throwing', async () => {
+    const { service } = harness()
+    const controller = new AbortController()
+    controller.abort()
+    const pending = service.ask(spec(), context({ signal: controller.signal }))
+    expect((await pending).outcome).toEqual({ status: 'cancelled' })
+    expect(service.pendingQuestionIds()).toEqual([])
+  })
+
   it('cancelTurn settles every pending question of the turn and cleans up', async () => {
     const { service } = harness()
     const first = service.ask(spec(), context())

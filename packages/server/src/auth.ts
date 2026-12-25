@@ -87,6 +87,34 @@ export function createBearerAuthHook(token: string) {
   }
 }
 
+/**
+ * A loopback deployment is reachable by name only as a local address. A page
+ * on another site can point a hostname of its own at 127.0.0.1 (DNS
+ * rebinding): its requests then look same-origin to the browser, so CORS
+ * never applies, and the page served at that name would carry the host
+ * token. Every request whose `Host` is not a loopback name is refused.
+ */
+const LOOPBACK_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i
+
+/** True when the `Host` header names this machine's loopback interface. */
+export function isLoopbackHostHeader(host: string | undefined): boolean {
+  return host !== undefined && LOOPBACK_HOST.test(host)
+}
+
+/** Registers the Host guard for a loopback deployment on the instance. */
+export function addHostGuard(app: FastifyInstance): void {
+  app.addHook('onRequest', async (request, reply) => {
+    if (isLoopbackHostHeader(request.headers.host)) return
+    sendError(
+      reply,
+      new ApiError({
+        code: 'FORBIDDEN_HOST',
+        message: 'Requests must address the local service by a loopback host.',
+      }),
+    )
+  })
+}
+
 /** Registers the bearer auth hook on the instance. */
 export function addBearerAuth(app: FastifyInstance, token: string): void {
   app.addHook('onRequest', createBearerAuthHook(token))

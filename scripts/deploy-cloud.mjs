@@ -10,7 +10,8 @@
 //   node scripts/deploy-cloud.mjs <command> [options]
 //
 // Commands: pack · push · deploy · rollback · mirror-releases · smoke ·
-// backup · down — each takes --help. The implementations live in
+// backup · down · site — each takes --help. Since 2026-12-23 no workflow runs
+// them: an operator runs the kit from a checkout (deploy/README.md). The implementations live in
 // scripts/lib/deploy-commands.mjs, the usage texts in
 // scripts/lib/deploy-help.mjs, the mechanics in scripts/lib/deploy-lib.mjs.
 //
@@ -37,6 +38,7 @@ import {
   commandRollback,
   commandSmoke,
 } from './lib/deploy-commands.mjs'
+import { commandSite } from './lib/deploy-site.mjs'
 import { COMMANDS, printHelp } from './lib/deploy-help.mjs'
 import { parseOptions, UsageError } from './lib/deploy-lib.mjs'
 
@@ -60,7 +62,12 @@ const SPEC = {
   'trust-proxy': { kind: 'string', default: '1' },
   'tunnel-token': { kind: 'string' },
   'local-port': { kind: 'string', default: '24180' },
-  'bind-address': { kind: 'string', default: '127.0.0.1' },
+  // No default: a REMOTE deploy merges into the host's .env and must keep the
+  // address the operator configured there (the VM's LAN address behind a
+  // reverse proxy). The former default wrote 127.0.0.1 over it on every
+  // remote deploy and took the public site down (2026-12-25). Local mode
+  // applies its own loopback default in commandDeploy.
+  'bind-address': { kind: 'string' },
   project: { kind: 'string', default: 'infinia-local' },
   volume: { kind: 'string', default: 'infinia-local-data' },
   'public-url': { kind: 'string', default: 'https://www.infinia.fyi' },
@@ -70,6 +77,7 @@ const SPEC = {
   'wait-sec': { kind: 'string', default: '120' },
   repo: { kind: 'string' },
   volumes: { kind: 'boolean' },
+  'no-build': { kind: 'boolean' },
 }
 
 async function main(argv) {
@@ -96,6 +104,7 @@ async function main(argv) {
   else if (command === 'mirror-releases') await commandMirrorReleases(options)
   else if (command === 'smoke') await commandSmoke(options)
   else if (command === 'backup') await commandBackup(options)
+  else if (command === 'site') await commandSite(options)
   else commandDown(options)
   sayDone(command, started)
   return 0

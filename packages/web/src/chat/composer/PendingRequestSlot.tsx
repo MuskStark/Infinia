@@ -43,9 +43,9 @@ export interface PendingRequestSlotProps {
   /** Approval decision; the shell owns POST /approvals/:id. */
   onResolveApproval?: ((approvalId: string, decision: ApprovalOption) => void) | undefined
   /** Question answer; the shell owns POST /questions/:id. */
-  onAnswerQuestion?: ((questionId: string, answer: QuestionAnswer) => void) | undefined
+  onAnswerQuestion?: ((questionId: string, answer: QuestionAnswer) => Promise<unknown> | void) | undefined
   /** specs/web/SPEC.md R5: one ask-user group submits in ONE batch call. */
-  onAnswerQuestions?: ((answers: readonly BatchAnswerItem[]) => void) | undefined
+  onAnswerQuestions?: ((answers: readonly BatchAnswerItem[]) => Promise<unknown> | void) | undefined
 }
 
 /** Cherry's isHandledElsewhere: an interactive element of the card owns the key. */

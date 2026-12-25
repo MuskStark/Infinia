@@ -23,11 +23,42 @@ function detectorGlobal(): BarcodeDetectorGlobal | null {
 
 let probe: Promise<NativeDetector | null> | null = null
 
-/** Probes once: null when the API or the qr_code format is missing (R14). */
+/**
+ * A legitimate 1×1 ImageBitmapSource for the probe: an `ImageData` where the
+ * platform has one (browsers and jsdom), else a 1×1 canvas. An empty byte
+ * array is NOT a valid ImageBitmapSource — macOS Chromium throws on it, and
+ * the catch below then disabled the fast native detector permanently.
+ */
+function probeSource(): ImageData | HTMLCanvasElement | null {
+  const imageData = (globalThis as { ImageData?: new (width: number, height: number) => ImageData }).ImageData
+  if (typeof imageData === 'function') {
+    try {
+      return new imageData(1, 1)
+    } catch {
+      // fall through to the canvas
+    }
+  }
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    try {
+      const canvas = document.createElement('canvas')
+      canvas.width = 1
+      canvas.height = 1
+      return canvas
+    } catch {
+      // no ImageData and no canvas — the probe cannot run safely
+    }
+  }
+  return null
+}
+
+/** Probes once: null when the API, the qr_code format, or a legitimate probe
+ *  image is missing (R14). */
 export function probeBarcodeDetector(): Promise<NativeDetector | null> {
   probe ??= (async () => {
     const global = detectorGlobal()
     if (global === null) return null
+    const source = probeSource()
+    if (source === null) return null
     try {
       if (global.getSupportedFormats !== undefined) {
         const formats = await global.getSupportedFormats()
@@ -35,7 +66,7 @@ export function probeBarcodeDetector(): Promise<NativeDetector | null> {
       }
       const detector = new global({ formats: ['qr_code'] })
       // A shape the browser claims but cannot answer still reads as missing.
-      await detector.detect(new Uint8ClampedArray(0))
+      await detector.detect(source)
       return detector
     } catch {
       return null

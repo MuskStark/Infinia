@@ -1,9 +1,11 @@
 # Infinia
 
-Infinia is a local-first AI workbench, open source under AGPL-3.0. Conversations
-belong to projects, every project is bound to a working directory, and the model
-works on that directory through tools that ask before they act. It runs as a web
-app, an Electron desktop shell, and a command-line host.
+Infinia is a complete AI workbench, open source under AGPL-3.0: multi-model chat,
+skills, MCP, plugins and apps — and workflows that take over the fixed,
+repetitive work, running every step as drawn. Conversations belong to projects,
+every project is bound to a working directory, and the model works on that
+directory through tools that ask before they act. It runs as a web app, an
+Electron desktop shell, and a command-line host.
 
 `AGENTS.md` is the repository guide and `specs/` holds the behavioural specifications;
 every behaviour starts as a rule with examples there.

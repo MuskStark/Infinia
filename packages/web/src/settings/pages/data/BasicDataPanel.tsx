@@ -25,6 +25,7 @@ import { FolderOpenIcon, FolderOutputIcon, SaveIcon } from './icons.js'
 import { patchExtensionGroup } from '../../extGroups.js'
 import { downloadBytes } from './download.js'
 import { SettingCard, SettingCardDivider, SettingCardRow, SettingCardRowTitle, SettingCardTitle } from './primitives.js'
+import { confirmRestore } from './restoreConfirm.js'
 
 // R128 ③ (card R9.4): the cards own their padding — no p-4 here — and stack
 // 28px apart.
@@ -243,7 +244,7 @@ export function BasicDataPanel(): ReactNode {
               size="sm"
               disabled={busy}
               data-testid="data-restore-button"
-              onClick={() => runRestore.mutate()}
+              onClick={() => void confirmRestore(dialog, t).then((confirmed) => { if (confirmed) runRestore.mutate() })}
             >
               <FolderOpenIcon />
               {t('app.settings.data.restore')}

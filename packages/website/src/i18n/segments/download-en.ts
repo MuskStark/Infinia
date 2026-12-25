@@ -3,6 +3,7 @@ import type { downloadZh } from './download-zh.js'
 
 export const downloadEn: { [K in keyof typeof downloadZh]: string } = {
   'download.stable': 'Stable',
+  'download.prerelease': 'Pre-release',
   'download.changelog': 'Changelog',
   'download.otherBuilds': 'Other builds',
   'download.none': 'No installer has been published yet',

@@ -94,7 +94,7 @@ export function ChatPage({ sessionId }: ChatPageProps) {
   const sessionsQuery = useSessionsQuery()
   const sessionQuery = useSessionQuery(sessionId)
   const chatSettingsQuery = useChatSettingsQuery()
-  const workspaceQuery = useWorkspaceQuery()
+  const workspaceQuery = useWorkspaceQuery(sessionId)
   // Card P3 (R111): the project list drives the sidebar; the host-bound
   // root places the legacy sessions (R112).
   const projectsQuery = useProjectsQuery()
@@ -211,20 +211,20 @@ export function ChatPage({ sessionId }: ChatPageProps) {
   }
 
   // F2.9: same contract for answers via POST /questions/:id.
-  const onAnswerQuestion = (questionId: string, answer: QuestionAnswer): void => {
-    api.approvals.answerQuestion(questionId, answer).catch(() => {
+  const onAnswerQuestion = (questionId: string, answer: QuestionAnswer): Promise<unknown> =>
+    api.approvals.answerQuestion(questionId, answer).catch((error: unknown) => {
       toast.error(t('app.chat.question.answerFailed'))
+      throw error
     })
-  }
 
   // specs/web/SPEC.md R5: an ask-user group submits in ONE call through
   // POST /questions/batch (S-15 R42); a failure only toasts — the card keeps
   // its state and the event stream stays the truth.
-  const onAnswerQuestions = (answers: readonly BatchAnswerItem[]): void => {
-    api.approvals.answerQuestions(answers).catch(() => {
+  const onAnswerQuestions = (answers: readonly BatchAnswerItem[]): Promise<unknown> =>
+    api.approvals.answerQuestions(answers).catch((error: unknown) => {
       toast.error(t('app.chat.question.answerFailed'))
+      throw error
     })
-  }
 
   // F2.13 遗留 edit-and-resend: the editor's confirm posts
   // /messages/:turnId/edit through the client SDK wrapper (收尾卡 item 4);

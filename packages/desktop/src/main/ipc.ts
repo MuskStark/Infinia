@@ -9,6 +9,7 @@ import {
   CopyImageRequestSchema,
   CopyTextRequestSchema,
   CaptureFrameRequestSchema,
+  HideForCaptureRequestSchema,
   IpcError,
   NotifyRequestSchema,
   OpenDevToolsRequestSchema,
@@ -19,6 +20,7 @@ import {
   ProxyTestRequestSchema,
   RevealInFolderRequestSchema,
   RestartBackendRequestSchema,
+  SelectRegionRequestSchema,
   SetDesktopSettingsRequestSchema,
   SetPowerSaveBlockedRequestSchema,
   SetUnreadCountRequestSchema,
@@ -27,9 +29,11 @@ import {
   type AdjustZoomRequest,
   type AdjustZoomResponse,
   type BootstrapResponse,
+  type CaptureFrameRequest,
   type CaptureFrameResponse,
   type CapabilitiesResponse,
   type EmptyIpcResponse,
+  type HideForCaptureRequest,
   type IpcResult,
   type NotifyRequest,
   type OpenExternalRequest,
@@ -40,6 +44,7 @@ import {
   type PickFilesRequest,
   type PickFilesResponse,
   type ProxyTestResponse,
+  type SelectRegionResponse,
   type RevealInFolderRequest,
   type SetDesktopSettingsRequest,
   type SetPowerSaveBlockedRequest,
@@ -59,7 +64,9 @@ export interface ChannelDeps {
   pickFiles(input: PickFilesRequest): Promise<PickFilesResponse>
   pickDirectory(input: PickDirectoryRequest): Promise<PickDirectoryResponse>
   pickFilePath(input: PickFilePathRequest): Promise<PickFilePathResponse>
-  captureFrame(input: Record<string, never>): Promise<CaptureFrameResponse>
+  captureFrame(input: CaptureFrameRequest): Promise<CaptureFrameResponse>
+  selectRegion(input: Record<string, never>): Promise<SelectRegionResponse>
+  hideForCapture(input: HideForCaptureRequest): Promise<EmptyIpcResponse>
   openExternal(input: OpenExternalRequest): Promise<{ ok: true }>
   revealInFolder(input: RevealInFolderRequest): Promise<{ revealed: boolean }>
   copyText(input: { text: string }): Promise<EmptyIpcResponse>
@@ -112,7 +119,9 @@ export function createChannelRegistry(deps: ChannelDeps): ChannelRegistry {
     IPC_CHANNELS.pickFilePath,
     channel(PickFilePathRequestSchema, (input) => deps.pickFilePath(input)),
   )
-  add(IPC_CHANNELS.captureFrame, channel(CaptureFrameRequestSchema, () => deps.captureFrame({})))
+  add(IPC_CHANNELS.captureFrame, channel(CaptureFrameRequestSchema, (input) => deps.captureFrame(input)))
+  add(IPC_CHANNELS.selectRegion, channel(SelectRegionRequestSchema, (input) => deps.selectRegion(input)))
+  add(IPC_CHANNELS.hideForCapture, channel(HideForCaptureRequestSchema, (input) => deps.hideForCapture(input)))
   add(
     IPC_CHANNELS.openExternal,
     channel(OpenExternalRequestSchema, (input) => {

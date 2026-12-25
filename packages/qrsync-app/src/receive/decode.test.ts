@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CASCADE_BUDGET_MS,
   channelSplit,
   cropImage,
   DecodeCache,
@@ -8,6 +9,7 @@ import {
   downsampleHalf,
   invertImage,
   quadrants,
+  sampleTraits,
   sampledHash,
   toGray,
   type RgbaImage,
@@ -20,6 +22,45 @@ function solid(width: number, height: number, rgb: [number, number, number]): Rg
     data[index * 4] = rgb[0]
     data[index * 4 + 1] = rgb[1]
     data[index * 4 + 2] = rgb[2]
+    data[index * 4 + 3] = 255
+  }
+  return { width, height, data }
+}
+
+/** Mostly white with black speckle (every 4th pixel) — like a light screenshot
+ *  carrying a QR: grayscale (no colour spread), bright (not dark, mean ≈ 191). */
+function blackOnWhite(width: number, height: number): RgbaImage {
+  const image = solid(width, height, [255, 255, 255])
+  for (let index = 0; index < width * height; index += 4) {
+    const base = index * 4
+    image.data[base] = 0
+    image.data[base + 1] = 0
+    image.data[base + 2] = 0
+  }
+  return image
+}
+
+/** Its inverse — white speckle on black (mean ≈ 64 ≤ 96): grayscale and dark,
+ *  the "inverted QR" case. Pixel 0 stays black so the inverted stage of the
+ *  cascade starts with a white pixel. */
+function whiteOnBlack(width: number, height: number): RgbaImage {
+  const image = solid(width, height, [0, 0, 0])
+  for (let index = 3; index < width * height; index += 4) {
+    const base = index * 4
+    image.data[base] = 255
+    image.data[base + 1] = 255
+    image.data[base + 2] = 255
+  }
+  return image
+}
+
+/** Deterministic dark red noise — colourful (big R/G spread) and dark. */
+function darkRedNoise(width: number, height: number): RgbaImage {
+  const data = new Uint8ClampedArray(width * height * 4)
+  for (let index = 0; index < width * height; index += 1) {
+    data[index * 4] = (index % 2) * 100
+    data[index * 4 + 1] = 0
+    data[index * 4 + 2] = 0
     data[index * 4 + 3] = 255
   }
   return { width, height, data }
@@ -117,47 +158,95 @@ describe('Dedupe (digest §9)', () => {
   })
 })
 
-describe('decodeCascade (R14)', () => {
-  it('prefers the full frame; then quadrants, channels, downsample, and invert in order', () => {
+describe('decodeCascade (R14, revision 2026-12-22: cheap stages first)', () => {
+  it('runs half-sample → full frame → quadrants → channels → invert, in that order', () => {
+    const image = darkRedNoise(400, 400) // colourful and dark: every stage runs
+    const widths: number[] = []
+    expect(
+      decodeCascade(image, (stage) => {
+        widths.push(stage.width)
+        return null
+      }),
+    ).toBeNull()
+    // ½ (200) + full (400) + 4 quadrants (200) + 3 channels (400) + inverted (400).
+    expect(widths).toEqual([200, 400, 200, 200, 200, 200, 400, 400, 400, 400])
+
+    // The half-sample hit wins — it is 5–20× cheaper on the same content.
+    let calls = 0
+    expect(
+      decodeCascade(image, (stage) => {
+        calls += 1
+        return stage.width === 200 ? 'HALF' : null
+      }),
+    ).toBe('HALF')
+    expect(calls).toBe(1)
+
+    // A full-frame hit stops the cascade at the second call.
+    calls = 0
+    expect(
+      decodeCascade(image, (stage) => {
+        calls += 1
+        return stage.width === 400 ? 'FULL' : null
+      }),
+    ).toBe('FULL')
+    expect(calls).toBe(2)
+
+    // A quadrant hit wins over the channels (calls 3–6 are the quadrants).
+    calls = 0
+    expect(
+      decodeCascade(image, (stage) => {
+        calls += 1
+        return calls === 4 ? 'QUAD' : null
+      }),
+    ).toBe('QUAD')
+    expect(calls).toBe(4)
+  })
+
+  it('a small frame skips the quadrant stage (≥ 400 px only): half → full → invert', () => {
+    const widths: number[] = []
+    expect(
+      decodeCascade(whiteOnBlack(300, 300), (stage) => {
+        widths.push(stage.width)
+        return null
+      }),
+    ).toBeNull()
+    // Not colourful → no channels; dark → the invert pass runs.
+    expect(widths).toEqual([150, 300, 300])
+  })
+
+  it('stops once the cumulative decode time exceeds the budget and answers null (E16b)', () => {
+    let clock = 0
+    // Every clock read costs 100 ms, so each stage books 100 ms of spend.
+    const now = (): number => {
+      clock += 100
+      return clock
+    }
     let calls = 0
     const miss = (): string | null => {
       calls += 1
       return null
     }
-    const image = solid(400, 400, [255, 255, 255])
-    expect(decodeCascade(image, miss)).toBeNull()
-    // full + 4 quadrants + 3 channels + half + inverted.
-    expect(calls).toBe(10)
-
-    // A full-frame hit stops the cascade at the first call.
-    calls = 0
-    expect(
-      decodeCascade(image, (gray) => {
-        calls += 1
-        return gray.width === 400 ? 'FULL' : null
-      }),
-    ).toBe('FULL')
-    expect(calls).toBe(1)
-
-    // A quadrant hit wins over the channels.
-    calls = 0
-    expect(
-      decodeCascade(image, (gray) => {
-        calls += 1
-        return gray.width === 200 ? 'QUAD' : null
-      }),
-    ).toBe('QUAD')
+    expect(decodeCascade(darkRedNoise(400, 400), miss, now)).toBeNull()
+    // Half (100 ms) + full (200 ms total) — past the 150 ms budget, the rest
+    // of the cascade is dropped and the tick reads as an unrecognized frame.
     expect(calls).toBe(2)
+    expect(CASCADE_BUDGET_MS).toBe(150)
+  })
 
-    // A small frame skips the quadrant stage (≥ 400 px only): full + 3 channels + inverted.
-    calls = 0
+  it('runs every stage while the spend stays under the budget', () => {
+    let clock = 0
+    const now = (): number => {
+      clock += 1
+      return clock
+    }
+    let calls = 0
     expect(
-      decodeCascade(solid(300, 300, [0, 0, 0]), (gray) => {
+      decodeCascade(darkRedNoise(400, 400), () => {
         calls += 1
-        return gray.width === 300 ? 'SMALL' : null
-      }),
-    ).toBe('SMALL')
-    expect(calls).toBe(1)
+        return null
+      }, now),
+    ).toBeNull()
+    expect(calls).toBe(10)
   })
 
   it('an inverted-image hit answers from the last stage', () => {
@@ -170,5 +259,55 @@ describe('decodeCascade (R14)', () => {
     })
     expect(result).toBe('INVERTED')
     expect(seen.at(-1)).toBe(255)
+  })
+})
+
+describe('sampleTraits / conditional stages (R14 revision, E16c)', () => {
+  it('thresholds: spread ≥ 24 reads colourful, mean sampled luminance ≤ 96 reads dark', () => {
+    // Grayscale and near-grayscale frames are not colourful.
+    expect(sampleTraits(solid(64, 64, [120, 130, 140])).colourful).toBe(false) // spread 20 < 24
+    expect(sampleTraits(solid(64, 64, [120, 130, 150])).colourful).toBe(true) // spread 30 ≥ 24
+    // Bright frames are not dark; ≤ 96/255 (≈ 38 %) is.
+    expect(sampleTraits(solid(64, 64, [100, 100, 100])).dark).toBe(false)
+    expect(sampleTraits(solid(64, 64, [90, 90, 90])).dark).toBe(true)
+  })
+
+  it('a black-on-white QR frame runs neither the channel split nor the invert pass (E16c)', () => {
+    const widths: number[] = []
+    expect(
+      decodeCascade(blackOnWhite(400, 400), (stage) => {
+        widths.push(stage.width)
+        return null
+      }),
+    ).toBeNull()
+    // Half + full + 4 quadrants only — grayscale and bright.
+    expect(widths).toEqual([200, 400, 200, 200, 200, 200])
+  })
+
+  it('a dark inverted QR frame runs the invert pass (E16c)', () => {
+    const widths: number[] = []
+    const inverted: boolean[] = []
+    expect(
+      decodeCascade(whiteOnBlack(400, 400), (stage) => {
+        widths.push(stage.width)
+        inverted.push((stage.data[0] ?? 0) === 255)
+        return null
+      }),
+    ).toBeNull()
+    // Not colourful → no channels; dark → the inverted stage runs, last.
+    expect(widths).toEqual([200, 400, 200, 200, 200, 200, 400])
+    expect(inverted.at(-1)).toBe(true)
+  })
+
+  it('a colourful frame runs the RGB channel split', () => {
+    const widths: number[] = []
+    expect(
+      decodeCascade(darkRedNoise(400, 400), (stage) => {
+        widths.push(stage.width)
+        return null
+      }),
+    ).toBeNull()
+    // The three channel planes sit between the quadrants and the invert pass.
+    expect(widths).toEqual([200, 400, 200, 200, 200, 200, 400, 400, 400, 400])
   })
 })

@@ -187,47 +187,6 @@ export function captureToFile(file, args, outPath, { timeoutMs = 600_000 } = {})
   })
 }
 
-/**
- * Runs one command to completion under a HARD deadline: SIGTERM at the
- * deadline, SIGKILL ten seconds later. `spawnSync`'s `timeout` did not
- * enforce against a child stuck in a network transfer that ignores SIGTERM
- * (the `gh release download` of a congested network), so the long-download
- * steps use this instead. Resolves `{ status, stdout, stderr }` on exit 0,
- * rejects with a DeployError otherwise.
- */
-export function runToDeadline(file, args, { timeoutMs = 300_000 } = {}) {
-  return new Promise((resolveRun, rejectRun) => {
-    const child = spawn(file, args, { stdio: ['ignore', 'pipe', 'pipe'] })
-    let stdout = ''
-    let stderr = ''
-    let hardTimer = null
-    let pending = true
-    const settle = (outcome) => {
-      if (!pending) return
-      pending = false
-      clearTimeout(deadlineTimer)
-      if (hardTimer !== null) clearTimeout(hardTimer)
-      if (outcome === undefined) resolveRun({ status: 0, stdout, stderr })
-      else rejectRun(outcome)
-    }
-    const deadlineTimer = setTimeout(() => {
-      child.kill('SIGTERM')
-      hardTimer = setTimeout(() => child.kill('SIGKILL'), 10_000)
-    }, timeoutMs)
-    child.on('error', (error) => settle(new DeployError(`${file} could not run: ${error.message}`)))
-    child.stdout.on('data', (chunk) => {
-      stdout += String(chunk)
-    })
-    child.stderr.on('data', (chunk) => {
-      stderr += String(chunk)
-    })
-    child.on('close', (code, signal) => {
-      if (code === 0) settle(undefined)
-      else settle(new DeployError(`${file} ${args[0]} failed with exit code ${String(code ?? '?')}${signal === null ? '' : ` (signal ${signal})`}: ${stderr.trim().split('\n').at(-1) ?? ''}`))
-    })
-  })
-}
-
 /** `<hex>  <basename>` in the `sha256sum -c` text format. */
 export async function sha256ChecksumFile(path) {
   const hash = createHash('sha256')
@@ -245,12 +204,85 @@ export function humanSize(bytes) {
 
 // --- ssh / scp ----------------------------------------------------------------
 
-/** The ssh option block every connection shares (batch mode: no prompts). */
+/**
+ * The ssh option block every connection shares: batch mode (no prompts), and
+ * connection multiplexing — the first connection is authenticated once and
+ * the following ones of the same deploy reuse it (it lingers ten minutes).
+ * The production VM's port flaps on NEW connections while established ones
+ * are stable, so a deploy handshakes once instead of once per step. The
+ * socket lives in the system temp directory (nothing is left in ~/.ssh).
+ */
 export function sshOptions(options) {
-  const args = ['-o', 'ConnectTimeout=10', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new']
+  const args = [
+    '-o',
+    'ConnectTimeout=10',
+    '-o',
+    'BatchMode=yes',
+    '-o',
+    'StrictHostKeyChecking=accept-new',
+    '-o',
+    'ControlMaster=auto',
+    '-o',
+    'ControlPath=/tmp/infinia-deploy-%C',
+    '-o',
+    'ControlPersist=10m',
+  ]
   if (options.sshPort !== undefined && options.sshPort !== '22') args.push('-p', options.sshPort)
   if (options.sshKey !== undefined && options.sshKey !== '') args.push('-i', options.sshKey)
   return args
+}
+
+// --- website ------------------------------------------------------------------
+
+/** The directory on the VM that the cloud container mounts as its website (`<host-dir>/site`). */
+export function siteDirectory(options) {
+  return `${String(options.hostDir ?? '/opt/infinia').replace(/\/+$/, '')}/site`
+}
+
+/**
+ * The rsync command that publishes a built website bundle into the site
+ * directory. The sync happens IN PLACE (the container holds a bind mount on
+ * that directory: swapping the directory itself would leave it mounting the
+ * old one), and nothing about owner, group or modes is copied — the files
+ * land readable by the container whoever runs the sync. Nothing is deleted
+ * here: the pass only brings files over, so the site never shows a page whose
+ * assets are missing; stale files go afterwards, by name (`staleSiteFiles`).
+ * (rsync's own `--delete` / `--delete-after` is not used: macOS's built-in
+ * openrsync fails both with exit 23.) The remote shell keeps the connection
+ * alive and gives up on a dead one — the VM's SSH port flaps.
+ */
+export function siteRsyncArgv(options, distDir, siteDir) {
+  if (options.host === undefined || options.host === '') throw new DeployError('this step needs --host <user@host>')
+  const remoteShell = `ssh ${sshOptions(options).join(' ')} -o ServerAliveInterval=5 -o ServerAliveCountMax=3 `
+  return [
+    'rsync',
+    '--recursive',
+    '--links',
+    '--times',
+    // Deletions are never rsync's: the built-in openrsync of macOS tries to
+    // remove what the source lacks as soon as the target has extra files, and
+    // fails that with exit 23. Stale files go by name afterwards.
+    '--max-delete=0',
+    '--chmod=Du=rx,Dgo=rx,Fu=r,Fgo=r',
+    '--rsh',
+    remoteShell,
+    `${distDir.replace(/\/+$/, '')}/`,
+    `${options.host}:${shellQuote(`${siteDir.replace(/\/+$/, '')}/`)}`,
+  ]
+}
+
+/**
+ * The files that are on the VM but not in the published bundle (relative
+ * paths, `/`-separated, no leading `./`) — what a publish removes once every
+ * new file is in place.
+ */
+export function staleSiteFiles(localFiles, remoteFiles) {
+  const published = new Set(localFiles.map(normalizeSitePath))
+  return remoteFiles.map(normalizeSitePath).filter((path) => path !== '' && !published.has(path)).sort()
+}
+
+function normalizeSitePath(path) {
+  return String(path).replace(/^\.\//, '').replace(/\\/g, '/')
 }
 
 /** Runs one command on the remote host (or throws when no host was given). */

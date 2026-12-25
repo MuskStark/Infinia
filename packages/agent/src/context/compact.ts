@@ -4,7 +4,7 @@ import type { ChatMessage, ChatPort } from '@infinia/v2-protocol'
 
 import { RETAINED_MESSAGE_COUNT } from './budget.js'
 import { ContextError } from './context-error.js'
-import { buildSummaryRequest, isWellFormedSummary } from './summary.js'
+import { buildSummaryRequest, isWellFormedSummary, retainedStart } from './summary.js'
 
 /**
  * R6/R9/R10 compaction (S-05): fold the working set's older messages into a
@@ -47,7 +47,7 @@ export async function compact(
   options?: CompactionOptions,
 ): Promise<CompactionResult> {
   const retained = options?.retainedMessages ?? RETAINED_MESSAGE_COUNT
-  const foldedCount = workingSet.length - retained
+  const foldedCount = retainedStart(workingSet, retained)
   if (foldedCount <= 0) {
     throw new ContextError(
       'CONTEXT_OVERFLOW',

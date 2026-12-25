@@ -8,6 +8,7 @@ import type { McpUiHostContext } from '@modelcontextprotocol/ext-apps/app-bridge
 import type { JsonValue } from '@infinia/v2-protocol'
 
 import type { AppBridgeDeps, HostedAppBridge } from './bridge.js'
+import type { CaptureFrameRegion } from './bridgeCapture.js'
 import type { McpAppsContextValue } from './context.js'
 import { getDesktopBridge } from '../../platform/desktopBridge.js'
 
@@ -33,6 +34,16 @@ export interface BridgeWiring {
    */
   captureFrame: boolean
   captureFrameAllowed(): boolean
+  /**
+   * 〔specs/qrsync R11 rev 2026-12-22〕Whether the handshake declares the
+   * select-region extension, and the per-request check that enforces it —
+   * the same declare-from-cache / enforce-per-request split as the capture.
+   */
+  selectRegion: boolean
+  selectRegionAllowed(): boolean
+  /** Whether the handshake declares the hide-for-capture extension (E16g), and its per-request check. */
+  hideForCapture: boolean
+  hideForCaptureAllowed(): boolean
   /**
    * 〔卡 R17 · specs/qrsync〕The card's height clamp ceiling: undefined (=
    * 640) in chat; the tools page passes its stage height.
@@ -75,14 +86,38 @@ export function bridgeDepsOf(
         : apps.platform.pickFilePath(accept === undefined ? undefined : { accept: [...accept] }),
     captureFrame: wiring.captureFrame,
     captureFrameAllowed: wiring.captureFrameAllowed,
+    selectRegion: wiring.selectRegion,
+    selectRegionAllowed: wiring.selectRegionAllowed,
+    hideForCapture: wiring.hideForCapture,
+    hideForCaptureAllowed: wiring.hideForCaptureAllowed,
     maxHeightPx: wiring.maxHeightPx,
-    // S-07 R30b (specs/qrsync R11): the frame grab rides the desktop bridge
-    // directly (it is a host-only extra, not a Platform method); null when
-    // the bridge is missing or stale — the handler answers the failure.
-    captureFrameOnce: () => {
+    // S-07 R30b (specs/qrsync R11, rev 2026-12-22): the frame grab rides the
+    // desktop bridge directly (it is a host-only extra, not a Platform
+    // method); the App's normalized region rides along verbatim, omitted for
+    // a whole frame. Null when the bridge is missing or stale — the handler
+    // answers the failure.
+    captureFrameOnce: (region?: CaptureFrameRegion) => {
       const bridge = getDesktopBridge()
       if (bridge?.captureFrame === undefined) return Promise.resolve(null)
-      return bridge.captureFrame()
+      return bridge.captureFrame(region === undefined ? undefined : { region })
+    },
+    // R11 rev 2026-12-22: the region overlay and the capture window hiding
+    // ride the desktop bridge the same way. The overlay's promise stays
+    // pending for as long as the user drags — nothing here times it out.
+    // The desktop answers the bare dragged region (null = cancel, E16f);
+    // wrapping it here keeps a cancel and a missing bridge distinguishable
+    // for the handler (null = missing bridge = failure).
+    selectRegionOnce: async () => {
+      const bridge = getDesktopBridge()
+      if (bridge?.selectRegion === undefined) return null
+      const region = await bridge.selectRegion()
+      return region === null ? { region: null } : { region }
+    },
+    // The platform answers nothing (void) — only the missing bridge is null.
+    hideForCaptureOnce: (hidden: boolean) => {
+      const bridge = getDesktopBridge()
+      if (bridge?.hideForCapture === undefined) return Promise.resolve(null)
+      return bridge.hideForCapture(hidden)
     },
     hostContext: wiring.hostContext,
     confirm: wiring.confirm,

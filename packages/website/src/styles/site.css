@@ -41,12 +41,20 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Tailwind's `font-mono` utility resolves through its `--font-mono` theme
+   variable; point it at the site's mono token so only the two system stacks
+   of R2 exist (R41/R42's scene signposts and R38's mono list). This file is
+   unlayered, so it wins over the theme layer of the ui stylesheet. */
+:root {
+  --font-mono: var(--mono);
+}
+
 /* ---------- Fixed header (R4) ---------- */
 .site-header {
   background: color-mix(in srgb, var(--bg) 80%, transparent);
 }
 
-/* ---------- Motion (R7, R28) ---------- */
+/* ---------- Motion (R28, R44) ---------- */
 @keyframes hero-enter {
   from {
     opacity: 0;
@@ -58,37 +66,11 @@ body {
   }
 }
 
-/* The first screen enters once, 400ms, on every visit (R28). */
+/* The first screen enters once, 400ms (R28): the page's only animation —
+   the home page has no other motion (R44). The reduced-motion block below
+   switches it off too. */
 .hero-enter {
   animation: hero-enter 400ms ease-out both;
-}
-
-/* A window shot switch cross-fades in 200ms (R7): the new one fades in
-   under the old, the old fades out above it. */
-@keyframes shot-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes shot-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-.shot-in {
-  animation: shot-in 200ms ease both;
-}
-
-.shot-out {
-  animation: shot-out 200ms ease both;
 }
 
 @media (prefers-reduced-motion: reduce) {

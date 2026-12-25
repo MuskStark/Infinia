@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { saveReceived, saveThroughHost, SAVE_SLICE_BYTES, type SaveEnvironment } from './save.js'
 import type { BridgeClient, InitialCall } from '../bridge/client.js'
 import type { ToolResult } from '../bridge/result.js'
-import type { CaptureFrame, HistoryItem } from '../types.js'
+import type { CaptureFrame, HistoryItem, Region } from '../types.js'
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
 
@@ -38,6 +38,9 @@ function fakeBridge(): BridgeClient & { calls: Array<{ tool: string; args: Recor
     historyDelete: vi.fn(async () => ok({ deleted: true })),
     pickPath: vi.fn(async () => null),
     captureFrame: vi.fn(async (): Promise<CaptureFrame | null> => null),
+    canSelectRegion: false,
+    selectRegion: vi.fn(async (): Promise<Region | null> => null),
+    hideForCapture: vi.fn(async (): Promise<void> => {}),
     tellAssistant: vi.fn(async () => {}),
   }
   return Object.assign(bridge, { calls }) as BridgeClient & { calls: Array<{ tool: string; args: Record<string, unknown> }> }

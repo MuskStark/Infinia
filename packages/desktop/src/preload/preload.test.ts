@@ -53,6 +53,7 @@ const EXPECTED_SURFACE = [
   'captureFrame',
   'copyImageToClipboard',
   'copyText',
+  'hideForCapture',
   'notify',
   'onBackendState',
   'onUpdateState',
@@ -64,6 +65,7 @@ const EXPECTED_SURFACE = [
   'proxyTest',
   'restartBackend',
   'revealInFolder',
+  'selectRegion',
   'setDesktopSettings',
   'setPowerSaveBlocked',
   'setUnreadCount',
@@ -161,17 +163,44 @@ describe('invoke mapping per channel', () => {
     expect(await bridge().pickFilePath()).toBeNull()
   })
 
-  it('captureFrame calls platform:captureFrame with {} and returns the frame (specs/qrsync R11)', async () => {
+  it('captureFrame sends {} by default and returns the raw JPEG bytes (specs/qrsync R11)', async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xdb])
     const seen = await invokeReturns(
       IPC_CHANNELS.captureFrame,
-      okData({ jpeg: 'data:image/jpeg;base64,AAAA', width: 1280, height: 720 }),
+      okData({ jpeg, width: 1280, height: 720, occluded: true }),
     )
-    expect(await bridge().captureFrame()).toEqual({
-      jpeg: 'data:image/jpeg;base64,AAAA',
-      width: 1280,
-      height: 720,
-    })
+    expect(await bridge().captureFrame()).toEqual({ jpeg, width: 1280, height: 720, occluded: true })
     expect(seen).toEqual([`${IPC_CHANNELS.captureFrame}:{}`])
+  })
+
+  it('captureFrame relays the normalized region to platform:captureFrame (specs/qrsync R11)', async () => {
+    const jpeg = new Uint8Array([0xd8])
+    const region = { x: 0.1, y: 0.2, w: 0.25, h: 0.5 }
+    const seen = await invokeReturns(
+      IPC_CHANNELS.captureFrame,
+      okData({ jpeg, width: 756, height: 945, occluded: false }),
+    )
+    expect(await bridge().captureFrame({ region })).toEqual({ jpeg, width: 756, height: 945, occluded: false })
+    expect(seen).toEqual([`${IPC_CHANNELS.captureFrame}:${JSON.stringify({ region })}`])
+  })
+
+  it('selectRegion answers the normalized region or null (specs/qrsync R11, E16f)', async () => {
+    const region = { x: 0.25, y: 0.25, w: 0.5, h: 0.5 }
+    const seen = await invokeReturns(IPC_CHANNELS.selectRegion, okData({ region }))
+    expect(await bridge().selectRegion()).toEqual(region)
+    expect(seen).toEqual([`${IPC_CHANNELS.selectRegion}:{}`])
+    await invokeReturns(IPC_CHANNELS.selectRegion, okData({ region: null }))
+    expect(await bridge().selectRegion()).toBeNull()
+  })
+
+  it('hideForCapture relays the hidden flag onto platform:hideForCapture (E16g)', async () => {
+    const seen = await invokeReturns(IPC_CHANNELS.hideForCapture, okData({}))
+    await bridge().hideForCapture(true)
+    await bridge().hideForCapture(false)
+    expect(seen).toEqual([
+      `${IPC_CHANNELS.hideForCapture}:${JSON.stringify({ hidden: true })}`,
+      `${IPC_CHANNELS.hideForCapture}:${JSON.stringify({ hidden: false })}`,
+    ])
   })
 
   it('openExternal sends the url on platform:openExternal', async () => {

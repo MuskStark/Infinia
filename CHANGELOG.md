@@ -6,6 +6,49 @@ entries. Sections are generated from Conventional-Commits release history by
 (one `## X.Y.Z (YYYY-MM-DD)` block per release, newest first); the execution
 plan remains the source of truth for scope.
 
+## 0.1.0-alpha.2 (2026-12-25) — Alpha 2
+
+This is Alpha 2 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
+
+### Features
+
+- website: rebuild the home page in a plain, regular layout (4eea95ac)
+- deploy: publish the website by pushing it to the VM and drop the deploy workflows (a0120bb3)
+- website: home page built around one real-app window with 2x shots (fd03c1ae)
+- qrsync: region capture with occlusion guard, leaner receive loop (f2982883)
+
+### Fixes
+
+- release: write the update feed step as a block command (5d4511a9)
+- deploy: keep the host's bind address on a remote deploy and stop when the host env cannot be read (3dc6f625)
+- deploy: run the update-feed step on every runner shell and confirm remote deploys correctly (200e2566)
+- deploy: derive the cloud image's workspace packages from the dependency graph (3d8414bc)
+- store: lowercase the rest of each word in title case and correct a privacy string (7bed110c)
+- website: label pre-releases and refuse a backslash return path (8b938f88)
+- web: repair workflow approvals, the builder save race and the workspace panel's scope (88aff041)
+- qrsync: wire receive persistence and bound the assembler's inflate (8a6227be)
+- infinia: run owned MCP calls on one server one at a time (2504dfa8)
+- server: guard loopback deployments by Host, release SSE subscribers and fix the cloud routes (9026e3ee)
+- adapters: terminate the whole process tree on Windows and count cc-only failures (6b1e0dc5)
+- agent: close two command permission bypasses and harden packages, questions and data (7c2624ea)
+- website: ask again for a window shot that failed to load (41b0e042)
+- web: boot in the saved language and never read an unclear corner as empty (6d3c9867)
+- desktop: show a real tray icon (macOS template image, colour elsewhere) (ae3e512a)
+
+### Documentation
+
+- describe Infinia as a complete AI workbench with flows for repetitive work (378a5a26)
+- agents: say that plugins-private is its own Yarn project (622ece15)
+
+### Internal
+
+- release: list the alpha.2 deploy and workflow fixes in the changelog (e2424fc2)
+- make two tests pass on any host and under load (f17de24a)
+- release: 0.1.0-alpha.2 (36970208)
+- deploy: write the updater feed address in the release workflow (3674dd53)
+- plugins-private: make the private plugins their own Yarn project (3f8f7c8f)
+- deploy: mirror the release installers from the release repository (015c06d2)
+
 ## 0.1.0-alpha.1 (2026-12-22) — Alpha 1
 
 https://github.com/MuskStark/Infinia-Dev/compare/5bf224c...1139250

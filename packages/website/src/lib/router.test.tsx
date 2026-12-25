@@ -106,10 +106,10 @@ describe('useDocumentTitle', () => {
     render(<Titled />)
     expect(document.title).toBe('下载 · Infinia')
     function Home() {
-      useDocumentTitle('Infinia — The local-first AI workbench', { home: true })
+      useDocumentTitle('Infinia — The complete AI workbench', { home: true })
       return null
     }
     render(<Home />)
-    expect(document.title).toBe('Infinia — The local-first AI workbench')
+    expect(document.title).toBe('Infinia — The complete AI workbench')
   })
 })

@@ -3,7 +3,7 @@ import type { commonZh } from './common-zh.js'
 
 export const commonEn: { [K in keyof typeof commonZh]: string } = {
   'site.name': 'Infinia',
-  'site.tagline': 'The local-first AI workbench',
+  'site.tagline': 'The complete AI workbench',
 
   'nav.home': 'Home',
   'nav.download': 'Download',
@@ -26,7 +26,7 @@ export const commonEn: { [K in keyof typeof commonZh]: string } = {
   'language.short.zh': '中',
   'language.short.en': 'EN',
 
-  'footer.tagline': 'Multi-model chat, skills and MCP, composable workflows — your data stays on your computer.',
+  'footer.tagline': 'Multi-model chat, skills and MCP, plugins and apps — and flows that take over the repetitive work.',
   'footer.product': 'Product',
   'footer.resources': 'Resources',
   'footer.contact': 'Contact',
@@ -43,7 +43,7 @@ export const commonEn: { [K in keyof typeof commonZh]: string } = {
   'footer.privacy': 'Privacy Policy',
   'footer.copyright': '© {{year}} Infinia contributors',
 
-  'page.title.home': 'Infinia — The local-first AI workbench',
+  'page.title.home': 'Infinia — The complete AI workbench. Repetitive work goes to flows.',
   'page.title.download': 'Download',
   'page.title.store': 'Plugin store',
   'page.title.storeDetail': 'Plugin',

@@ -101,10 +101,12 @@ export function WorkflowBuilder({ workflowId, api: apiProp, connect }: WorkflowB
     onIssues: (issues) => {
       setSaveIssues(issues)
     },
-    onSaved: (updated) => {
-      editor?.markSaved()
+    onSaved: (updated, sent) => {
+      if (editor === null) return
+      editor.markSaved(sent)
       bump()
-      clearDraft(workflowId)
+      // A draft of edits newer than the saved state must survive the save.
+      if (!editor.dirty) clearDraft(workflowId)
       setSaveIssues([])
       queryClient.setQueryData<WorkflowList>(WORKFLOWS_QUERY_KEY, (existing) =>
         existing === undefined

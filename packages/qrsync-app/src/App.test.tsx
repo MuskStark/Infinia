@@ -1,11 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ReactNode } from 'react'
 import type { BridgeClient } from './bridge/client.js'
 import type { ToolResult } from './bridge/result.js'
+import type { Region } from './types.js'
 import { QrsyncBridgeProvider } from './bridge/react.js'
 import { ReceiveTab } from './receive/ReceiveTab.js'
 import { SendTab } from './send/SendTab.js'
+import { resetRegionStorageForTests } from './receive/region.js'
 
 /** A fake bridge: the handshake done, every tool answering an empty success. */
 function fakeBridge(overrides: Partial<BridgeClient> = {}): BridgeClient {
@@ -27,7 +29,10 @@ function fakeBridge(overrides: Partial<BridgeClient> = {}): BridgeClient {
     canPickPath: true,
     pickPath: vi.fn(async () => null),
     canCaptureFrame: true,
-    captureFrame: vi.fn(async () => null),
+    captureFrame: vi.fn(async (_region?: Region | null): Promise<null> => null),
+    canSelectRegion: true,
+    selectRegion: vi.fn(async (): Promise<Region | null> => null),
+    hideForCapture: vi.fn(async (): Promise<void> => {}),
     tellAssistant: vi.fn(async () => {}),
   }
   return { ...base, ...overrides }
@@ -112,5 +117,41 @@ describe('ReceiveTab smoke (specs/qrsync R14)', () => {
     const input = document.querySelector('input[type="file"]')
     expect(input).not.toBeNull()
     expect(input?.getAttribute('accept')).toBe('image/*')
+  })
+
+  it('the screen loop polls the host with the selected region on the wire (R11/R14)', async () => {
+    const bridge = fakeBridge()
+    renderWith(bridge, <ReceiveTab />)
+    fireEvent.click(screen.getByRole('button', { name: '捕获屏幕区域' }))
+    await waitFor(() => expect(bridge.captureFrame).toHaveBeenCalled())
+    // No region selected → the region param is absent (null), not a crop.
+    expect((bridge.captureFrame as Mock).mock.calls[0]?.[0]).toBeNull()
+  })
+
+  it('「重新选择区域」 drops a saved region and the next polls ask for the whole screen (R14)', async () => {
+    // jsdom here has no localStorage: a fresh in-memory one stands in for the App's.
+    resetRegionStorageForTests()
+    const backing = new Map<string, string>()
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => backing.get(key) ?? null,
+        setItem: (key: string, value: string) => void backing.set(key, value),
+        removeItem: (key: string) => void backing.delete(key),
+      },
+    })
+    backing.set('infinia.qrsync.region', JSON.stringify({ x: 0.1, y: 0.1, w: 0.3, h: 0.3 }))
+    const bridge = fakeBridge()
+    renderWith(bridge, <ReceiveTab />)
+    fireEvent.click(screen.getByRole('button', { name: '捕获屏幕区域' }))
+    await waitFor(() => expect(screen.getByText(/仅识别所选区域/)).toBeTruthy())
+    await waitFor(() => expect(bridge.captureFrame).toHaveBeenCalled())
+    expect((bridge.captureFrame as Mock).mock.calls[0]?.[0]).toEqual({ x: 0.1, y: 0.1, w: 0.3, h: 0.3 })
+    const before = (bridge.captureFrame as Mock).mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: '重新选择区域' }))
+    await waitFor(() => expect((bridge.captureFrame as Mock).mock.calls.length).toBeGreaterThan(before))
+    expect((bridge.captureFrame as Mock).mock.calls.at(-1)?.[0]).toBeNull()
+    expect(backing.has('infinia.qrsync.region')).toBe(false)
+    await waitFor(() => expect(screen.queryByRole('button', { name: '重新选择区域' })).toBeNull())
   })
 })

@@ -27,6 +27,10 @@ directories:
 files:
   - dist/**
   - package.json
+  # The tray icons (src/main/tray.ts reads them at `packaging/…` inside the asar).
+  - packaging/icon.png
+  - packaging/trayTemplate.png
+  - packaging/trayTemplate@2x.png
 
 asar: true
 

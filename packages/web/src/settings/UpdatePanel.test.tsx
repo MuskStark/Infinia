@@ -66,9 +66,9 @@ function renderPanel(updateStatus: UpdateStatus, platformOpts: FakePlatformOptio
 }
 
 describe('UpdatePanel (F4.10) four states', () => {
-  it('idle: 未检查/已是最新, no install button anywhere', async () => {
+  it('idle: 未检查, no install button anywhere', async () => {
     renderPanel({ currentVersion: CURRENT_VERSION, status: 'idle' })
-    expect(await screen.findByText('当前已是最新版本。')).toBeTruthy()
+    expect(await screen.findByText('尚未检查更新。')).toBeTruthy()
     expect(screen.getByRole('button', { name: '检查更新' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: '下载并重启安装' })).toBeNull()
   })

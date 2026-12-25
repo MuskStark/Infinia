@@ -271,7 +271,7 @@ describe('desktop syncs (specs/desktop R29 · specs/settings R40)', () => {
       expect(bridge.setPowerSaveBlocked).toHaveBeenCalledWith(false)
     })
     await waitFor(() => {
-      expect(platform.notify).toHaveBeenCalledWith('Turn completed')
+      expect(platform.notify).toHaveBeenCalledWith('本轮对话已完成')
     })
   })
 

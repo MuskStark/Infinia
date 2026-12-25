@@ -5,6 +5,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify'
 import { ApiError } from '../errors.js'
 import { clearPortalCookie, portalTokenOf, setPortalCookie } from './cookies.js'
 import { isPublicOrigin, requireSameOrigin } from './csrf.js'
+import { isIP } from 'node:net'
 
 /**
  * Authentication guards and request helpers of the cloud host (card R10.14;
@@ -33,9 +34,22 @@ export function bearerTokenOf(request: FastifyRequest): string | null {
   return /^Bearer\s+(\S+)$/i.exec(header)?.[1] ?? null
 }
 
-/** The source address the throttles and the audit trail key on. */
+/**
+ * The source address the throttles and the audit trail key on. Behind the
+ * CDN every request carries the address the CDN saw (`CF-Connecting-IP`,
+ * which the CDN overwrites and a client cannot forge through it);
+ * `X-Forwarded-For` is not trusted, because a client may put anything at its
+ * left. A request that reaches the service without the CDN keeps the socket
+ * peer address Fastify resolved.
+ */
 export function clientIpOf(request: FastifyRequest): string {
-  return request.ip
+  const cdn = request.headers['cf-connecting-ip']
+  return typeof cdn === 'string' && isNet(cdn) ? cdn : request.ip
+}
+
+/** True for a literal IPv4 or IPv6 address (bracketed IPv6 included). */
+function isNet(value: string): boolean {
+  return isIP(value.replace(/^\[|\]$/g, '')) !== 0
 }
 
 /**

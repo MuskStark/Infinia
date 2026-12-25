@@ -1,6 +1,7 @@
 import type { Capability } from '../../permission/index.js'
 import {
   classifyWordTable,
+  hasCommandSubstitution,
   isWhitespaceChar,
   tokenize,
   ENV_ASSIGNMENT,
@@ -191,6 +192,9 @@ export function splitSubcommands(command: string): string[] | null {
  * the environment, and the word table classes it readonly.
  */
 function stripPrefixes(segment: Segment): string | null {
+  // The shell evaluates a substitution in an assignment value (or anywhere before
+  // the command word) before the command runs, so a stripped prefix must not
+  // hide one: fail closed on the whole segment (R21).
   const tokens = tokenize(segment.text)
   let k = 0
   let lastStripped: string | undefined
@@ -204,6 +208,7 @@ function stripPrefixes(segment: Segment): string | null {
     }
     break
   }
+  if (k > 0 && hasCommandSubstitution(tokens.slice(0, k).map((token) => token.value).join(' '))) return null
   const head = tokens[k]
   if (head === undefined) return ''
   if (head.value === 'eval') return null

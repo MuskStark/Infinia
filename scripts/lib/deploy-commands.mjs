@@ -25,7 +25,6 @@ import {
   renderEnv,
   run,
   runRemote,
-  runToDeadline,
   say,
   scpFile,
   sha256ChecksumFile,
@@ -37,6 +36,7 @@ import {
   waitHealthy,
   warn,
 } from './deploy-lib.mjs'
+import { fetchReleaseAssets } from './deploy-fetch.mjs'
 
 const isRemote = (options) => options.host !== undefined && options.host !== ''
 
@@ -83,6 +83,13 @@ function prepareHostDir(options) {
 /** Reads the current host .env (empty map when there is none yet). */
 function readHostEnv(options) {
   const result = runRemote(options, `cat ${options.hostDir}/.env 2>/dev/null || true`, { fail: false })
+  // The remote command cannot fail (an absent file is `|| true`), so a
+  // non-zero status is ssh itself — 255 when the connection did not come up.
+  // Reading that as "no .env yet" would let a full-flag deploy write an env
+  // without the operator's configured secrets.
+  if (result.status !== 0) {
+    throw new DeployError(`could not read ${options.hostDir}/.env on ${options.host} (ssh exit ${String(result.status ?? '?')}) — nothing was changed`)
+  }
   return parseEnv(String(result.stdout ?? ''))
 }
 
@@ -163,21 +170,30 @@ function composeExecArgv(options, command) {
  * The recreate-race guard: `compose up -d` can return while the OLD container
  * is still draining, so health alone proves little. Polls until the RUNNING
  * cloud container reports `imageRef` as its image (or gives up).
+ *
+ * `compose ps --quiet` prints container ids; each remote command is a fresh
+ * ssh session, so the ids are turned into image refs in the SAME command —
+ * a second `inspect` in a later session was once handed the image ref as
+ * though it were a container id, errored, and every remote deploy rolled
+ * back (0.1.0-alpha.2's image booted by hand the whole time).
  */
 async function runningImageIs(options, imageRef, { tries = 10, pauseMs = 2000 } = {}) {
   for (let attempt = 0; attempt < tries; attempt += 1) {
     const ps = isRemote(options)
       ? runRemote(options, `cd ${options.hostDir} && docker compose ps --quiet cloud | xargs -r docker inspect --format '{{.Config.Image}}'`, { fail: false })
       : composeLocal(options, ['ps', '--quiet', 'cloud'], { envFile: options.envFile, fail: false })
-    const serviceId = String(ps.stdout ?? '')
-      .trim()
-      .split('\n')[0]
-    if (serviceId !== '') {
-      const inspect = isRemote(options)
-        ? runRemote(options, `docker inspect --format '{{.Config.Image}}' ${shellQuote(serviceId)}`, { fail: false })
-        : run('docker', ['inspect', '--format', '{{.Config.Image}}', serviceId], { fail: false })
-      if (String(inspect.stdout ?? '').trim() === imageRef) return true
+    let reported = String(ps.stdout ?? '').trim()
+    if (!isRemote(options)) {
+      // The local helper's stdout is the container id: resolve it here, in
+      // the same daemon (no session boundary to cross).
+      const serviceId = reported.split('\n')[0]
+      reported = ''
+      if (serviceId !== '') {
+        const inspect = run('docker', ['inspect', '--format', '{{.Config.Image}}', serviceId], { fail: false })
+        reported = String(inspect.stdout ?? '').trim()
+      }
     }
+    if (reported !== '' && reported.split('\n').every((line) => line === imageRef)) return true
     await new Promise((resolvePause) => setTimeout(resolvePause, pauseMs))
   }
   return false
@@ -319,17 +335,19 @@ export async function commandRollback(options) {
 }
 
 export async function commandMirrorReleases(options) {
-  const ghArgs = options.repo !== undefined ? ['--repo', options.repo] : []
   // `gh release view` without a tag answers the LATEST STABLE release
   // (prereleases excluded) — a repository whose only release is a developer
   // preview would look "empty" and never mirror. Resolve the newest PUBLISHED
   // release (prereleases included, drafts excluded) through the API instead.
   const slugPath = options.repo !== undefined ? `repos/${options.repo}` : 'repos/{owner}/{repo}'
-  const list = run('gh', ['api', `${slugPath}/releases?per_page=1`], { fail: false })
+  // The list is paged: a draft newer than the last published release must be
+  // skipped, never mirrored.
+  const list = run('gh', ['api', `${slugPath}/releases?per_page=20`], { fail: false })
   let tagName = null
   if (list.status === 0) {
     const releases = JSON.parse(String(list.stdout))
-    tagName = Array.isArray(releases) && releases.length > 0 ? String(releases[0].tag_name) : null
+    const published = Array.isArray(releases) ? releases.filter((release) => release?.draft !== true) : []
+    tagName = published.length > 0 ? String(published[0].tag_name) : null
   } else {
     const text = `${String(list.stderr ?? '')}${String(list.stdout ?? '')}`
     if (!/no release|release not found|could not resolve to|not found/i.test(text)) {
@@ -340,8 +358,10 @@ export async function commandMirrorReleases(options) {
     say('mirror-releases: the repository has no release yet — documented no-op, skipping')
     return
   }
-  const view = run('gh', ['release', 'view', tagName, '--json', 'tagName,publishedAt,assets', ...ghArgs])
-  const release = JSON.parse(String(view.stdout))
+  // The REST release: every asset with its size and API URL, which the
+  // resumable download (deploy-fetch.mjs) fetches one by one.
+  const detail = run('gh', ['api', `${slugPath}/releases/tags/${String(tagName)}`])
+  const release = JSON.parse(String(detail.stdout))
   // The download directories carry the version WITHOUT the leading `v`
   // (versionOfTag), matching the update feed URLs and the downloads route.
   const version = versionOfTag(String(release.tagName))
@@ -353,9 +373,10 @@ export async function commandMirrorReleases(options) {
   }
   const temp = mkdtempSync(join(tmpdir(), 'infinia-mirror-'))
   try {
-    // Hard-deadline runner: the download is the one step a stuck network can
-    // hang past a SIGTERM (spawnSync's timeout did not enforce against gh).
-    await runToDeadline('gh', ['release', 'download', String(release.tagName), '--dir', temp, '--clobber', ...ghArgs], { timeoutMs: 600_000 })
+    // The download VM's line to the release CDN resets mid-transfer: one
+    // `gh release download` for the whole release never finished (2026-12-22),
+    // so every asset is fetched on its own, with resume.
+    await fetchReleaseAssets(release.assets, temp)
     const origin = options.publicUrl
     const document = releasesDocument({ version, assets: names }, origin)
     let releasesJson

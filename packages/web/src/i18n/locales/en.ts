@@ -20,7 +20,7 @@ import webSearchEn from './segments/webSearch-en.js'; import generalExtEn from '
 // 〔2026-12-13 · 卡 U21〕wired appearance preferences (specs/web R151).
 import appearanceExtEn from '../../settings/segments/appearanceExt-en.js'; import chatSidebarEn from './segments/chatSidebar-en.js'; import chatHeaderEn from './segments/chatHeader-en.js'; import chatMessagesEn from './segments/chatMessages-en.js'; import chatComposerEn from './segments/chatComposer-en.js'
 // 〔2026-12-14 · card W4〕canvas editor (ui-workflow R15–R22).
-import workflowEditorEn from './segments/workflowEditor-en.js'
+import workflowEditorEn from './segments/workflowEditor-en.js'; import patchCopyEn from './segments/patchCopy-en.js'
 
 const en = {
   'app.name': 'Infinia',
@@ -493,7 +493,7 @@ const merged: typeof en &
   ...appearanceEn,
   ...mcpAppsEn,
   ...storeEn, ...accountEn, ...storeConfigEn, ...budgetEn, ...connectionEn, ...webSearchEn, ...generalExtEn, ...dataEn, ...notificationsExtEn, ...shortcutsExtEn, ...appearanceExtEn, ...chatSidebarEn, ...chatHeaderEn, ...chatMessagesEn, ...chatComposerEn,
-  ...workflowEditorEn,
+  ...workflowEditorEn, ...patchCopyEn,
 }
 
 export default merged

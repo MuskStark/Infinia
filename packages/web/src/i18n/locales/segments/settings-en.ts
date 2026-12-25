@@ -366,7 +366,7 @@ const settingsEn = {
   // archived-sessions list.
 
   'app.updates.title': 'Updates',
-  'app.updates.state.idle': 'You are on the latest version.',
+  'app.updates.state.idle': 'Updates have not been checked yet.',
   'app.updates.state.checking': 'Checking for updates…',
   'app.updates.state.available': 'Version {{version}} is available — this build cannot update itself automatically. Please download and install the new version manually.',
   'app.updates.state.availablePreview': 'Developer preview {{version}} is available — this build cannot update itself automatically. Please download and install the new version manually.',

@@ -5,9 +5,11 @@ import { App } from '../../App.js'
 import { DEFAULT_SITE_CONFIG, type SiteBootstrap } from '../../lib/site.js'
 
 /*
- * The FAQ section (specs/website R12, E5): six native disclosure items in a
- * 900px column, the first open, each summary a 72px row with a chevron that
- * turns upside down while the item is open.
+ * The FAQ section (specs/website R39 as revised for v3, E27, carrying R12's
+ * metrics): a centred title over one centred 900px column of six native
+ * disclosure cards — no script, keyboard reachable. The first item ships
+ * open; each summary is a 72px row whose chevron turns upside down while the
+ * item is open.
  */
 
 const BOOTSTRAP: SiteBootstrap = { config: DEFAULT_SITE_CONFIG, account: null }
@@ -22,12 +24,13 @@ afterEach(() => {
   localStorage.clear()
 })
 
-describe('E5 common questions', () => {
-  it('renders the 900px column with six items, only the first open', () => {
+describe('E5/E27 common questions', () => {
+  it('lays one centred column with six items, only the first open', () => {
     const { container } = mount()
     const faq = container.querySelector<HTMLElement>('[data-part="faq"]')
     expect(faq).toBeTruthy()
     expect(faq?.className).toContain('max-w-[900px]')
+    expect(faq?.className).toContain('mx-auto')
     const items = faq?.querySelectorAll('details') ?? []
     expect(items).toHaveLength(6)
     expect(items[0]?.hasAttribute('open')).toBe(true)
@@ -64,21 +67,21 @@ describe('E5 common questions', () => {
       '怎么安装插件？',
     ])
     expect(items[0]?.querySelector('p')?.textContent).toBe(
-      'Infinia 是一个本地优先、插件优先的 AI 工作台：多模型对话、技能、MCP、工作流与定时任务都在一个桌面应用里。',
+      'Infinia 是一个功能齐全的 AI 工作台：多模型对话、技能、MCP、插件与应用，再把固定重复的事编成工作流自动执行。',
     )
     expect(items[5]?.querySelector('p')?.textContent).toBe(
       '打开应用左侧的「插件」，选一个插件，看清它需要的权限后确认安装；也可以从本地的 .ipk 文件安装。',
     )
   })
 
-  it('heads the section with the measured title', () => {
+  it('heads the section with a centred title and its note', () => {
     const { container } = mount()
-    const faq = container.querySelector('[data-part="faq"]')
-    const section = faq?.closest('section')
+    const section = container.querySelector('[data-part="faq"]')?.closest('section')
     const heading = section?.querySelector('h2')
-    for (const token of ['text-[48px]', 'font-bold', 'leading-none']) {
+    for (const token of ['text-[40px]', 'font-bold', 'text-center']) {
       expect(heading?.className).toContain(token)
     }
     expect(heading?.textContent).toBe('常见问题')
+    expect(section?.textContent).toContain('六问六答。')
   })
 })

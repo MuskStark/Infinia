@@ -17,9 +17,11 @@ import {
   DESKTOP_CORE_BRIDGE_METHODS,
   DESKTOP_EXTRA_BRIDGE_METHODS,
   getDesktopBridge,
+  hideForCaptureAvailable,
   missingBridgeMethods,
   nativePathPickerAvailable,
   reportMissingBridgeMethods,
+  selectRegionAvailable,
   type DesktopCapabilities,
   type InfiniaDesktopBridge,
 } from './desktopBridge.js'
@@ -41,8 +43,10 @@ function fakeBridge(): InfiniaDesktopBridge {
     pickDirectory: vi.fn(() => Promise.resolve(null)),
     pickFilePath: vi.fn(() => Promise.resolve('/tmp/report.xlsx')),
     captureFrame: vi.fn(() =>
-      Promise.resolve({ jpeg: 'data:image/jpeg;base64,AAAA', width: 1280, height: 720 }),
+      Promise.resolve({ jpeg: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), width: 1280, height: 720, occluded: false }),
     ),
+    selectRegion: vi.fn(() => Promise.resolve(null)),
+    hideForCapture: vi.fn(() => Promise.resolve(undefined)),
     openExternal: resolved(),
     revealInFolder: vi.fn(() => Promise.resolve(true)),
     copyImageToClipboard: resolved(),
@@ -101,6 +105,16 @@ describe('bridge surface alignment', () => {
     // 「捕获屏幕区域」 source would be dead on the real desktop shell.
     expect(DESKTOP_BRIDGE_METHODS).toContain('captureFrame')
     expect(DESKTOP_EXTRA_BRIDGE_METHODS).toContain('captureFrame')
+  })
+
+  it('carries the region overlay and the capture window hiding (specs/qrsync R11 rev 2026-12-22)', () => {
+    // Fails on a bridge without the revision's two new methods: the host
+    // would never declare `infinia/select-region` / `infinia/hide-for-capture`,
+    // so the App could not drag its region nor clear the occlusion banner.
+    expect(DESKTOP_BRIDGE_METHODS).toContain('selectRegion')
+    expect(DESKTOP_BRIDGE_METHODS).toContain('hideForCapture')
+    expect(DESKTOP_EXTRA_BRIDGE_METHODS).toContain('selectRegion')
+    expect(DESKTOP_EXTRA_BRIDGE_METHODS).toContain('hideForCapture')
   })
 })
 
@@ -303,5 +317,31 @@ describe('captureFrame availability (specs/qrsync R11, S-07 R30b)', () => {
   it('in the browser there is no capture either', () => {
     delete (window as { infiniaDesktop?: unknown }).infiniaDesktop
     expect(captureFrameAvailable()).toBe(false)
+  })
+})
+
+describe('selectRegion / hideForCapture availability (specs/qrsync R11 rev 2026-12-22)', () => {
+  it('a bridge without them is still the desktop; both extras degrade', () => {
+    const bridge = fakeBridge()
+    delete bridge.selectRegion
+    delete bridge.hideForCapture
+    ;(window as { infiniaDesktop?: unknown }).infiniaDesktop = bridge
+    const detected = getDesktopBridge()
+    expect(detected).toBe(bridge)
+    expect(missingBridgeMethods(detected as InfiniaDesktopBridge)).toEqual(['selectRegion', 'hideForCapture'])
+    expect(selectRegionAvailable()).toBe(false)
+    expect(hideForCaptureAvailable()).toBe(false)
+  })
+
+  it('with them present the host can serve the two new extensions', () => {
+    ;(window as { infiniaDesktop?: unknown }).infiniaDesktop = fakeBridge()
+    expect(selectRegionAvailable()).toBe(true)
+    expect(hideForCaptureAvailable()).toBe(true)
+  })
+
+  it('in the browser there is neither', () => {
+    delete (window as { infiniaDesktop?: unknown }).infiniaDesktop
+    expect(selectRegionAvailable()).toBe(false)
+    expect(hideForCaptureAvailable()).toBe(false)
   })
 })

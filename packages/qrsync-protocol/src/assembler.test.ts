@@ -138,6 +138,22 @@ describe('adversarial frames (E5/E6 and digest cases)', () => {
     expect(complete.type).toBe('complete')
   })
 
+  it('an M frame whose declared inflated size is past the total cap is ignored', () => {
+    const prepared = preparePayload(utf8('two chunks'), 'two.txt', 600, '0a1b2c3d4e5f')
+    const oversized: MetaFrame = {
+      type: 'meta',
+      sid: prepared.sid,
+      enc: 'none',
+      rawSize: 64 * 1024 * 1024 + 1,
+      deflateSize: prepared.deflateSize,
+      totalChunks: prepared.totalChunks,
+      chunkSize: prepared.chunkSize,
+      sha256: prepared.sha256,
+      fileNameB64: bytesToBase64(utf8('two.txt')),
+    }
+    expect(createAssembler().ingest(encodeMetaFrame(oversized)).type).toBe('ignored')
+  })
+
   it('implausible M shapes are dropped without creating a bucket', () => {
     const a = createAssembler()
     const base = { enc: 'none', rawSize: 0, fileNameB64: bytesToBase64(utf8('x')), sha256: 'a'.repeat(64) } as const

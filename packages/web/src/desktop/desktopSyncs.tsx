@@ -27,6 +27,7 @@ import { usePlatform } from '../platform/PlatformProvider.js'
 import { getDesktopBridge } from '../platform/desktopBridge.js'
 import { useDesktopSettingsGroup, useNotificationPolicy } from '../settings/queries.js'
 import { useUpdatePush } from './updatePush.js'
+import { useTranslation } from 'react-i18next'
 
 /** One short two-tone chime, synthesized — the app ships no audio asset. */
 export function playCompletionChime(audioContextFactory: typeof AudioContext | undefined): void {
@@ -96,6 +97,7 @@ export function DesktopSettingsSync(): ReactNode {
 
 /** One system notification per update-ready episode (`popupUpdate`). */
 export function UpdatePopupSync(): ReactNode {
+  const { t } = useTranslation()
   const api = useOptionalApi()
   const platform = usePlatform()
   const policy = useNotificationPolicy(api)
@@ -113,7 +115,7 @@ export function UpdatePopupSync(): ReactNode {
     const prefs = policyRef.current
     if (!prefs.popupsMaster || !prefs.popupUpdate) return
     if (!platform.capabilities().systemNotifications) return
-    void platform.notify('Update ready to install', 'Restart the app to install the new version.').catch(() => {})
-  }, [status, platform, policyRef])
+    void platform.notify(t('app.desktop.notify.updateReady'), t('app.desktop.notify.updateReadyBody')).catch(() => {})
+  }, [status, platform, policyRef, t])
   return null
 }

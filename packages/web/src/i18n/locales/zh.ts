@@ -22,7 +22,7 @@ import generalExtZh from './segments/generalExt-zh.js'; import dataZh from './se
 // 〔2026-12-13 · 卡 U21〕外观偏好接线的新键（specs/web R151）。
 import appearanceExtZh from '../../settings/segments/appearanceExt-zh.js'; import chatSidebarZh from './segments/chatSidebar-zh.js'; import chatHeaderZh from './segments/chatHeader-zh.js'; import chatMessagesZh from './segments/chatMessages-zh.js'; import chatComposerZh from './segments/chatComposer-zh.js'
 // 〔2026-12-14 · 卡 W4〕画布编辑器（ui-workflow R15–R22）。
-import workflowEditorZh from './segments/workflowEditor-zh.js'
+import workflowEditorZh from './segments/workflowEditor-zh.js'; import patchCopyZh from './segments/patchCopy-zh.js'
 
 const zh = {
   'app.name': 'Infinia',
@@ -493,7 +493,7 @@ const merged: typeof zh &
   ...appearanceZh,
   ...mcpAppsZh,
   ...storeZh, ...accountZh, ...storeConfigZh, ...budgetZh, ...connectionZh, ...webSearchZh, ...generalExtZh, ...dataZh, ...notificationsExtZh, ...shortcutsExtZh, ...appearanceExtZh, ...chatSidebarZh, ...chatHeaderZh, ...chatMessagesZh, ...chatComposerZh,
-  ...workflowEditorZh,
+  ...workflowEditorZh, ...patchCopyZh,
 }
 
 export default merged

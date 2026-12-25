@@ -24,5 +24,5 @@ export function registerCloudRoutes(app: FastifyInstance, deps: CloudRouteDeps):
   registerPublisherRoutes(app, deps)
   // The mirrored release assets (specs/website R32); absent when the host
   // was given no download root.
-  if (deps.downloadsDir !== undefined) registerDownloadsRoutes(app, deps.downloadsDir)
+  if (deps.downloadsDir !== undefined) registerDownloadsRoutes(app, deps.downloadsDir, deps.siteConfig.release?.version ?? null)
 }

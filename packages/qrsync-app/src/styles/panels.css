@@ -47,9 +47,13 @@ canvas.qs-stage {
   overflow: hidden;
 }
 
+/* The frame at its own size, centred: a cropped region stays small instead of
+   being stretched across the row; a full frame wider than the card shrinks. */
 .qs-preview canvas {
   display: block;
-  width: 100%;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
 }
 
 .qs-region-box {

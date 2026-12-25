@@ -53,8 +53,8 @@ function countText(text) {
 function convertCase(text, mode) {
   if (mode === 'upper') return text.toUpperCase();
   if (mode === 'lower') return text.toLowerCase();
-  return text.replace(/(^|[\s\p{P}])(\p{L})/gu, function (all, lead, letter) {
-    return lead + letter.toUpperCase() + all.slice(lead.length + letter.length).toLowerCase();
+  return text.replace(/(^|[\s\p{P}])(\p{L}+)/gu, function (all, lead, word) {
+    return lead + word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
   });
 }
 

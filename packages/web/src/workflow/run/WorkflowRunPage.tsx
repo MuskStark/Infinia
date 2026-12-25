@@ -12,7 +12,7 @@
  * Live updates ride a run-scoped SSE subscription (`useRunStream`, folded by
  * `useRunLive`); a history entry view is a snapshot and never subscribes.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
@@ -130,14 +130,18 @@ export function WorkflowRunPage({
   const latestRun = history[0]
   const latestRunId = latestRun?.id ?? null
 
-  // The live fold belongs to the latest run; the re-fold keys on the run id
-  // so replayed or refetched snapshots of the same run never clobber live
-  // state mid-run.
+  // The live fold belongs to the latest run and is built ONCE per run id:
+  // the history list refetches every few seconds while a run is active, and a
+  // refold from those snapshots would drop the approvals and timers the
+  // stream has accumulated (specs/ui-workflow: enter on a snapshot, then
+  // increments only).
   const [live, setLive] = useState<RunLiveState | null>(null)
+  const latestSnapshotRef = useRef<Run | null>(null)
+  latestSnapshotRef.current = latestRunId === null ? null : (history.find((run) => run.id === latestRunId) ?? null)
   useEffect(() => {
-    const snapshot = latestRunId === null ? null : (history.find((run) => run.id === latestRunId) ?? null)
+    const snapshot = latestSnapshotRef.current
     setLive(snapshot === null ? null : runLiveFromSnapshot(snapshot, Date.now()))
-  }, [latestRunId, history])
+  }, [latestRunId])
 
   useRunStream(latestRunId, connect, (event) => {
     setLive((prev) => (prev === null || latestRunId === null ? prev : applyRunEvent(prev, latestRunId, event)))

@@ -1,6 +1,5 @@
 import { useI18n } from '../../i18n/index.js'
 import { useSite } from '../../lib/site.js'
-import { ACCENT_BUTTON_CLASS } from './OpenSourceBand.js'
 import { SectionTitle } from './SectionTitle.js'
 
 /*
@@ -9,6 +8,10 @@ import { SectionTitle } from './SectionTitle.js'
  * button to the docs. With neither address configured the section is not
  * rendered at all.
  */
+
+/** The R10/R13 accent button; the v2 home page keeps it only here (R38's band dropped it). */
+const ACCENT_BUTTON_CLASS =
+  'inline-flex h-[54px] items-center justify-center rounded-2xl border border-[color:var(--accent-line)] bg-[color:var(--accent-soft)] px-6 py-3.5 text-base font-semibold text-[color:var(--accent)] transition-colors hover:border-[color:var(--accent)]'
 
 const PLAIN_BUTTON_CLASS =
   'inline-flex h-[54px] items-center justify-center rounded-2xl border border-[color:var(--border)] bg-[color:var(--bg)] px-6 py-3.5 text-base font-semibold text-[color:var(--text)] transition-colors hover:bg-[color:var(--bg-hover)]'

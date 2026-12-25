@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 8 240 240" width="44" height="44">
+  <!-- Menu-bar template source for the tray (src/main/tray.ts). The infinity
+       stroke of infinia-logo.svg without its gradients, glass highlights and
+       shadow: macOS recolours it for the light/dark menu bar. Regenerate the
+       PNGs with: rsvg-convert -w 22 -h 22 tray-template.svg > trayTemplate.png
+       rsvg-convert -w 44 -h 44 tray-template.svg > trayTemplate@2x.png -->
+  <path d="M128 128C100 79 43 70 34 119C25 169 84 193 128 128C172 63 231 87 222 137C213 186 156 177 128 128"
+        fill="none" stroke="#000" stroke-width="34" stroke-linecap="round"/>
+</svg>

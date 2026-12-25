@@ -1,84 +1,55 @@
-import { Eye, HardDrive, Terminal, type LucideIcon } from 'lucide-react'
-
-import { IconBase } from '../../components/ui.js'
-import { useI18n, type Messages } from '../../i18n/index.js'
+import { useI18n } from '../../i18n/index.js'
 import { useSite } from '../../lib/site.js'
 
 /*
- * The open-source band (specs/website R10): one rounded `--bg-subtle` panel
- * with the licence copy, a coloured button to the repository next to a hint,
- * and three small cards. The button row appears only when the configuration
- * knows a repository.
+ * The open-source band (specs/website R38): a quiet `--bg-subtle` strip with
+ * the licence copy and two buttons on the left and, on the right, a mono
+ * three-line list of what that means. The buttons appear only when the
+ * configuration knows the addresses they point at; the list always stays.
  */
 
-interface BandCard {
-  titleKey: keyof Messages
-  bodyKey: keyof Messages
-  icon: LucideIcon
-  baseClass: string
-  iconClass: string
-}
+const SOURCE_BUTTON_CLASS =
+  'inline-flex h-12 items-center rounded-[14px] bg-[color:var(--text)] px-6 text-base font-semibold text-[color:var(--bg)] transition-colors hover:bg-[color:var(--border-strong)] hover:text-[color:var(--bg)]'
 
-const BAND_CARDS: BandCard[] = [
-  {
-    titleKey: 'band.card1.title',
-    bodyKey: 'band.card1.body',
-    icon: HardDrive,
-    baseClass: 'bg-[color:var(--info-soft)]',
-    iconClass: 'text-[color:var(--info)]',
-  },
-  {
-    titleKey: 'band.card2.title',
-    bodyKey: 'band.card2.body',
-    icon: Eye,
-    baseClass: 'bg-[color:var(--success-soft)]',
-    iconClass: 'text-[color:var(--success)]',
-  },
-  {
-    titleKey: 'band.card3.title',
-    bodyKey: 'band.card3.body',
-    icon: Terminal,
-    baseClass: 'bg-[color:var(--violet-soft)]',
-    iconClass: 'text-[color:var(--violet)]',
-  },
-]
+const DEPLOY_BUTTON_CLASS =
+  'inline-flex h-12 items-center rounded-[14px] border border-[color:var(--border)] px-6 text-base font-semibold text-[color:var(--text)] transition-colors hover:bg-[color:var(--bg-hover)]'
 
-/** The R10 accent button, shared with the community call (R13). */
-export const ACCENT_BUTTON_CLASS =
-  'inline-flex h-[54px] items-center justify-center rounded-2xl border border-[color:var(--accent-line)] bg-[color:var(--accent-soft)] px-6 py-3.5 text-base font-semibold text-[color:var(--accent)] transition-colors hover:border-[color:var(--accent)]'
+const BAND_LINES = ['band.line1', 'band.line2', 'band.line3'] as const
 
-/** The open-source band as its own section under the feature grid. */
+/** The open-source band between the claim rows and the FAQ. */
 export function OpenSourceBand() {
   const { t } = useI18n()
   const { config } = useSite()
+  const hasButtons = config.repositoryUrl !== null || config.docsUrl !== null
   return (
-    <section className="border-t border-[color:var(--border)] py-24">
-      <div className="site-container">
-        <div className="rounded-3xl bg-[color:var(--bg-subtle)] p-6">
-          <h2 className="text-[20px] font-semibold leading-7 text-[color:var(--text)]">{t('band.title')}</h2>
-          <p className="mt-2 text-sm leading-[1.6] text-[color:var(--text-2)]">{t('band.body')}</p>
-          {config.repositoryUrl !== null && (
-            <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
-              <a href={config.repositoryUrl} target="_blank" rel="noopener noreferrer" className={ACCENT_BUTTON_CLASS}>
-                {t('band.button')}
-              </a>
-              <span className="text-sm text-[color:var(--accent)]">{t('band.hint')}</span>
+    <section className="border-t border-[color:var(--border)] bg-[color:var(--bg-subtle)] py-24">
+      <div className="site-container grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-x-12">
+        <div className="lg:col-span-5">
+          <h2 className="text-balance text-[32px] font-bold leading-[1.1] text-[color:var(--text)] md:text-[40px]">
+            {t('band.title')}
+          </h2>
+          <p className="mt-4 max-w-[400px] text-base leading-7 text-[color:var(--text-2)]">{t('band.body')}</p>
+          {hasButtons && (
+            <div className="mt-6 flex flex-wrap gap-4">
+              {config.repositoryUrl !== null && (
+                <a href={config.repositoryUrl} target="_blank" rel="noopener noreferrer" className={SOURCE_BUTTON_CLASS}>
+                  {t('band.source')}
+                </a>
+              )}
+              {config.docsUrl !== null && (
+                <a href={config.docsUrl} target="_blank" rel="noopener noreferrer" className={DEPLOY_BUTTON_CLASS}>
+                  {t('band.deploy')}
+                </a>
+              )}
             </div>
           )}
-          <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-            {BAND_CARDS.map((card) => {
-              const Icon = card.icon
-              return (
-                <article key={card.titleKey} className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--bg)] p-6">
-                  <IconBase size={40} className={card.baseClass}>
-                    <Icon size={20} aria-hidden className={card.iconClass} />
-                  </IconBase>
-                  <h3 className="mt-4 text-[18px] font-semibold leading-7 text-[color:var(--text)]">{t(card.titleKey)}</h3>
-                  <p className="mt-2 text-sm leading-[1.6] text-[color:var(--text-2)]">{t(card.bodyKey)}</p>
-                </article>
-              )
-            })}
-          </div>
+        </div>
+        <div className="lg:col-span-7 lg:self-center">
+          <ul className="flex flex-col font-mono text-sm leading-7 text-[color:var(--text-2)]">
+            {BAND_LINES.map((line) => (
+              <li key={line}>{t(line)}</li>
+            ))}
+          </ul>
         </div>
       </div>
     </section>

@@ -2,7 +2,7 @@
 // Keys are flat `area.name`; `common-en.ts` must define exactly the same keys.
 export const commonZh = {
   'site.name': 'Infinia',
-  'site.tagline': '本地优先的 AI 工作台',
+  'site.tagline': '功能齐全的 AI 工作台',
 
   'nav.home': '首页',
   'nav.download': '下载',
@@ -25,7 +25,7 @@ export const commonZh = {
   'language.short.zh': '中',
   'language.short.en': 'EN',
 
-  'footer.tagline': '多模型对话、技能与 MCP、可编排的工作流，数据留在你的电脑上。',
+  'footer.tagline': '多模型对话、技能与 MCP、插件与应用，固定重复的事交给工作流。',
   'footer.product': '产品',
   'footer.resources': '资源',
   'footer.contact': '联系',
@@ -42,7 +42,7 @@ export const commonZh = {
   'footer.privacy': '隐私政策',
   'footer.copyright': '© {{year}} Infinia 贡献者',
 
-  'page.title.home': 'Infinia — 本地优先的 AI 工作台',
+  'page.title.home': 'Infinia — 功能齐全的 AI 工作台，重复的事交给工作流',
   'page.title.download': '下载',
   'page.title.store': '插件商店',
   'page.title.storeDetail': '插件详情',

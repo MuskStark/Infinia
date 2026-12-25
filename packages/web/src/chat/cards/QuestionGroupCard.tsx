@@ -31,7 +31,7 @@ export interface QuestionGroupCardProps {
   /** Every Question of one ask-user group, ordered by `index` (ask order). */
   questions: readonly Question[]
   /** Called once per submit with one item per member; shell owns the batch route. */
-  onAnswerQuestions?: ((answers: readonly BatchAnswerItem[]) => void) | undefined
+  onAnswerQuestions?: ((answers: readonly BatchAnswerItem[]) => Promise<unknown> | void) | undefined
 }
 
 const BUTTON_PRIMARY =
@@ -233,7 +233,8 @@ export function QuestionGroupCard({ questions, onAnswerQuestions }: QuestionGrou
       })
     }
     setSubmitted(true)
-    onAnswerQuestions?.(items)
+    // R5: a failed batch keeps the card submittable with the drafts intact.
+    void Promise.resolve(onAnswerQuestions?.(items)).catch(() => setSubmitted(false))
   }
 
   if (done) {

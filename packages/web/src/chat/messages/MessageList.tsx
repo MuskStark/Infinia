@@ -118,12 +118,12 @@ export interface MessageListProps {
   /** Approval decision; called with the approval id. Defaults to a no-op. */
   onResolveApproval?: ((approvalId: string, decision: ApprovalOption) => void) | undefined
   /** Question answer; called with the question id. Defaults to a no-op. */
-  onAnswerQuestion?: ((questionId: string, answer: QuestionAnswer) => void) | undefined
+  onAnswerQuestion?: ((questionId: string, answer: QuestionAnswer) => Promise<unknown> | void) | undefined
   /**
    * specs/web/SPEC.md R5: one ask-user group (shared `groupId`) submits in
    * ONE call — answered and skipped items. Defaults to a no-op.
    */
-  onAnswerQuestions?: ((answers: readonly BatchAnswerItem[]) => void) | undefined
+  onAnswerQuestions?: ((answers: readonly BatchAnswerItem[]) => Promise<unknown> | void) | undefined
   /**
    * Opens a file from an expanded card's search results (F2.7 route): called
    * with the match's path and 1-based line. Defaults to a no-op.
@@ -162,7 +162,7 @@ export function MessageList({
   editPendingTurnId = null,
   onCopyText,
 }: MessageListProps): ReactNode {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // R151 ②: the 消息设置 preferences this list renders against.
   const markdownInput = useChatPrefsStore((state) => state.prefs.markdownInput)
   const thoughtAutoCollapse = useChatPrefsStore((state) => state.prefs.thoughtAutoCollapse)
@@ -408,7 +408,7 @@ export function MessageList({
               activePart={turn.activePart}
               awaitingApproval={awaitingApproval}
               awaitingAnswer={frame.awaitingAnswer}
-              tokensText={usage === undefined ? undefined : formatTokens(usage.outputTokens)}
+              tokensText={usage === undefined ? undefined : formatTokens(usage.outputTokens, i18n.language)}
               tokensPerSecond={tokensPerSecond}
               usage={usage}
               modelLabel={model}

@@ -65,7 +65,12 @@ export function useMacWindowControls(enabled: boolean): MacControlsGeometry {
     if (!enabled) return { kind: 'unsupported' }
     const overlay = overlayOf()
     if (overlay === undefined) return { kind: 'unsupported' }
-    return macControlsGeometryOf(overlay, window.innerWidth) ?? { kind: 'hidden' }
+    // A first reading on a resize transient is NOT "no traffic lights"
+    // (specs/web R122 ①, 2026-12-22): that painted the avatar under the
+    // lights until a usable reading came — and none comes while the
+    // transient persists. With nothing usable yet the lights are assumed
+    // present: the `unsupported` fallback keeps the CSS env() reserve.
+    return macControlsGeometryOf(overlay, window.innerWidth) ?? { kind: 'unsupported' }
   })
 
   useLayoutEffect(() => {

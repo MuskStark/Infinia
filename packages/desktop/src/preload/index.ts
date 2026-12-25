@@ -14,6 +14,7 @@ import type {
   PickFilesResponse,
   PickedFilePayload,
   ProxyTestResponse,
+  SelectRegionResponse,
   RevealInFolderResponse,
   UpdateStatusPayload,
 } from '../ipc-contracts.js'
@@ -37,6 +38,9 @@ export const CHANNELS = {
   pickDirectory: 'platform:pickDirectory',
   pickFilePath: 'platform:pickFilePath',
   captureFrame: 'platform:captureFrame',
+  selectRegion: 'platform:selectRegion',
+  hideForCapture: 'platform:hideForCapture',
+  regionSelected: 'platform:regionSelected',
   openExternal: 'platform:openExternal',
   revealInFolder: 'platform:revealInFolder',
   copyText: 'platform:copyText',
@@ -228,7 +232,16 @@ export function createDesktopBridge(ipc: IpcRendererLike): InfiniaDesktopBridge 
       const response = await call<PickFilePathResponse>(CHANNELS.pickFilePath, opts ?? {})
       return response.path
     },
-    captureFrame: () => call<CaptureFrameResponse>(CHANNELS.captureFrame, {}),
+    captureFrame: (opts) => call<CaptureFrameResponse>(CHANNELS.captureFrame, opts ?? {}),
+    // specs/qrsync R11: the region picker (null = cancelled) and the
+    // hide/restore toggle for the App's own capture loop.
+    selectRegion: async () => {
+      const response = await call<SelectRegionResponse>(CHANNELS.selectRegion, {})
+      return response.region
+    },
+    hideForCapture: async (hidden) => {
+      await callEmpty(CHANNELS.hideForCapture, { hidden })
+    },
     openExternal: async (url) => {
       await callEmpty(CHANNELS.openExternal, { url })
     },

@@ -5,7 +5,7 @@ export const legalEn: { [K in keyof typeof legalZh]: string } = {
   'legal.draftNotice': 'This document is a draft and must pass legal review before release.',
 
   'legal.terms.scope.title': 'Scope of the service',
-  'legal.terms.scope.body': 'Infinia is a local-first AI workbench released under the AGPL-3.0 licence. These terms cover the Infinia website, the account service and the plugin store (together, the "service"). Downloading the app and reading the docs need no account.',
+  'legal.terms.scope.body': 'Infinia is an AI workbench released under the AGPL-3.0 licence. These terms cover the Infinia website, the account service and the plugin store (together, the "service"). Downloading the app and reading the docs need no account.',
   'legal.terms.account.title': 'Accounts',
   'legal.terms.account.body': 'Register with a real, accurate email address; keep your credentials safe and remain responsible for the activity under your account. If you see unauthorised use, contact us through the support email as soon as possible.',
   'legal.terms.use.title': 'Acceptable use',
