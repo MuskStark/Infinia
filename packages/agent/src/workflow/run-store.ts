@@ -225,12 +225,22 @@ export class WorkflowRunStore {
     this.clock = options.clock
   }
 
-  /** Persists a new record and appends its per-workflow index entry. */
+  /**
+   * Persists a new record and appends its per-workflow index entry. The index
+   * seq comes from the store's atomic counter (S-10 R31〔2026-12-29 补 ·
+   * 安全审查〕: the counter key sits outside the index prefix, so concurrent
+   * creates can no longer race a read-modify-write over the key list); the
+   * lazy seed adopts the legacy derive-from-key-count seq on the first call
+   * after an upgrade.
+   */
   async create(record: WorkflowRunRecord): Promise<void> {
     await this.save(record)
-    const existing = await this.store.list(this.indexPrefix(record.workflowId))
-    const seq = String(existing.length).padStart(RUN_INDEX_KEY_WIDTH, '0')
-    await this.store.set(`${this.indexPrefix(record.workflowId)}${seq}`, record.id)
+    const prefix = this.indexPrefix(record.workflowId)
+    const seq = await this.store.nextCounter(this.indexCounterKey(record.workflowId), async () => {
+      const existing = await this.store.list(prefix)
+      return existing.length
+    })
+    await this.store.set(`${prefix}${String(seq).padStart(RUN_INDEX_KEY_WIDTH, '0')}`, record.id)
   }
 
   /** Overwrites the record (S-10 R15: durable on resolve). */
@@ -319,6 +329,15 @@ export class WorkflowRunStore {
 
   private indexPrefix(workflowId: string): string {
     return `${RUNS_BY_WORKFLOW_PREFIX}${workflowId}/`
+  }
+
+  /**
+   * The index seq counter's key: the workflow's index directory name without
+   * the trailing slash — an ordinary kv key outside the index prefix, so the
+   * counter never lists as an index entry (S-10 R31〔2026-12-29 补〕).
+   */
+  private indexCounterKey(workflowId: string): string {
+    return `${RUNS_BY_WORKFLOW_PREFIX}${workflowId}`
   }
 
   private nowIso(): string {

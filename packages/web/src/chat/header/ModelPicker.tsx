@@ -74,6 +74,14 @@ export interface ModelPickerProps {
   placeholder?: string
   /** R79: the rendered-not-wired rows pass `disabled` — no panel, no requests. */
   disabled?: boolean
+  /**
+   * specs/web R169 ①〔2026-12-26 补〕: offer the follow row even while no
+   * default assistant model is configured — for a role whose `null` does
+   * not mean "follow the default model" (the 子代理模型 row follows the
+   * session's own model instead). Its title is `unsetLabel`; the row then
+   * carries no muted second line, since the role names no default model.
+   */
+  followAlways?: boolean | undefined
 }
 
 interface ModelGroup {
@@ -126,6 +134,7 @@ export function ModelPicker({
   variant = 'pill',
   placeholder,
   disabled = false,
+  followAlways = false,
 }: ModelPickerProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -204,13 +213,13 @@ export function ModelPicker({
       ? t('app.chat.picker.model.followDefaultWith', { model: labelOf(defaultModelId) })
       : null)
   const followRow: PickerRow | null =
-    defaultModelId === null
+    defaultModelId === null && followAlways !== true
       ? null
       : {
           key: FOLLOW_ROW_KEY,
           modelId: null,
           title: unsetLabel ?? effectiveFollowLabel ?? t('app.chat.picker.model.followDefault'),
-          mutedTitle: unsetLabel === undefined ? labelOf(defaultModelId) : null,
+          mutedTitle: unsetLabel === undefined && defaultModelId !== null ? labelOf(defaultModelId) : null,
           provider: followedProvider,
           providerLabel: followedProviderLabel,
           selected: value === null,
@@ -366,7 +375,7 @@ export function ModelPicker({
               ? selectedModel.label
               : value === null && defaultModelId !== null && effectiveFollowLabel !== null
                 ? effectiveFollowLabel
-                : (placeholder ?? followDefaultLabel)}
+                : (placeholder ?? unsetLabel ?? followDefaultLabel)}
           </span>
           {selectedModel !== null && fieldProviderName !== '' ? (
             <span data-part="model-picker-provider" className={FIELD_PROVIDER_CLASS}>

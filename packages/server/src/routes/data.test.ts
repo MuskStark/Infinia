@@ -18,7 +18,7 @@ interface Calls {
   backupToDirectory: [directory: string, lean: boolean][]
   restoreFromFile: string[]
   stagedArchives: Uint8Array[]
-  importDocs: unknown[]
+  importDocs: { data: unknown; mode: 'merge' | 'replace'; allowAuthorityChanges: boolean }[]
   cleared: number
   resets: number
   purged: number
@@ -73,8 +73,8 @@ function wiring(results: Partial<{ targets: TargetStatus[]; exported: unknown; d
         calls.stagedArchives.push(bytes)
       },
       exportDocument: async () => results.exported ?? { format: 'infinia-data-export', version: 1, exportedAt: 't', keys: {} },
-      importDocument: async (data, mode) => {
-        calls.importDocs.push({ data, mode })
+      importDocument: async (data, mode, allowAuthorityChanges) => {
+        calls.importDocs.push({ data, mode, allowAuthorityChanges })
         return { imported: Object.keys((data as { keys?: Record<string, unknown> }).keys ?? {}).length }
       },
       clearCache: async () => {
@@ -188,6 +188,30 @@ describe('data routes (specs/settings R41)', () => {
       payload: { data: { format: 'infinia-data-export', version: 1, exportedAt: 'x', keys: {} }, mode: 'nuke' },
     })
     expect(badMode.statusCode).toBe(400)
+  })
+
+  it('POST /data/import rides the authority opt-in through, absent reads as false (RULES R53)', async () => {
+    const { deps, calls } = wiring()
+    const app = Fastify({ logger: false })
+    installErrorHandler(app)
+    registerDataRoutes(app, deps)
+    await app.ready()
+    const data = { format: 'infinia-data-export', version: 1, exportedAt: 'x', keys: { a: 1 } }
+    await app.inject({ method: 'POST', url: '/api/v1/data/import', payload: { data, mode: 'merge' } })
+    expect(calls.importDocs[0]).toEqual({ data, mode: 'merge', allowAuthorityChanges: false })
+    const opted = await app.inject({
+      method: 'POST',
+      url: '/api/v1/data/import',
+      payload: { data, mode: 'replace', allowAuthorityChanges: true },
+    })
+    expect(opted.statusCode).toBe(200)
+    expect(calls.importDocs[1]).toEqual({ data, mode: 'replace', allowAuthorityChanges: true })
+    const badFlag = await app.inject({
+      method: 'POST',
+      url: '/api/v1/data/import',
+      payload: { data, mode: 'merge', allowAuthorityChanges: 'yes' },
+    })
+    expect(badFlag.statusCode).toBe(400)
   })
 
   it('POST /data/backup: the desktop branch carries lean from ext.data; the browser branch returns base64', async () => {

@@ -30,12 +30,17 @@ import {
   sha256ChecksumFile,
   shellQuote,
   sizeOf,
-  smokeFailures,
-  smokeRemote,
   sshOptions,
   waitHealthy,
   warn,
 } from './deploy-lib.mjs'
+import {
+  ensurePrivateDir,
+  localEnvPath,
+  localPreviousEnvPath,
+  removeLocalEnvFiles,
+  writeSecretFile,
+} from './deploy-secrets.mjs'
 import { fetchReleaseAssets } from './deploy-fetch.mjs'
 
 const isRemote = (options) => options.host !== undefined && options.host !== ''
@@ -57,10 +62,6 @@ function tarballPath(options) {
   const name = `${options.image.replaceAll('/', '_')}-${options.tag}.tar.gz`
   return join(resolve(options.out), name)
 }
-
-/** The local .env file and its rollback copy (os temp dir, per project). */
-const localEnvPath = (options) => join(tmpdir(), `infinia-deploy-${options.project}.env`)
-const localPreviousEnvPath = (options) => join(tmpdir(), `infinia-deploy-${options.project}.previous.env`)
 
 /**
  * The operator's configured-once env file (deploy/README.md): in the
@@ -108,7 +109,7 @@ function mergeEnvValues(options, existing) {
   set('CLOUD_REPOSITORY_URL', options.repositoryUrl)
   set('CLOUD_SUPPORT_EMAIL', options.supportEmail)
   set('CLOUD_BUSINESS_EMAIL', options.businessEmail)
-  set('CLOUD_TRUST_PROXY', options.trustProxy)
+  set('CLOUD_TRUSTED_PROXIES', options.trustedProxies)
   set('CLOUD_BIND_ADDRESS', options.bindAddress)
   const token = options.tunnelToken ?? process.env.CLOUDFLARE_TUNNEL_TOKEN
   if (token !== undefined && token !== '') values.CLOUDFLARE_TUNNEL_TOKEN = token
@@ -116,13 +117,26 @@ function mergeEnvValues(options, existing) {
   if (values.CLOUD_HOST_PORT === undefined) values.CLOUD_HOST_PORT = '24180'
   if (values.CLOUD_DATA_VOLUME === undefined) values.CLOUD_DATA_VOLUME = 'infinia-data'
   if (values.CLOUD_RELEASES_FILE === undefined || values.CLOUD_RELEASES_FILE === '') values.CLOUD_RELEASES_FILE = '/data/releases.json'
-  if (values.CLOUD_TRUST_PROXY === undefined || values.CLOUD_TRUST_PROXY === '') values.CLOUD_TRUST_PROXY = '1'
+  // The trusted proxies (deploy/README.md 2b, specs/account R4 补): tunnel mode
+  // is covered by the pinned compose network; a LAN reverse proxy must name its
+  // own address — without the right range every visitor is throttled as one address.
+  if (values.CLOUD_TRUSTED_PROXIES === undefined || values.CLOUD_TRUSTED_PROXIES === '') {
+    const bind = values.CLOUD_BIND_ADDRESS ?? ''
+    if (bind !== '' && bind !== '127.0.0.1' && bind !== '::1') {
+      throw new DeployError(
+        'reverse-mode deploy (CLOUD_BIND_ADDRESS is a LAN address) needs --trusted-proxies: the IP/CIDR of the proxy whose forwarded headers may name the client (e.g. the WAF\'s address), otherwise the per-address throttles would key every visitor on the proxy address',
+      )
+    }
+    values.CLOUD_TRUSTED_PROXIES = '172.28.0.0/24'
+  }
   return values
 }
 
 /**
  * Writes the env map — to the host over ssh stdin (never echoed), or to the
- * local temp env file.
+ * local temp env file. The local file lands with mode 0600 (deploy/README.md
+ * 〔2026-12-29 补 · 安全审查〕): it carries the mail credentials and the
+ * tunnel token.
  */
 function writeEnv(options, values) {
   const content = renderEnv(values)
@@ -130,9 +144,9 @@ function writeEnv(options, values) {
     feedStdin('ssh', [...sshOptions(options), options.host, `cat > ${options.hostDir}/.env`], content, { timeoutMs: 60_000 })
     say(`deploy: wrote ${options.hostDir}/.env (${String(Object.keys(values).length)} keys, over stdin — secrets not echoed)`)
   } else {
-    writeFileSync(localEnvPath(options), content)
+    writeSecretFile(localEnvPath(options), content)
     options.envFile = localEnvPath(options)
-    say(`deploy: wrote the local env file ${options.envFile} (${String(Object.keys(values).length)} keys)`)
+    say(`deploy: wrote the local env file ${options.envFile} (${String(Object.keys(values).length)} keys, mode 0600)`)
   }
 }
 
@@ -142,7 +156,7 @@ function savePreviousEnv(options, currentContent) {
     runRemote(options, `cd ${options.hostDir} && if [ -f .env ]; then cp .env .env.previous; fi`, { timeoutMs: 30_000, fail: false })
     return
   }
-  if (currentContent !== undefined) writeFileSync(localPreviousEnvPath(options), currentContent)
+  if (currentContent !== undefined) writeSecretFile(localPreviousEnvPath(options), currentContent)
 }
 
 function composeUp(options) {
@@ -215,7 +229,7 @@ export async function rollback(options) {
       return false
     }
     say('rollback: restoring the previous local env file')
-    writeFileSync(options.envFile, readFileSync(localPreviousEnvPath(options), 'utf8'))
+    writeSecretFile(options.envFile, readFileSync(localPreviousEnvPath(options), 'utf8'))
     composeLocal(options, 'up -d --remove-orphans cloud', { envFile: options.envFile, timeoutMs: 300_000 })
   }
   await waitHealthy(options, { waitSec: Number(options.waitSec) })
@@ -323,6 +337,12 @@ export async function commandDeploy(options) {
   writeEnv(options, values)
   composeUp(options)
   await waitOrRollBack(options)
+  // Only reached when the deploy turned healthy: the temp env files (mail
+  // credentials, tunnel token) do not linger in the OS temp directory
+  // (deploy/README.md 〔2026-12-29 补 · 安全审查〕). A failed deploy keeps
+  // them — the automatic rollback reads the previous-env copy.
+  removeLocalEnvFiles(options)
+  say('deploy: removed the local temp env files (no secrets left in the temp dir)')
 }
 
 export async function commandRollback(options) {
@@ -364,7 +384,18 @@ export async function commandMirrorReleases(options) {
   const release = JSON.parse(String(detail.stdout))
   // The download directories carry the version WITHOUT the leading `v`
   // (versionOfTag), matching the update feed URLs and the downloads route.
-  const version = versionOfTag(String(release.tagName))
+  // REST field names (`tag_name`, `published_at`): the camelCase names read
+  // `undefined`, and a releases file with no date is one the cloud refuses
+  // to start on (2026-12-25, public site down until it was rewritten).
+  const tagNameText = typeof release.tag_name === 'string' ? release.tag_name : ''
+  const version = versionOfTag(tagNameText)
+  if (!/^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$/.test(version)) {
+    throw new DeployError(`the release's tag '${tagNameText}' does not name a version — nothing was mirrored`)
+  }
+  const publishedAt = typeof release.published_at === 'string' ? release.published_at : ''
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(publishedAt)) {
+    throw new DeployError(`the release ${tagNameText} has no publish date — nothing was mirrored`)
+  }
   const names = release.assets.map((asset) => String(asset.name))
   say(`mirror-releases: release ${version} (${String(names.length)} assets)`)
   // A local mirror needs the same env file deploy wrote (volume name etc.).
@@ -397,9 +428,9 @@ export async function commandMirrorReleases(options) {
         // `assets` is reassigned here (it stays empty above): declare it with let.
         assets = releasesDocument({ version, assets: installers }, origin).assets ?? {}
       }
-      releasesJson = { version: typeof raw.version === 'string' ? raw.version : version, publishedAt: release.publishedAt, assets }
+      releasesJson = { version: typeof raw.version === 'string' ? raw.version : version, publishedAt, assets }
     } else {
-      releasesJson = { version, publishedAt: release.publishedAt, assets: document.assets }
+      releasesJson = { version, publishedAt, assets: document.assets }
     }
     say(`mirror-releases: platforms mapped: ${Object.keys(releasesJson.assets).join(', ') || '(none)'}`)
     if (document.unservable !== undefined && document.unservable.length > 0) {
@@ -410,6 +441,9 @@ export async function commandMirrorReleases(options) {
     const remoteDir = `/data/downloads/${version}`
     const extract = `mkdir -p ${shellQuote(remoteDir)} && tar xzf - -C ${shellQuote(remoteDir)}`
     const [execFile, execArgs] = composeExecArgv(options, extract)
+    // COPYFILE_DISABLE: macOS tar would add an AppleDouble `._<name>` beside
+    // every file, and those land on the volume next to the installers.
+    process.env.COPYFILE_DISABLE = '1'
     await pipeProcesses({ file: 'tar', args: ['czf', '-', '-C', temp, '.'] }, { file: execFile, args: execArgs }, { timeoutMs: 900_000 })
     const [catFile, catArgs] = composeExecArgv(options, `cat > ${options.releasesFile}`)
     await feedStdin(catFile, catArgs, `${JSON.stringify(releasesJson)}\n`, { timeoutMs: 60_000 })
@@ -423,30 +457,14 @@ export async function commandMirrorReleases(options) {
   }
 }
 
-export async function commandSmoke(options) {
-  const failures = []
-  say(`smoke: public ${options.publicUrl}`)
-  failures.push(...(await smokeFailures(options.publicUrl)).map((failure) => `public ${options.publicUrl}: ${failure}`))
-  if (isRemote(options)) {
-    smokeRemote(options)
-  } else {
-    // The host bind address, not loopback: a self-hosted deploy binds the
-    // VM's LAN address (deploy/README.md), so the local probe must aim there.
-    const bound = `http://${options.bindAddress ?? '127.0.0.1'}:${options.localPort}`
-    say(`smoke: local ${bound}`)
-    failures.push(...(await smokeFailures(bound)).map((failure) => `local ${bound}: ${failure}`))
-  }
-  if (failures.length > 0) throw new DeployError(`smoke failed:\n  ${failures.join('\n  ')}`)
-  say('smoke: green (document, health, signed catalog on both targets)')
-}
-
 export async function commandBackup(options) {
   // A local backup needs the same env file deploy wrote (volume name etc.).
   if (!isRemote(options) && options.envFile === undefined && existsSync(localEnvPath(options))) {
     options.envFile = localEnvPath(options)
   }
   const dir = resolve(options.backupDir)
-  mkdirSync(dir, { recursive: true })
+  // 0700: the tarballs hold the whole data volume (accounts, sessions, keys).
+  ensurePrivateDir(dir)
   const stamp = new Date().toISOString().replaceAll(':', '-').slice(0, 19)
   const file = join(dir, `infinia-data-${stamp}.tar.gz`)
   say(`backup: tar the data volume -> ${file}`)

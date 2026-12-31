@@ -28,6 +28,7 @@ import {
 import { ModelListGroup } from './group.js'
 import { ModelListItem } from './item.js'
 import { ModelTypeFilterTabs } from './tabs.js'
+import { defaultCurrencyFor } from '../detail/billing.js'
 import type { ModelHealthView } from '../detail/health/types.js'
 
 export interface ModelListProps {
@@ -103,7 +104,7 @@ export function ModelList({
   hasApiKey = false,
   onSyncModels,
 }: ModelListProps): ReactNode {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [selectedFilter, setSelectedFilter] = useState<ModelListCapabilityFilter>('all')
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
 
@@ -174,6 +175,8 @@ export function ModelList({
                         disabled={disabled}
                         pending={pendingModelIds.has(model.id)}
                         healthStatus={healthStatusOf?.(model.id)?.status}
+                        // The resting currency follows the UI language (R169 ③, 〔2026-12-26 修订〕).
+                        pricingCurrency={provider.billingMode === 'api' ? (provider.currency ?? defaultCurrencyFor(i18n.language)) : undefined}
                         onToggle={(enabled) => {
                           onToggleModel(model, enabled)
                         }}

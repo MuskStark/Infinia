@@ -1,7 +1,7 @@
 /// <reference types="node" />
 
 import { spawn } from 'node:child_process'
-import { closeSync, mkdirSync, openSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, rmSync } from 'node:fs'
 import { constants as osConstants } from 'node:os'
 import path from 'node:path'
 
@@ -12,6 +12,7 @@ import type {
   BackgroundExecPort,
 } from '@infinia/v2-protocol'
 
+import { BACKGROUND_LOG_MAX_BYTES, relayToLog } from './capped-log.js'
 import { signalTree } from './terminate.js'
 
 /**
@@ -56,12 +57,18 @@ export function createNodeBackgroundExecPort(options: { root: string }): Backgro
   }
   return {
     outputPathFor,
+    removeSession(sessionId: string): void {
+      // Session teardown: the per-session log directory goes with it.
+      if (!SAFE_FRAGMENT.test(sessionId) || sessionId.startsWith('.')) return
+      rmSync(path.join(rootDir, sessionId), { recursive: true, force: true })
+    },
     spawn(input: BackgroundExecInput, onExit: (exit: BackgroundExecExit) => void): BackgroundExecHandle {
       const isWindows = process.platform === 'win32'
       // Create/truncate the canonical log before the child exists (0600 — the
-      // task output is private session data), then hand the SAME descriptor
-      // to both stdout and stderr: one open, no collector, and the first
-      // reader already sees an empty file at return time.
+      // task output is private session data), so the first reader already
+      // sees an empty file at return time. 〔2026-12-29 补 · 安全审查〕 the
+      // streams are relayed through the parent and capped at
+      // BACKGROUND_LOG_MAX_BYTES instead of being the child's own descriptor.
       mkdirSync(path.dirname(input.outputPath), { recursive: true })
       const fd = openSync(input.outputPath, 'w', 0o600)
       let settled = false
@@ -79,18 +86,20 @@ export function createNodeBackgroundExecPort(options: { root: string }): Backgro
         child = spawn(isWindows ? 'cmd.exe' : '/bin/sh', isWindows ? ['/d', '/s', '/c', input.command] : ['-c', input.command], {
           cwd: input.cwd,
           env: input.env,
-          stdio: ['ignore', fd, fd],
+          stdio: ['ignore', 'pipe', 'pipe'],
           detached: !isWindows,
         })
-      } finally {
-        // The parent's handle is redundant after spawn — the child holds the
-        // open file description; close ours on every path (spawn errors too).
+      } catch (error) {
         closeSync(fd)
+        throw error
       }
+      relayToLog(child, fd, BACKGROUND_LOG_MAX_BYTES)
 
       child.on('error', () => {
-        // The shell itself could not spawn; settle with the SPAWN_FAILURE_EXIT
-        // convention of the foreground port.
+        // The shell itself could not spawn (no streams follow); settle with
+        // the SPAWN_FAILURE_EXIT convention of the foreground port and drop
+        // the log handle the relay would otherwise close.
+        closeSync(fd)
         finish(SPAWN_FAILURE_EXIT_CODE)
       })
       child.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {

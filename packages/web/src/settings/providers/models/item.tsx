@@ -12,12 +12,15 @@
 // added the 自定义 tag and the per-row 移除 button for `custom:true` models
 // (the R51 DELETE route; synced rows keep the enable-switch idiom). heroui /
 // lucide classes were remapped to design/ui-v1 tokens; glyphs are drawn
-// locally (no lucide in web).
+// locally (no lucide in web). R169 ⑤〔2026-12-26 补〕: under an api-mode
+// provider the name gains a second line — the saved price readout
+// 「输入 N · 输出 M <code> / 1M」 or the 未设价格 warning badge; other modes
+// render neither (no greyed state).
 import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Switch } from '@infinia/v2-ui'
-import type { Model } from '@infinia/v2-protocol'
+import type { Currency, Model } from '@infinia/v2-protocol'
 
 import type { ModelListCapabilityFilter } from './derived.js'
 import { ModelHealthDot } from '../detail/health/status.js'
@@ -35,6 +38,8 @@ export interface ModelListItemProps {
   pending?: boolean
   /** The shared page-session health view (R69); absent = unchecked. */
   healthStatus?: ModelHealthStatus | undefined
+  /** R169 ⑤: the provider's currency while its mode is api; absent elsewhere. */
+  pricingCurrency?: Currency | undefined
   onToggle(enabled: boolean): void
   /** The per-model edit drawer's seam; card C8 fills it (E131). */
   onEdit(model: Model): void
@@ -121,6 +126,11 @@ const TAG_CLASS =
   'inline-flex items-center rounded-[var(--r-sm)] bg-[color:var(--bg-subtle)] px-1.5 py-0.5 ' +
   'text-[length:var(--fs-12)] leading-4 text-[color:var(--text-2)] whitespace-nowrap'
 
+// R169 ⑤: the 未设价格 warning badge (Cherry amber, tokens.css).
+const UNPRICED_CLASS =
+  'inline-flex w-fit items-center rounded-[var(--r-sm)] bg-[color:var(--warning-soft)] px-1.5 py-0.5 ' +
+  'text-[length:var(--fs-12)] leading-4 text-[color:var(--warning)] whitespace-nowrap'
+
 const ACTION_BUTTON_CLASS =
   'inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[var(--r-sm)] border border-[color:var(--border-strong)] ' +
   'bg-[color:var(--bg)] p-0 text-[color:var(--text-2)] transition-colors hover:bg-[color:var(--bg-hover)] ' +
@@ -141,6 +151,7 @@ export function ModelListItem({
   disabled = false,
   pending = false,
   healthStatus,
+  pricingCurrency,
   onToggle,
   onEdit,
   onCheck,
@@ -153,9 +164,31 @@ export function ModelListItem({
       data-model={model.id}
       className="flex min-w-0 items-center gap-2.5 px-3 py-1.5 text-[length:var(--fs-13)]"
     >
-      <span className="min-w-0 flex-1 truncate text-[color:var(--text)]" title={model.label}>
-        {model.label}
-      </span>
+      {/* R169 ⑤: api mode puts the price readout (or the warning badge) on a
+          second line under the name; other modes render neither. */}
+      <div className="min-w-0 flex-1">
+        <span className="block truncate text-[color:var(--text)]" title={model.label}>
+          {model.label}
+        </span>
+        {pricingCurrency !== undefined ? (
+          model.pricing !== undefined ? (
+            <span
+              data-part="model-pricing-line"
+              className="block truncate text-[length:var(--fs-12)] leading-4 text-[color:var(--text-3)]"
+            >
+              {t('app.providers.models.item.priceLine', {
+                input: String(model.pricing.input),
+                output: String(model.pricing.output),
+                currency: pricingCurrency,
+              })}
+            </span>
+          ) : (
+            <span data-part="model-unpriced" className={UNPRICED_CLASS}>
+              {t('app.providers.models.item.unpriced')}
+            </span>
+          )
+        ) : null}
+      </div>
       <span data-part="model-id" className="font-mono text-[length:var(--fs-12)] text-[color:var(--text-3)]" title={model.id}>
         {model.id}
       </span>

@@ -209,6 +209,11 @@ function stripPrefixes(segment: Segment): string | null {
     break
   }
   if (k > 0 && hasCommandSubstitution(tokens.slice(0, k).map((token) => token.value).join(' '))) return null
+  // 〔2026-12-29 补 · 安全审查〕 A plain assignment value arms the command
+  // behind it all the same (`PATH=… cat`, `GIT_EXTERNAL_DIFF=… git diff`):
+  // the scanner does not judge values, so an assignment prefix before a
+  // command word fails closed. A wrapper alone (`env ls`) still strips.
+  if (tokens.slice(0, k).some((token) => ENV_ASSIGNMENT.test(token.value))) return null
   const head = tokens[k]
   if (head === undefined) return ''
   if (head.value === 'eval') return null

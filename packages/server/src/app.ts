@@ -6,6 +6,7 @@ import { addBearerAuth, addHostGuard } from './auth.js'
 import { isApiRequestPath } from './api-path.js'
 import { addCors } from './cors.js'
 import { ApiError, installErrorHandler, sendError } from './errors.js'
+import { launchHealthProof } from './launch-proof.js'
 import { registerRoutes } from './routes.js'
 import type { AccountRouteDeps } from './routes/account.js'
 import type { SessionRoutesDeps } from './routes/helpers.js'
@@ -24,7 +25,7 @@ import type { DataRouteDeps } from './routes/data.js'
 import type { SkillsRouteDeps } from './routes/skills.js'
 import type { StoreRouteDeps } from './routes/store.js'
 import type { UpdateRouteDeps } from './routes/updates.js'
-import type { UsageRouteDeps } from './routes/usage.js'
+import type { UsagePricingSource, UsageRouteDeps } from './routes/usage.js'
 import type { TranslateRouteDeps } from './routes/translate.js'
 import type { PreviewRouteDeps } from './routes/preview.js'
 import type { SuggestRouteDeps } from './routes/suggest.js'
@@ -45,6 +46,14 @@ export interface CreateAppOptions {
   subscribe: EventSubscribe
   /** Service version reported by `GET /api/v1/health`; `0.0.0` by default. */
   version?: string
+  /**
+   * 〔2026-12-30 补 · 安全审查，specs/http RULES R54〕per-launch nonce from the
+   * desktop supervisor (`INFINIA_LAUNCH_NONCE`): when set, `GET /api/v1/health`
+   * answers its 200 with `launchProof = HMAC-SHA256(token, nonce)` so the
+   * supervisor can anchor readiness to THIS child (specs/desktop R2). Unset
+   * for plain CLI `serve` — the health response keeps its legacy shape.
+   */
+  launchNonce?: string
   /** Extra exact CORS origins beyond the loopback + `app://shell` defaults (§3.1). */
   extraOrigins?: readonly string[]
   /** Directory hosted as the static web bundle with SPA fallback; omitted = no static. */
@@ -101,6 +110,8 @@ export interface CreateAppOptions {
   // --- 收尾卡 item 1 (GET /usage,〔2026-12-03 补〕) -----------------------------
   /** Token-usage aggregation service (S-15「系统」); registers `GET /api/v1/usage`. */
   usage?: UsageRouteDeps
+  /** 〔2026-12-26 补〕S-15 R52: current model prices for `GET /usage` (cost rows). */
+  usagePricing?: UsagePricingSource
   /** specs/http R45: the message footer's translate seam. */
   translate?: TranslateRouteDeps
   // --- card W-A (specs/http R47/R48) -------------------------------------------
@@ -144,6 +155,10 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
 
   registerRoutes(app, {
     version: options.version ?? '0.0.0',
+    // Precomputed once at creation: the exempt health route stays cheap (R54).
+    ...(options.launchNonce === undefined
+      ? {}
+      : { launchProof: launchHealthProof(options.token, options.launchNonce) }),
     replay: options.replay,
     ...(options.replayTruncated === undefined ? {} : { replayTruncated: options.replayTruncated }),
     subscribe: options.subscribe,
@@ -167,6 +182,7 @@ export function createApp(options: CreateAppOptions): FastifyInstance {
     ...(options.logs === undefined ? {} : { logs: options.logs }),
     ...(options.updates === undefined ? {} : { updates: options.updates }),
     ...(options.usage === undefined ? {} : { usage: options.usage }),
+    ...(options.usagePricing === undefined ? {} : { usagePricing: options.usagePricing }),
     ...(options.translate === undefined ? {} : { translate: options.translate }),
     ...(options.suggest === undefined ? {} : { suggest: options.suggest }),
     ...(options.preview === undefined ? {} : { preview: options.preview }),

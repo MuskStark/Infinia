@@ -4,7 +4,10 @@
  * `mode:"merge"` (keep unknown keys) or `mode:"replace"` (wipe the store
  * first). The file content is read in the page (the platform's `pickFiles`
  * assembles real File objects on the desktop and in the browser alike) and
- * rides the request body.
+ * rides the request body. Both modes confirm first: the request carries the
+ * `allowAuthorityChanges` opt-in (RULES R53〔2026-12-29 补 · 安全审查〕), and
+ * the dialog says what that means — provider, MCP-server and webhook-trigger
+ * records from the file will replace the current ones.
  */
 import type { ReactNode } from 'react'
 import { useState } from 'react'
@@ -34,7 +37,7 @@ export function ImportPanel(): ReactNode {
       if (file === undefined) return null
       setPickedFile(file.name)
       const data = JSON.parse(await file.text()) as Parameters<typeof api.data.importData>[0]['data']
-      return api.data.importData({ data, mode })
+      return api.data.importData({ data, mode, allowAuthorityChanges: true })
     },
     onSuccess: (result) => {
       if (result === null) return
@@ -48,15 +51,13 @@ export function ImportPanel(): ReactNode {
   })
 
   const start = (): void => {
-    // Replace wipes every stored key first — it deserves the confirm dialog.
-    if (mode !== 'replace') {
-      run.mutate()
-      return
-    }
+    // Both modes confirm (RULES R53): replace wipes every stored key first,
+    // merge replaces the authority-bearing records — the dialogs say which.
+    const merge = mode !== 'replace'
     void dialog
       .confirm({
-        title: t('app.settings.data.importReplaceTitle'),
-        message: t('app.settings.data.importReplaceMessage'),
+        title: merge ? t('app.settings.data.importMergeTitle') : t('app.settings.data.importReplaceTitle'),
+        message: merge ? t('app.settings.data.importMergeMessage') : t('app.settings.data.importReplaceMessage'),
         confirmLabel: t('app.settings.data.import'),
         cancelLabel: t('app.common.cancel'),
       })

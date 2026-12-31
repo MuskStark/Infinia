@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { KILL_GRACE_MS, BackendSupervisor } from './backend.js'
+import { KILL_GRACE_MS, BackendSupervisor, launchHealthProof } from './backend.js'
 import type { BackendChild } from './backend.js'
 
 /**
@@ -44,6 +44,19 @@ const UNREACHABLE_HEALTH = async (): Promise<{ status: number }> => {
   throw new Error('ECONNREFUSED')
 }
 
+/**
+ * A healthy child's answer carries the launch proof (R2〔2026-12-30 补 · 安全
+ * 审查〕); these tests exercise shutdown escalation, so both secrets are fixed
+ * and the answer is the proof-carrying 200 of OUR child.
+ */
+const LAUNCH_TOKEN = 'a'.repeat(64)
+const LAUNCH_NONCE = 'b'.repeat(32)
+
+const HEALTHY_PROOF_ANSWER = async (): Promise<{ status: number; body: unknown }> => ({
+  status: 200,
+  body: { launchProof: launchHealthProof(LAUNCH_TOKEN, LAUNCH_NONCE) },
+})
+
 describe('BackendSupervisor — SIGTERM then SIGKILL', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -58,7 +71,9 @@ describe('BackendSupervisor — SIGTERM then SIGKILL', () => {
     const supervisor = new BackendSupervisor({
       launch: { entryPath: '/opt/infinia/cli.js' },
       spawn: () => child,
-      fetchHealth: async () => ({ status: 200 }),
+      fetchHealth: HEALTHY_PROOF_ANSWER,
+      generateToken: () => LAUNCH_TOKEN,
+      generateNonce: () => LAUNCH_NONCE,
       probePort: async (preferred) => preferred,
     })
     const started = supervisor.start()
@@ -162,7 +177,9 @@ describe('BackendSupervisor — SIGTERM then SIGKILL', () => {
     const supervisor = new BackendSupervisor({
       launch: { entryPath: '/opt/infinia/cli.js' },
       spawn: () => child,
-      fetchHealth: async () => ({ status: 200 }),
+      fetchHealth: HEALTHY_PROOF_ANSWER,
+      generateToken: () => LAUNCH_TOKEN,
+      generateNonce: () => LAUNCH_NONCE,
       probePort: async (preferred) => preferred,
     })
     const started = supervisor.start()

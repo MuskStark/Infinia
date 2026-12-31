@@ -123,6 +123,8 @@ const dataZh = {
   'app.settings.data.importHint': '选择从其他应用导出的数据文件。',
   'app.settings.data.importMode': '导入方式',
   'app.settings.data.importModeHint': '合并保留现有数据；替换会清空现有数据后再导入。',
+  'app.settings.data.importMergeMessage': '文件中的提供商、MCP 服务器与 webhook 触发器记录将替换现有的对应记录。请仅导入可信的文件。',
+  'app.settings.data.importMergeTitle': '应用导入？',
   'app.settings.data.importReplaceMessage': '现有数据将被清空，并替换为导入文件中的内容。此操作无法撤销。',
   'app.settings.data.importReplaceTitle': '替换导入？',
   'app.settings.data.localBackupHint': '备份到本机的指定文件夹。',

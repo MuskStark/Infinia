@@ -48,6 +48,7 @@ describe('compose — provider seed', () => {
           providerType: 'openai-compatible',
           name: 'Environment seed',
           baseUrl: 'https://proxy.example/v1',
+          billingMode: 'free', // S-06 R29〔2026-12-26 补〕: views always carry the effective mode.
           hasApiKey: true,
           effectiveModels: {}, // R43〔2026-12-04 补〕: derived summary, empty without overrides.
           enabled: true, // R48〔2026-12-04 补〕: views always carry the fields.

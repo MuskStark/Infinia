@@ -13,10 +13,14 @@
 //   push         → --range <github.event.before>..<pushed sha>
 // The release workflow calls it on the previous tag..the release tag.
 //
+// A push whose `before` is no longer in the repository (a snapshot re-push
+// replaces main's history) is checked as the head's commits that no tag
+// reaches.
+//
 // Exit codes:
 //   0  every commit in the range conforms (or the range is empty)
 //   1  at least one commit breaks a rule
-//   2  usage error or the range cannot be resolved
+//   2  usage error or the head cannot be resolved
 
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -62,11 +66,25 @@ export function parseArgs(argv) {
  * Lists the commits in the range as `{ sha, isMerge, subject, body }` via
  * `git log`, oldest last. Exported for tests; the unit records are
  * separated by ASCII control bytes so any message content survives.
+ *
+ * A range whose base is not in the repository (a snapshot re-push replaces
+ * main's history, so `github.event.before` names a commit that no longer
+ * exists) falls back to the head's commits that no tag reaches — what the
+ * push actually added.
  */
 export function listCommits(repo, range, run) {
-  const result = run('git', ['-C', repo, 'log', '--format=%H%x1f%P%x1f%s%x1f%b%x1e', range]);
+  const log = (...revisions) => run('git', ['-C', repo, 'log', '--format=%H%x1f%P%x1f%s%x1f%b%x1e', ...revisions]);
+  let result = log(range);
   if (result.status !== 0) {
-    throw new UsageError(`git log failed for range ${JSON.stringify(range)}: ${result.stderr.trim()}`);
+    const [base, head] = range.split('..');
+    const baseKnown = base !== undefined && run('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`]).status === 0;
+    if (baseKnown || head === undefined || head.includes('..')) {
+      throw new UsageError(`git log failed for range ${JSON.stringify(range)}: ${result.stderr.trim()}`);
+    }
+    result = log(head, '--not', '--tags');
+    if (result.status !== 0) {
+      throw new UsageError(`git log failed for range ${JSON.stringify(range)}: ${result.stderr.trim()}`);
+    }
   }
   return result.stdout
     .split('\x1e')

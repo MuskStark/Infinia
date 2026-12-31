@@ -36,7 +36,7 @@ function fakeTool<I>(
   return { name, description: `test tool ${name}`, inputSchema: schema, capability, execute }
 }
 
-function newServiceRig(): ServiceRig {
+function newServiceRig(overrides: Partial<WorkflowServiceDeps> = {}): ServiceRig {
   const store = new MemoryLineStore()
   const clock = new FakeClock(Date.now())
   const writes: Array<Record<string, unknown>> = []
@@ -104,7 +104,7 @@ function newServiceRig(): ServiceRig {
     onApprovalRequired: (_runId, frame) => approvals.push(frame),
   }
   return {
-    service: new WorkflowService(deps),
+    service: new WorkflowService({ ...deps, ...overrides }),
     store,
     clock,
     writes,
@@ -396,6 +396,27 @@ describe('WorkflowService — cancel and run listing', () => {
     await untilTerminal(service, run2.id)
     const list = await service.listRuns(id, { limit: 10 })
     expect(list.items.map((r) => r.id)).toEqual([run2.id, run1.id])
+  })
+})
+
+describe('WorkflowService — live-run capacity gate (S-10 R31〔2026-12-29 补 · 安全审查〕)', () => {
+  it('rejects a start past the live cap with BUDGET_EXHAUSTED; a freed slot admits again', async () => {
+    const { service, gate } = newServiceRig({ maxLiveRuns: 1 })
+    const created = await service.createWorkflow({ name: 'W', graph: GATED_GRAPH })
+    const id = created.ok ? created.resource.id : ''
+    // full-access so the gated execute tool runs instead of pausing on ask;
+    // it holds the only live slot, so the next start is refused before any
+    // record write.
+    const first = await service.startRun(id, { input: {}, sandbox: 'full-access' })
+    if (!first.ok) throw new Error('startRun failed')
+    await expect(service.startRun(id, { input: {}, sandbox: 'full-access' })).rejects.toMatchObject({ code: 'BUDGET_EXHAUSTED', message: expect.stringContaining('capacity') })
+    await expect(service.getRun('r_502')).rejects.toMatchObject({ code: 'RUN_NOT_FOUND' })
+    gate.open()
+    await untilTerminal(service, first.resource.id)
+    const second = await service.startRun(id, { input: {}, sandbox: 'full-access' })
+    if (!second.ok) throw new Error('startRun failed')
+    gate.open()
+    await untilTerminal(service, second.resource.id)
   })
 })
 

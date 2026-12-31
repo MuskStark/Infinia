@@ -85,6 +85,14 @@ test('releaseTitle marks previews and leaves stable plain', () => {
   assert.throws(() => releaseTitle('infinia-1.0'), VersionFormatError);
 });
 
+test('releaseTitle appends a named edition and ignores blank or foreign entries', () => {
+  const editions = { '0.1.0-alpha.3': 'New Year Edition', '0.1.0-alpha.4': '  ', 7: 'x' };
+  assert.equal(releaseTitle('v0.1.0-alpha.3', editions), 'Infinia v0.1.0-alpha.3 — Alpha 3 · New Year Edition');
+  assert.equal(releaseTitle('v0.1.0-alpha.3', { '0.1.0-alpha.4': 'New Year Edition' }), 'Infinia v0.1.0-alpha.3 — Alpha 3');
+  assert.equal(releaseTitle('v0.1.0-alpha.4', editions), 'Infinia v0.1.0-alpha.4 — Alpha 4');
+  assert.equal(releaseTitle('v0.1.0-alpha.3', undefined), 'Infinia v0.1.0-alpha.3 — Alpha 3');
+});
+
 test('changelogHeading appends the Developer Preview marker only for previews', () => {
   assert.equal(changelogHeading('0.1.0-preview.1', '2026-12-14'), '## 0.1.0-preview.1 (2026-12-14) — Developer Preview 1');
   assert.equal(changelogHeading('0.1.0', '2026-12-14'), '## 0.1.0 (2026-12-14)');

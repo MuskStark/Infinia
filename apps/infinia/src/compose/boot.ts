@@ -1,4 +1,4 @@
-import type { SqliteStore } from '@infinia/v2-adapters'
+import type { StorePort } from '@infinia/v2-protocol'
 import type {
   McpServerService,
   MemoryService,
@@ -26,7 +26,9 @@ import { createSessionEventWriter } from './routes.js'
 
 /** Everything the boot chain reads, all built once in `compose.ts`. */
 export interface BootWiringDeps {
-  store: SqliteStore
+  /** The store, wrapped with the atomic counter at the composition root
+   * (specs/workflow R31〔2026-12-29 补 · 安全审查〕). */
+  store: StorePort
   logs: SessionLogService
   sessions: SessionService
   bus: InMemoryEventBus

@@ -243,6 +243,8 @@ const workflowZh = {
   'app.workflow.webhook.secret.url': '触发地址',
   'app.workflow.webhook.secret.secretLabel': '密钥',
   'app.workflow.webhook.secret.curlLabel': 'curl 示例',
+  'app.workflow.webhook.secret.timestamp': '<时间戳>',
+  'app.workflow.webhook.secret.eventId': '<事件 ID>',
   'app.workflow.webhook.secret.signature': '<签名>',
   'app.workflow.webhook.secret.saved': '我已保存',
 

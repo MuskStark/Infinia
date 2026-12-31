@@ -2,7 +2,7 @@
 // third_party/port-manifest.json); MODIFIED: trimmed port of upstream
 // `ModelList/ModelDrawer/EditModelDrawer.tsx` + `AddModelFormPanel.tsx` — the
 // drawer shell (right-side panel, 取消/保存 footer) and the form state /
-// submit flow are kept; upstream's autosave queue, pricing/classification/
+// submit flow are kept; upstream's autosave queue, classification and
 // endpoint controls and the multi-id batch add were dropped (specs/web
 // R67/R68: one 保存 submits the COMPLETE `models` map). Card C12 (R70
 // 〔2026-12-05 补〕) re-homed the R68 add mode onto the R51 add-model POST
@@ -11,16 +11,22 @@
 // `{id, …override}` to /providers/:id/models (409 duplicates stay inline
 // errors client-side); edit mode still PATCHes the complete map. The data
 // flow moved to the injected Api + onSaved cache callback; 恢复默认 re-homes
-// the retired collapsible's reset (R20/E26).
+// the retired collapsible's reset (R20/E26). R169 ④〔2026-12-26 补〕re-homes
+// upstream's price fields as the api-mode-only 价格区: two numeric legs with
+// the currency unit, catalog prefill as a suggestion (catalog-pricing.ts),
+// the pair/invalid inline errors, and `pricing` riding the same wholesale
+// save paths (clearing both legs removes the key).
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
+import { defaultCurrencyFor } from '../detail/billing.js'
 import type { Api } from '@infinia/v2-client'
 import type { Model, ModelOverride, Provider } from '@infinia/v2-protocol'
 import { Drawer, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle } from '@infinia/v2-ui'
 
 import { ACTION_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from '../../controls.js'
 import { withoutModelOverride } from './derived.js'
+import { catalogPrice, currencySymbol } from './catalog-pricing.js'
 import {
   buildOverride,
   hasErrors,
@@ -40,7 +46,9 @@ import {
   ModelIdField,
   ModelKindField,
   ModelLimitField,
+  ModelPricingField,
   ModelReasoningField,
+  parsePricingDraft,
 } from './fields.js'
 
 /** Which flow the drawer is open for; `null` = closed. */
@@ -96,12 +104,23 @@ export function ModelDrawer({
   onClose,
   onSaved,
 }: ModelDrawerProps): ReactNode {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const [form, setForm] = useState<ModelFormState>(ADD_FORM)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
+  // R169 ④: the two price leg drafts and whether they currently hold the
+  // catalog suggestion (whose hint disappears the moment the user edits).
+  const [pricingInput, setPricingInput] = useState('')
+  const [pricingOutput, setPricingOutput] = useState('')
+  const [pricingPrefilled, setPricingPrefilled] = useState(false)
   const open = target !== null
+
+  // The price section is an api-mode fact of the OWNING provider (R169 ④);
+  // its resting currency follows the UI language like the billing card's
+  // control does (R169 ③, 〔2026-12-26 修订〕).
+  const billingApi = provider.billingMode === 'api'
+  const currency = provider.currency ?? defaultCurrencyFor(i18n.language)
 
   // Every open rebuilds the draft from the target model (fresh values — the
   // override map may have changed since the last visit). While the drawer is
@@ -116,7 +135,25 @@ export function ModelDrawer({
     )
     setFailed(false)
     setSaving(false)
-  }, [target, provider.models])
+    // R169 ④ prefill: a saved price opens verbatim; otherwise the bundled
+    // catalog's price for this currency is a suggestion (hint on). No saved
+    // price and no catalog entry (or a non-api provider) → empty fields. The
+    // add mode opens with a blank id, so there is nothing to prefill from.
+    const targetId = target.mode === 'edit' ? target.model.id : null
+    const savedPricing = targetId !== null ? provider.models?.[targetId]?.pricing : undefined
+    if (billingApi && targetId !== null && savedPricing === undefined) {
+      const suggested = catalogPrice(targetId, currency)
+      if (suggested !== null) {
+        setPricingInput(String(suggested.input))
+        setPricingOutput(String(suggested.output))
+        setPricingPrefilled(true)
+        return
+      }
+    }
+    setPricingInput(savedPricing !== undefined ? String(savedPricing.input) : '')
+    setPricingOutput(savedPricing !== undefined ? String(savedPricing.output) : '')
+    setPricingPrefilled(false)
+  }, [target, provider.models, billingApi, currency])
 
   const editModel = target?.mode === 'edit' ? target.model : null
   const syncedIds = new Set(models.map((model) => model.id))
@@ -130,6 +167,9 @@ export function ModelDrawer({
     overriddenIds,
   })
   const effective = editModel !== null ? provider.effectiveModels?.[editModel.id] : undefined
+  const pricing = parsePricingDraft(pricingInput, pricingOutput)
+  const pricingError = pricing.kind === 'error' ? pricing : undefined
+  const unit = t('app.providers.models.drawer.pricing.unit', { symbol: currencySymbol(currency) })
 
   const patchModels = (nextModels: Record<string, ModelOverride>): void => {
     if (api === null || saving) return
@@ -174,13 +214,27 @@ export function ModelDrawer({
       })
   }
 
+  // R169 ④: the form's price legs fold into the entry the same wholesale way
+  // as every other field — valid legs ride as `pricing`, both legs cleared
+  // remove the key. Outside api mode the section is not rendered, so a saved
+  // price the form cannot display is carried over untouched, never dropped.
+  const withPricing = (override: ModelOverride): ModelOverride => {
+    if (!billingApi) {
+      const saved = editModel !== null ? provider.models?.[editModel.id]?.pricing : undefined
+      if (saved !== undefined) override.pricing = saved
+      return override
+    }
+    if (pricing.kind === 'valid') override.pricing = pricing.pricing
+    return override
+  }
+
   const save = (): void => {
-    if (api === null || saving || hasErrors(errors)) return
+    if (api === null || saving || hasErrors(errors) || pricingError !== undefined) return
     if (editModel === null) {
-      addModel(normalizeModelId(form.id), buildOverride(form))
+      addModel(normalizeModelId(form.id), withPricing(buildOverride(form)))
       return
     }
-    patchModels(withModelOverride(provider, editModel.id, buildOverride(form)))
+    patchModels(withModelOverride(provider, editModel.id, withPricing(buildOverride(form))))
   }
 
   // R20/E26 re-homed: delete the entry, PATCH the remaining complete map.
@@ -257,6 +311,38 @@ export function ModelDrawer({
               setForm((current) => ({ ...current, maxOutput }))
             }}
           />
+          {/* R169 ④: the 价格区 renders only under an api-mode provider —
+              never a greyed control. */}
+          {billingApi ? (
+            <div data-part="model-pricing" className="flex min-w-0 flex-col gap-1">
+              <ModelPricingField
+                leg="input"
+                value={pricingInput}
+                unit={unit}
+                error={pricingError?.input}
+                onChange={(value) => {
+                  setPricingInput(value)
+                  setPricingPrefilled(false)
+                }}
+              />
+              <ModelPricingField
+                leg="output"
+                value={pricingOutput}
+                unit={unit}
+                error={pricingError?.output}
+                onChange={(value) => {
+                  setPricingOutput(value)
+                  setPricingPrefilled(false)
+                }}
+              />
+              {/* R169 ④: the catalog suggestion's hint — gone once edited. */}
+              {pricingPrefilled ? (
+                <p data-part="model-pricing-hint" className="text-[length:var(--fs-12)] text-[color:var(--text-3)]">
+                  {t('app.providers.models.drawer.pricing.prefillHint')}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <ModelReasoningField
             value={form.reasoning}
             effective={
@@ -316,7 +402,7 @@ export function ModelDrawer({
               <button type="button" onClick={onClose} className={ACTION_BUTTON_CLASS}>
                 {t('app.providers.models.drawer.cancel')}
               </button>
-              <button type="button" disabled={api === null || saving || hasErrors(errors)} onClick={save} className={PRIMARY_BUTTON_CLASS}>
+              <button type="button" disabled={api === null || saving || hasErrors(errors) || pricingError !== undefined} onClick={save} className={PRIMARY_BUTTON_CLASS}>
                 {t('app.providers.models.drawer.save')}
               </button>
             </div>

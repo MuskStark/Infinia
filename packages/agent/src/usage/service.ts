@@ -12,6 +12,7 @@ import {
   type SessionProgress,
   type TokenTotals,
 } from './fold-types.js'
+import { indexCosts, withBreakdownCosts, withSummaryCosts, type PriceOf } from './cost.js'
 import { summarize, summarizeBreakdown } from './summarize.js'
 
 /**
@@ -315,16 +316,21 @@ export class UsageService {
    * Advances the incremental cache first — the first call after a restart
    * folds every frame not yet processed; when the scan budget runs out
    * mid-way the summary covers the logs folded so far and the next call
-   * resumes from the cached positions.
+   * resumes from the cached positions. `priceOf` (optional) adds the cost
+   * rows of S-15 R52〔2026-12-26 补〕; without it the response is tokens only.
    */
-  summary(query: UsageSummaryQuery = {}): Promise<UsageSummary> {
+  summary(query: UsageSummaryQuery = {}, priceOf?: PriceOf): Promise<UsageSummary> {
     const run = this.tail.then(async () => {
       const from = parseDayBound(query.from, 'from')
       const to = parseDayBound(query.to, 'to')
       if (from !== undefined && to !== undefined && from > to) {
         throw new UsageError('INVALID_QUERY', `'from' must not be after 'to'`, 'from')
       }
-      return summarize((await this.advance()).sessions, from, to)
+      const sessions = (await this.advance()).sessions
+      // 〔2026-12-26 补〕S-15 R52: with a price source the current prices
+      // are laid over the folded buckets at read time (usage/cost.ts).
+      if (priceOf === undefined) return summarize(sessions, from, to)
+      return withSummaryCosts(summarize(sessions, from, to), indexCosts(sessions, from, to, priceOf), priceOf)
     })
     this.tail = run.catch(() => {})
     return run
@@ -335,14 +341,16 @@ export class UsageService {
    * per-model totals and the per-session totals behind the usage page's
    * analysis and 本地智能体观测 cards (S-15 R41b).
    */
-  breakdown(query: UsageSummaryQuery = {}): Promise<UsageBreakdown> {
+  breakdown(query: UsageSummaryQuery = {}, priceOf?: PriceOf): Promise<UsageBreakdown> {
     const run = this.tail.then(async () => {
       const from = parseDayBound(query.from, 'from')
       const to = parseDayBound(query.to, 'to')
       if (from !== undefined && to !== undefined && from > to) {
         throw new UsageError('INVALID_QUERY', `'from' must not be after 'to'`, 'from')
       }
-      return summarizeBreakdown((await this.advance()).sessions, from, to)
+      const sessions = (await this.advance()).sessions
+      if (priceOf === undefined) return summarizeBreakdown(sessions, from, to)
+      return withBreakdownCosts(summarizeBreakdown(sessions, from, to), indexCosts(sessions, from, to, priceOf), priceOf)
     })
     this.tail = run.catch(() => {})
     return run

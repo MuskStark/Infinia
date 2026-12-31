@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { FakeExecPort, FakeFsPort, FakeHttpPort, FakeLogger, FakeStorePort } from '@infinia/v2-protocol'
 
-import type { Effect } from '@infinia/v2-protocol'
+import type { CostAmount, Effect } from '@infinia/v2-protocol'
 import type { ToolContext } from '../types.js'
 import type { SubagentRunInput, SubagentRunResult, SubagentRunner, SubagentToolInfo } from './runner.js'
 import {
@@ -77,13 +77,14 @@ function makeContext(signal: AbortSignal = new AbortController().signal): ToolCo
   }
 }
 
-function okResult(text = 'done', sessionId = 's_c', modelId?: string): SubagentRunResult {
+function okResult(text = 'done', sessionId = 's_c', modelId?: string, cost?: CostAmount | null): SubagentRunResult {
   return {
     ok: true,
     text,
     sessionId,
     usage: { inputTokens: 10, outputTokens: 5 },
     ...(modelId !== undefined ? { modelId } : {}),
+    ...(cost === undefined ? {} : { cost }),
   }
 }
 
@@ -175,6 +176,23 @@ describe('task (specs/subagents/SPEC.md 示例)', () => {
     expect(output).toEqual({ text: 'done\nchild session: s_c', sessionId: 's_c' })
     expect(tool.target?.(parsed)).toBe('调研')
     expect(tool.summarize?.(output)).toContain('s_c')
+  })
+
+  // R17〔2026-12-26 补〕E21: the child's effective model and cost ride the output.
+  it('E21: the output carries the child model and its cost, keeping an explicit null', async () => {
+    const cost: CostAmount = { amount: 5, currency: 'CNY' }
+    const priced = new FakeRunner(CATALOG, [okResult('done', 's_c', 'm-b', cost)])
+    const free = new FakeRunner(CATALOG, [okResult('done', 's_c', 'm-b', null)])
+    const bare = new FakeRunner(CATALOG, [okResult('done', 's_c')])
+
+    const parsed = taskInputSchema.parse({ prompt: '…' })
+    const pricedOutput = (await createSubagentTool(priced).execute(parsed, makeContext())) as { ok: true; output: Record<string, unknown> }
+    const freeOutput = (await createSubagentTool(free).execute(parsed, makeContext())) as { ok: true; output: Record<string, unknown> }
+    const bareOutput = (await createSubagentTool(bare).execute(parsed, makeContext())) as { ok: true; output: Record<string, unknown> }
+
+    expect(pricedOutput.output).toEqual({ text: 'done\nchild session: s_c', sessionId: 's_c', model: 'm-b', cost })
+    expect(freeOutput.output).toEqual({ text: 'done\nchild session: s_c', sessionId: 's_c', model: 'm-b', cost: null })
+    expect(bareOutput.output).toEqual({ text: 'done\nchild session: s_c', sessionId: 's_c' })
   })
 
   // 〔2026-12-13 · S-10 R22〕the child's spend rides `ctx.reportUsage` when

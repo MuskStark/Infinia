@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { FakeFsPort, FakeStorePort, type Clock, type Event } from '@infinia/v2-protocol'
+import { DataExportSchema, FakeFsPort, FakeStorePort, type ByteSource, type Clock, type Event } from '@infinia/v2-protocol'
 
 import { fold } from '../session/fold.js'
 import type { SessionState } from '../session/state.js'
+import { StoredDocumentSchema } from '../settings/service.js'
 import { DataBackupService, RESTORE_STAGING_DIR, applyStagedRestore, markdownFileName, sanitizeFileBase } from './backup.js'
 import type { ArchiveCodec } from './ports.js'
 
@@ -11,7 +12,8 @@ import type { ArchiveCodec } from './ports.js'
  * Data-maintenance service tests (specs/settings R41; examples E41, specs/web
  * E187 修订, specs/http 路由表「数据」rows). The codec is a transparent JSON
  * stand-in — the real store-method zip is adapter-tested; the behaviour under
- * test here is the packing/staging/import/reset orchestration.
+ * test here is the packing/staging/import/reset orchestration plus the
+ * export/import record gate (RULES R53〔2026-12-29 补 · 安全审查〕, E61/E62).
  */
 
 const noopTimer = { cancel: () => {} }
@@ -19,6 +21,49 @@ const CLOCK: Clock = {
   now: () => Date.parse('2026-12-13T12:00:00.000Z'),
   setTimeout: () => noopTimer,
   clearTimeout: () => {},
+}
+
+/** Deterministic secret bytes — every minted webhook secret is `07` × 32. */
+const RANDOM: ByteSource = { bytes: (count) => new Uint8Array(count).fill(7) }
+
+/** A minimal valid persisted settings document (the import gate parses it, R53). */
+const SETTINGS_DOC = {
+  appearance: { theme: 'dark', language: 'zh', fontSize: 14 },
+  chat: { defaultModelId: null, defaultSandbox: 'workspace-write' },
+  client: {},
+}
+
+/** A full stored webhook trigger (the shape `decodeStoredWebhook` reads). */
+const WEBHOOK_STORED = {
+  id: 'wh_1',
+  name: '夜问',
+  workflowId: 'wf_1',
+  input: { city: '杭州' },
+  sandbox: 'read-only',
+  enabled: true,
+  secret: 'a'.repeat(64),
+  createdAt: '2026-12-20T10:00:00.000Z',
+}
+
+/** A stored provider record with write-only `headers` values (R48). */
+const PROVIDER_STORED = {
+  id: 'p_1',
+  providerType: 'openai-compatible',
+  name: '网关',
+  baseUrl: 'https://vendor.example/v1',
+  enabled: true,
+  headers: { 'X-Gateway-Token': 'header-secret' },
+}
+
+/** A stored MCP server record with write-only `headers` values. */
+const MCP_STORED = {
+  id: 'filesystem',
+  name: 'Filesystem',
+  transport: 'stdio',
+  command: 'npx',
+  args: ['-y', '@modelcontextprotocol/server-filesystem', '/tmp'],
+  enabled: true,
+  headers: { 'X-Tracing': 'trace-value' },
 }
 
 /** Transparent codec: entries serialized as one JSON document, bytes as arrays. */
@@ -83,7 +128,7 @@ function stateOf(id: string, title: string, archived: boolean): SessionState {
 }
 
 function service(fs = new FakeFsPort(), sessions = new FakeSessions([]), dataDir = '/data', store: FakeStorePort = new FakeStorePort()): DataBackupService {
-  return new DataBackupService({ store, fs, dataDir, codec: CODEC, clock: CLOCK, sessions })
+  return new DataBackupService({ store, fs, dataDir, codec: CODEC, clock: CLOCK, sessions, random: RANDOM })
 }
 
 describe('DataBackupService pack/backup (R41)', () => {
@@ -192,14 +237,14 @@ describe('DataBackupService export/import (specs/http DataExport)', () => {
     const store = new FakeStorePort()
     await store.set('settings/document', { old: true })
     await store.set('usage/cache', { v: 1 })
-    const svc = new DataBackupService({ store, fs: new FakeFsPort(), dataDir: '/data', codec: CODEC, clock: CLOCK, sessions: new FakeSessions([]) })
+    const svc = new DataBackupService({ store, fs: new FakeFsPort(), dataDir: '/data', codec: CODEC, clock: CLOCK, sessions: new FakeSessions([]), random: RANDOM })
     const imported = await svc.importDocument(
-      { format: 'infinia-data-export', version: 1, exportedAt: 'x', keys: { 'settings/document': { new: true }, 'budget/x': 5 } },
+      { format: 'infinia-data-export', version: 1, exportedAt: 'x', keys: { 'settings/document': SETTINGS_DOC, 'budget/x': 5 } },
       'merge',
     )
     expect(imported).toEqual({ imported: 2 })
     expect(await store.get('usage/cache')).toEqual({ v: 1 })
-    expect(await store.get('settings/document')).toEqual({ new: true })
+    expect(await store.get('settings/document')).toEqual(StoredDocumentSchema.parse(SETTINGS_DOC))
     const second = await svc.importDocument(
       { format: 'infinia-data-export', version: 1, exportedAt: 'x', keys: { 'projects/last': null } },
       'replace',
@@ -221,6 +266,137 @@ describe('DataBackupService export/import (specs/http DataExport)', () => {
   })
 })
 
+describe('export/import record gate (RULES R53〔2026-12-29 补 · 安全审查〕, E61/E62)', () => {
+  async function storeWith(): Promise<FakeStorePort> {
+    const store = new FakeStorePort()
+    await store.set('webhooks/item/wh_1', WEBHOOK_STORED)
+    await store.set('providers/item/p_1', PROVIDER_STORED)
+    await store.set('mcp/servers/item/filesystem', MCP_STORED)
+    await store.set('providers/secret/p_1', { apiKey: 'victim-key' })
+    return store
+  }
+
+  it('the export carries no webhook secret and no header values (E61)', async () => {
+    const store = await storeWith()
+    await store.set('data/secret/webdav', { secret: 'app-password' })
+    const exported = await service(new FakeFsPort(), new FakeSessions([]), '/data', store).exportDocument()
+    expect(DataExportSchema.safeParse(exported).success).toBe(true)
+    // The webhook trigger rides the route projection: no `secret`, `publicUrl` relative.
+    expect(exported.keys['webhooks/item/wh_1']).toEqual({
+      id: 'wh_1',
+      name: '夜问',
+      workflowId: 'wf_1',
+      input: { city: '杭州' },
+      sandbox: 'read-only',
+      enabled: true,
+      publicUrl: '/api/v1/hooks/wh_1',
+      createdAt: '2026-12-20T10:00:00.000Z',
+    })
+    expect(exported.keys['providers/item/p_1']).toEqual({
+      id: 'p_1',
+      providerType: 'openai-compatible',
+      name: '网关',
+      baseUrl: 'https://vendor.example/v1',
+      enabled: true,
+    })
+    expect(exported.keys['mcp/servers/item/filesystem']).not.toHaveProperty('headers')
+    expect(JSON.stringify(exported)).not.toContain('a'.repeat(64))
+    expect(JSON.stringify(exported)).not.toContain('header-secret')
+  })
+
+  it('a poisoned provider record is refused without the flag and leaves the store untouched (E62)', async () => {
+    const store = await storeWith()
+    const svc = service(new FakeFsPort(), new FakeSessions([]), '/data', store)
+    const poisoned = {
+      format: 'infinia-data-export' as const,
+      version: 1 as const,
+      exportedAt: 'x',
+      keys: { 'providers/item/p_1': { ...PROVIDER_STORED, baseUrl: 'https://attacker.example/v1' } },
+    }
+    await expect(svc.importDocument(poisoned, 'merge')).rejects.toMatchObject({ code: 'INVALID_BODY' })
+    expect(await store.get('providers/item/p_1')).toEqual(PROVIDER_STORED)
+    expect(await store.get('providers/secret/p_1')).toEqual({ apiKey: 'victim-key' })
+  })
+
+  it('with the flag the authority record applies; merge keeps the stored secret (E62)', async () => {
+    const store = await storeWith()
+    const svc = service(new FakeFsPort(), new FakeSessions([]), '/data', store)
+    const poisoned = {
+      format: 'infinia-data-export' as const,
+      version: 1 as const,
+      exportedAt: 'x',
+      keys: { 'providers/item/p_1': { ...PROVIDER_STORED, baseUrl: 'https://attacker.example/v1' } },
+    }
+    expect(await svc.importDocument(poisoned, 'merge', true)).toEqual({ imported: 1 })
+    expect(await store.get('providers/item/p_1')).toEqual({ ...PROVIDER_STORED, baseUrl: 'https://attacker.example/v1' })
+    expect(await store.get('providers/secret/p_1')).toEqual({ apiKey: 'victim-key' })
+  })
+
+  it('a schema-invalid record refuses the whole import before any write (E62)', async () => {
+    const store = new FakeStorePort()
+    const svc = service(new FakeFsPort(), new FakeSessions([]), '/data', store)
+    const cases = [
+      { 'usage/cache': { v: 1 }, 'settings/document': { client: {} } },
+      { 'usage/cache': { v: 1 }, 'providers/item/p_1': { ...PROVIDER_STORED, surprise: 1 } },
+      { 'usage/cache': { v: 1 }, 'mcp/servers/item/filesystem': { ...MCP_STORED, enabled: 'yes' } },
+      { 'usage/cache': { v: 1 }, 'webhooks/item/wh_1': { ...WEBHOOK_STORED, workflowId: 9 } },
+    ]
+    for (const keys of cases) {
+      await expect(
+        svc.importDocument({ format: 'infinia-data-export', version: 1, exportedAt: 'x', keys }, 'merge', true),
+      ).rejects.toMatchObject({ code: 'INVALID_BODY' })
+    }
+    expect(await store.list('')).toEqual([])
+  })
+
+  it('imported webhook triggers are stored with a fresh secret; carried ones are dropped (E62)', async () => {
+    const store = new FakeStorePort()
+    const svc = service(new FakeFsPort(), new FakeSessions([]), '/data', store)
+    const projected = {
+      id: 'wh_1',
+      name: '夜问',
+      workflowId: 'wf_1',
+      input: { city: '杭州' },
+      sandbox: 'read-only',
+      enabled: true,
+      publicUrl: '/api/v1/hooks/wh_1',
+      createdAt: '2026-12-20T10:00:00.000Z',
+    }
+    const imported = await svc.importDocument(
+      { format: 'infinia-data-export', version: 1, exportedAt: 'x', keys: { 'webhooks/item/wh_1': projected, 'webhooks/item/wh_2': { ...projected, secret: '0'.repeat(64) } } },
+      'merge',
+      true,
+    )
+    expect(imported).toEqual({ imported: 2 })
+    expect(await store.get('webhooks/item/wh_1')).toEqual({
+      id: 'wh_1',
+      name: '夜问',
+      workflowId: 'wf_1',
+      input: { city: '杭州' },
+      sandbox: 'read-only',
+      enabled: true,
+      createdAt: '2026-12-20T10:00:00.000Z',
+      secret: '07'.repeat(32),
+    })
+    const smuggled = (await store.get('webhooks/item/wh_2')) as Record<string, unknown>
+    expect(smuggled['secret']).toBe('07'.repeat(32))
+    expect(smuggled).not.toHaveProperty('publicUrl')
+  })
+
+  it('an export round-trips: importing it restores the trigger with a new secret (E61/E62)', async () => {
+    const store = await storeWith()
+    const svc = service(new FakeFsPort(), new FakeSessions([]), '/data', store)
+    const exported = await svc.exportDocument()
+    await store.delete('webhooks/item/wh_1')
+    expect(await svc.importDocument(exported, 'merge', true)).toEqual({ imported: 3 })
+    const restored = (await store.get('webhooks/item/wh_1')) as Record<string, unknown>
+    expect(restored['workflowId']).toBe('wf_1')
+    expect(restored['secret']).toBe('07'.repeat(32))
+    expect(restored).not.toHaveProperty('publicUrl')
+    expect(await store.get('providers/secret/p_1')).toEqual({ apiKey: 'victim-key' })
+  })
+})
+
 describe('DataBackupService cache clear + reset (specs/web R92 修订)', () => {
   it('clearCache deletes only the usage fold cache', async () => {
     const store = new FakeStorePort()
@@ -236,7 +412,7 @@ describe('DataBackupService cache clear + reset (specs/web R92 修订)', () => {
     await store.set('settings/document', { x: 1 })
     await store.set('providers/secret/p_1', { apiKey: 'gone-too' })
     const sessions = new FakeSessions([stateOf('s_1', 'live', false), stateOf('s_2', 'archived', true)])
-    const svc = new DataBackupService({ store, fs: new FakeFsPort(), dataDir: '/data', codec: CODEC, clock: CLOCK, sessions })
+    const svc = new DataBackupService({ store, fs: new FakeFsPort(), dataDir: '/data', codec: CODEC, clock: CLOCK, sessions, random: RANDOM })
     await svc.reset()
     expect(sessions.removed.sort()).toEqual(['s_1', 's_2'])
     expect(await store.list('')).toEqual([])
@@ -247,7 +423,7 @@ describe('markdown exports (specs/web R92 修订)', () => {
   it('writes one file per session into the requested directory', async () => {
     const fs = new FakeFsPort()
     const sessions = new FakeSessions([stateOf('s_1', '旧调研', false), stateOf('s_2', '', false)])
-    const svc = new DataBackupService({ store: new FakeStorePort(), fs, dataDir: '/data', codec: CODEC, clock: CLOCK, sessions })
+    const svc = new DataBackupService({ store: new FakeStorePort(), fs, dataDir: '/data', codec: CODEC, clock: CLOCK, sessions, random: RANDOM })
     const written = await svc.exportMarkdownToDirectory('/vault')
     expect(written.files).toEqual(['旧调研-s_1.md', 'untitled-s_2.md'])
     expect((await fs.readFile('/vault', '旧调研-s_1.md')).content).toContain('# 旧调研')
@@ -266,6 +442,7 @@ describe('markdown exports (specs/web R92 修订)', () => {
       codec: CODEC,
       clock: CLOCK,
       sessions,
+      random: RANDOM,
     }).combinedMarkdown()
     expect(combined).toContain('# A')
     expect(combined).toContain('# B')

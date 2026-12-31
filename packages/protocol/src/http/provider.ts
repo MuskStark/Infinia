@@ -26,6 +26,13 @@ export const ModelKinds = ['chat', 'embedding', 'image', 'audio', 'rerank'] as c
 export const ModelKindSchema = z.enum(ModelKinds)
 export type ModelKind = (typeof ModelKinds)[number]
 
+/** R29: price per 1M tokens — both legs non-negative finite numbers. */
+export const ModelPricingSchema = z.strictObject({
+  input: z.number().finite().nonnegative(),
+  output: z.number().finite().nonnegative(),
+})
+export type ModelPricing = z.infer<typeof ModelPricingSchema>
+
 /**
  * Per-model personal override (S-06 R22〔2026-12-04 补〕; HTTP contract S-15
  * R43): sparse facts a user pins on one provider's model. Every field is
@@ -49,8 +56,79 @@ export const ModelOverrideSchema = z.strictObject({
   enabled: z.boolean().optional(),
   /** R48/R25: the effective kind is override ?? catalog capability ?? chat. */
   kind: ModelKindSchema.optional(),
+  /**
+   * S-06 R29〔2026-12-26 补〕: the price per 1M tokens the user saved for
+   * this model. Only a saved price counts — the bundled catalog's price
+   * data is a UI prefill suggestion, never an effective fact.
+   */
+  pricing: ModelPricingSchema.optional(),
 })
 export type ModelOverride = z.infer<typeof ModelOverrideSchema>
+
+/**
+ * S-06 R29〔2026-12-26 补〕: how a provider's usage is costed. `free` and
+ * `subscription` are zero-cost (never "unpriced"); `api` costs each model
+ * by its own saved `pricing`.
+ */
+export const BillingModes = ['free', 'subscription', 'api'] as const
+export const BillingModeSchema = z.enum(BillingModes)
+export type BillingMode = (typeof BillingModes)[number]
+
+/** R29: the currency of every price a provider carries. */
+export const Currencies = ['USD', 'CNY'] as const
+export const CurrencySchema = z.enum(Currencies)
+export type Currency = (typeof Currencies)[number]
+
+/** S-15 R52〔2026-12-26 补〕: one cost figure in one currency. */
+export const CostAmountSchema = z.strictObject({
+  amount: z.number().finite().nonnegative(),
+  currency: CurrencySchema,
+})
+export type CostAmount = z.infer<typeof CostAmountSchema>
+
+/**
+ * S-15 R52: token usage that no price could be applied to — a model of an
+ * `api` provider without a saved price, or a model nobody can map to a
+ * provider (the `default` bucket). Reported apart, never folded into 0.
+ */
+export const UnpricedTokensSchema = z.strictObject({
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  requests: z.number().int().nonnegative(),
+})
+export type UnpricedTokens = z.infer<typeof UnpricedTokensSchema>
+
+/** `round₆` of S-06 R29: half-up to six decimal places, no float tails. */
+export function round6(value: number): number {
+  return Math.round(value * 1_000_000) / 1_000_000
+}
+
+/**
+ * S-06 R29 `costOf`: token usage priced at `pricing` per 1M tokens, in
+ * `currency`. Cached and reasoning tokens are breakdowns of the totals and
+ * are not priced apart. A pure function shared by the server (usage) and
+ * the client (chat readouts).
+ */
+export function costOf(
+  usage: { readonly inputTokens: number; readonly outputTokens: number },
+  pricing: ModelPricing,
+  currency: Currency,
+): CostAmount {
+  const amount =
+    (usage.inputTokens / 1_000_000) * pricing.input + (usage.outputTokens / 1_000_000) * pricing.output
+  return { amount: round6(amount), currency }
+}
+
+/**
+ * S-15 R52〔2026-12-26 补〕: what a model costs today. `zero` — a `free`
+ * or `subscription` provider, counted nowhere; `priced` — an `api`
+ * provider with a saved price; `unpriced` — an `api` model without a price,
+ * the `default` bucket, or a model no provider maps to (never a 0 cost).
+ */
+export type PriceFact = { kind: 'zero' } | { kind: 'priced'; pricing: ModelPricing; currency: Currency } | { kind: 'unpriced' }
+
+/** S-15 R52: the read-only price lookup the usage reads are costed with. */
+export type PriceOf = (modelId: string) => PriceFact
 
 /** Effective facts summary for one overridden model id (R22/R43). */
 export const EffectiveModelFactsSchema = z.strictObject({
@@ -77,6 +155,12 @@ export const ProviderSchema = z.strictObject({
    * (same guarantee as the R23 apiKey rule); `length` is the header count.
    */
   headerNames: z.array(z.string()).optional(),
+  /**
+   * S-06 R29〔2026-12-26 补〕: absent (or a legacy record) reads as `free`.
+   * `currency` is required once the effective mode is `api` (S-15 R52).
+   */
+  billingMode: BillingModeSchema.optional(),
+  currency: CurrencySchema.optional(),
   /** Sparse per-model overrides (R22); absent = no overrides. */
   models: z.record(z.string(), ModelOverrideSchema).optional(),
   /** Derived facts for every overridden id (R43); `{}` when none are set. */
@@ -112,6 +196,8 @@ export const ModelSchema = z.strictObject({
    * view derives from the override). Synced entries never carry the field.
    */
   custom: z.boolean().optional(),
+  /** S-06 R29〔2026-12-26 补〕: the effective saved price; absent = unpriced. */
+  pricing: ModelPricingSchema.optional(),
 })
 export type Model = z.infer<typeof ModelSchema>
 
@@ -218,6 +304,9 @@ export const CreateProviderBodySchema = z.strictObject({
    * `headerNames` only; values never appear in any response or log.
    */
   headers: z.record(z.string(), z.string()).optional(),
+  /** S-06 R29〔2026-12-26 补〕: absent = `free`; `currency` required with `api`. */
+  billingMode: BillingModeSchema.optional(),
+  currency: CurrencySchema.optional(),
 })
 export type CreateProviderBody = z.infer<typeof CreateProviderBodySchema>
 
@@ -235,5 +324,8 @@ export const UpdateProviderBodySchema = z.strictObject({
   enabled: z.boolean().optional(),
   presetId: z.string().nullable().optional(),
   headers: z.record(z.string(), z.string()).optional(),
+  /** S-06 R29: absent keeps the stored value; `api` needs a stored `currency`. */
+  billingMode: BillingModeSchema.optional(),
+  currency: CurrencySchema.optional(),
 })
 export type UpdateProviderBody = z.infer<typeof UpdateProviderBodySchema>

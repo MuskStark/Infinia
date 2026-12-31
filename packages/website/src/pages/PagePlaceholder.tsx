@@ -4,14 +4,14 @@ import { useI18n, type Messages } from '../i18n/index.js'
 import { useDocumentTitle } from '../lib/router.js'
 
 /**
- * The shell every content page starts from: the offset under the fixed
- * header, the site container and the document title. A page whose card has
+ * The shell every content page starts from: the site container, a top
+ * cushion under the sticky header, and the document title. A page whose card has
  * not landed yet renders only this.
  */
 export function PageShell({ titleKey, children }: { titleKey: keyof Messages; children?: ReactNode }) {
   const { t } = useI18n()
   useDocumentTitle(t(titleKey))
-  return <div className="site-container pt-[72px]">{children}</div>
+  return <div className="site-container pt-16">{children}</div>
 }
 
 /** Stands in for a page until its card replaces the body. */

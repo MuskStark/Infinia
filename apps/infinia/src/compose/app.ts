@@ -14,6 +14,12 @@ type Present<Key extends keyof RouteDeps> = Exclude<RouteDeps[Key], undefined>
 export interface ComposedAppInput {
   token: string
   version: string
+  /**
+   * 〔2026-12-30 补 · 安全审查，specs/http RULES R54〕desktop launch nonce
+   * (`INFINIA_LAUNCH_NONCE`); when set the exempt health answer carries the
+   * launch proof the desktop supervisor verifies (specs/desktop R2).
+   */
+  launchNonce?: string
   extraOrigins: string[]
   /** A loopback bind; `false` only for a confirmed remote one (API-only). */
   local: boolean
@@ -27,6 +33,8 @@ export interface ComposedAppInput {
   listings: Present<'logs'>
   updates: Present<'updates'>
   usage: Present<'usage'>
+  /** 〔2026-12-26 补〕S-15 R52: the current model prices behind the usage reads. */
+  usagePricing: Present<'usagePricing'>
   accountService: Present<'account'>['account']
   catalog: Present<'store'>['catalog']
   pluginStore: Present<'store'>['store']
@@ -43,6 +51,7 @@ export function createComposedApp(input: ComposedAppInput): FastifyInstance {
   const hardened = serverAppOptions({
     token: input.token,
     version: input.version,
+    ...(input.launchNonce === undefined ? {} : { launchNonce: input.launchNonce }),
     extraOrigins: input.extraOrigins,
     replay: createLogReplay(input.logs, input.bus),
     replayTruncated: replayTruncated(input.bus),
@@ -72,6 +81,7 @@ export function createComposedApp(input: ComposedAppInput): FastifyInstance {
     logs: input.listings,
     updates: input.updates,
     usage: input.usage,
+    usagePricing: input.usagePricing,
     tasks: routeDeps.tasks,
     ...(routeDeps.translate === undefined ? {} : { translate: routeDeps.translate }),
     // Card W-A (specs/http R47/R48): the suggestion seam and the preview fold

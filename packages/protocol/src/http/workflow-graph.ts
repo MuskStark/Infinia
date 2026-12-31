@@ -18,6 +18,15 @@ export const WORKFLOW_GRAPH_KIND = 'infinia-workflow'
 /** The only supported graph spec version; older documents are rejected. */
 export const WORKFLOW_GRAPH_SPEC_VERSION = 1
 
+/**
+ * Graph size caps (S-10 R1〔2026-12-29 补 · 安全审查〕, R30): the schema
+ * rejects oversized graphs with a 400 before they ever reach the compiler,
+ * whose reference checks are quadratic in the worst case. Stored graphs that
+ * predate the caps surface the `GRAPH_TOO_LARGE` compile diagnostic instead.
+ */
+export const WORKFLOW_GRAPH_MAX_NODES = 500
+export const WORKFLOW_GRAPH_MAX_EDGES = 1000
+
 const NODE_ID = /^[a-z][a-z0-9-]{0,63}$/
 const FIELD_ID = /^[a-z][a-z0-9_]{0,63}$/
 
@@ -181,10 +190,10 @@ export const WorkflowGraphEdgeSchema = z.strictObject({
 })
 export type WorkflowGraphEdge = z.output<typeof WorkflowGraphEdgeSchema>
 
-/** `Workflow.graph` (S-10 §接口 图模型): `{ nodes: Node[], edges: Edge[] }`. */
+/** `Workflow.graph` (S-10 §接口 图模型): `{ nodes: Node[], edges: Edge[] }`, size-capped (R30). */
 export const WorkflowGraphSchema = z.strictObject({
-  nodes: z.array(WorkflowGraphNodeSchema),
-  edges: z.array(WorkflowGraphEdgeSchema),
+  nodes: z.array(WorkflowGraphNodeSchema).max(WORKFLOW_GRAPH_MAX_NODES),
+  edges: z.array(WorkflowGraphEdgeSchema).max(WORKFLOW_GRAPH_MAX_EDGES),
 })
 export type WorkflowGraph = z.output<typeof WorkflowGraphSchema>
 

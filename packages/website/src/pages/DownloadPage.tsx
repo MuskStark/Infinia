@@ -58,7 +58,7 @@ export default function DownloadPage() {
   const others = release?.assets.filter((candidate) => candidate.platform !== selected) ?? []
 
   return (
-    <div className="site-container pt-[72px]">
+    <div className="site-container">
       <div className="flex flex-col items-center py-16 text-center md:py-24">
         <h1 className="text-balance text-[32px] font-bold leading-none text-[color:var(--text)] md:text-[48px]">
           {release !== null ? `${t('site.name')} ${release.version}` : t('site.name')}

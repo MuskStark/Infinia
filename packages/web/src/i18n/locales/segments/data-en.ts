@@ -126,6 +126,9 @@ const dataEn = {
   'app.settings.data.importHint': 'Choose a data file exported from another app.',
   'app.settings.data.importMode': 'Import mode',
   'app.settings.data.importModeHint': 'Merge keeps your current data; replace clears it before importing.',
+  'app.settings.data.importMergeMessage':
+    'Provider, MCP server and webhook trigger records in the file will replace your current ones. Only import files you trust.',
+  'app.settings.data.importMergeTitle': 'Apply the import?',
   'app.settings.data.importReplaceMessage': 'Your current data is cleared and replaced by the imported file. This cannot be undone.',
   'app.settings.data.importReplaceTitle': 'Replace with the import?',
   'app.settings.data.localBackupHint': 'Back up to a folder on this computer.',

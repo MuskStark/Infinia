@@ -6,6 +6,7 @@ import {
   BackendSupervisor,
   buildBackendCommand,
   generateBackendToken,
+  launchHealthProof,
   probeFreePort,
   type BackendChild,
   type BackendStateEvent,
@@ -59,6 +60,7 @@ describe('buildBackendCommand', () => {
     const command = buildBackendCommand(
       { entryPath: '/opt/infinia/cli.js', web: true },
       'a'.repeat(64),
+      '1'.repeat(32),
       DEFAULT_BACKEND_PORT,
       {},
     )
@@ -71,6 +73,9 @@ describe('buildBackendCommand', () => {
       '--web',
     ])
     expect(command.env.INFINIA_TOKEN).toBe('a'.repeat(64))
+    // R1 〔2026-12-30 补 · 安全审查〕: the per-launch health-proof nonce rides
+    // alongside the token and the port.
+    expect(command.env.INFINIA_LAUNCH_NONCE).toBe('1'.repeat(32))
     expect(command.env.INFINIA_PORT).toBe(String(DEFAULT_BACKEND_PORT))
     expect(command.env.ELECTRON_RUN_AS_NODE).toBe('1')
   })
@@ -79,6 +84,7 @@ describe('buildBackendCommand', () => {
     const command = buildBackendCommand(
       { entryPath: '/opt/infinia/cli.js', port: 53123, dataDir: '/tmp/infinia-data' },
       'b'.repeat(64),
+      '2'.repeat(32),
       53123,
       {},
     )
@@ -97,6 +103,7 @@ describe('buildBackendCommand', () => {
     const command = buildBackendCommand(
       { entryPath: '/opt/infinia/cli.js', web: true, inspectPort: 9230 },
       'd'.repeat(64),
+      '3'.repeat(32),
       DEFAULT_BACKEND_PORT,
       {},
     )
@@ -109,6 +116,7 @@ describe('buildBackendCommand', () => {
     const command = buildBackendCommand(
       { entryPath: '/opt/infinia/cli.js' },
       'c'.repeat(64),
+      '4'.repeat(32),
       24058,
       { PATH: '/bin', HOME: '/home/dev' },
     )
@@ -118,7 +126,7 @@ describe('buildBackendCommand', () => {
   })
 
   it('never passes --workspace (R1)', () => {
-    const command = buildBackendCommand({ entryPath: '/x' }, 'd'.repeat(64), 1, {})
+    const command = buildBackendCommand({ entryPath: '/x' }, 'd'.repeat(64), '5'.repeat(32), 1, {})
     expect(command.args.some((arg) => arg.includes('workspace'))).toBe(false)
   })
 
@@ -131,6 +139,7 @@ describe('buildBackendCommand', () => {
         webDir: '/opt/Infinia/resources/infinia-host/web/dist',
       },
       'f'.repeat(64),
+      '6'.repeat(32),
       24058,
       {},
     )
@@ -139,7 +148,7 @@ describe('buildBackendCommand', () => {
   })
 
   it('omits the pipe and web dir env when the updater is disabled', () => {
-    const command = buildBackendCommand({ entryPath: '/x' }, 'e'.repeat(64), 1, {})
+    const command = buildBackendCommand({ entryPath: '/x' }, 'e'.repeat(64), '7'.repeat(32), 1, {})
     expect(command.env.INFINIA_DESKTOP_PIPE).toBeUndefined()
     expect(command.env.INFINIA_WEB_DIR).toBeUndefined()
   })
@@ -200,17 +209,30 @@ describe('BackendSupervisor', () => {
 
   function makeSupervisor(
     children: FakeChild[],
-    fetchHealth: (url: string) => Promise<{ status: number }>,
-    overrides: { token?: string; port?: number } = {},
+    fetchHealth: (url: string) => Promise<{ status: number; body?: unknown }>,
+    overrides: { token?: string; nonce?: string; port?: number } = {},
   ): { supervisor: BackendSupervisor; events: BackendStateEvent[]; calls: SpawnCall[] } {
     const child = children.shift()
     const { calls, spawn } = recorderSpawn(child !== undefined ? [child] : [])
     const events: BackendStateEvent[] = []
+    const token = overrides.token ?? 'c'.repeat(64)
+    const nonce = overrides.nonce ?? 'b'.repeat(32)
+    const proof = launchHealthProof(token, nonce)
     const supervisor = new BackendSupervisor({
       launch: { entryPath: '/opt/infinia/cli.js', web: true },
       spawn,
-      fetchHealth,
-      generateToken: () => overrides.token ?? 'c'.repeat(64),
+      fetchHealth: async (url) => {
+        const response = await fetchHealth(url)
+        // Our child always answers a 200 with the launch proof of this launch
+        // (R2 〔2026-12-30 补 · 安全审查〕). Impostor-style answers in the
+        // proof tests return an explicit body and therefore bypass this.
+        if (response.status === 200 && response.body === undefined) {
+          return { status: 200, body: { launchProof: proof } }
+        }
+        return response
+      },
+      generateToken: () => token,
+      generateNonce: () => nonce,
       probePort: async () => overrides.port ?? DEFAULT_BACKEND_PORT,
     })
     supervisor.onState((event) => events.push(event))
@@ -241,6 +263,7 @@ describe('BackendSupervisor', () => {
       '--web',
     ])
     expect(calls[0]?.env.INFINIA_TOKEN).toBe('c'.repeat(64))
+    expect(calls[0]?.env.INFINIA_LAUNCH_NONCE).toBe('b'.repeat(32))
     expect(calls[0]?.env.INFINIA_PORT).toBe(String(DEFAULT_BACKEND_PORT))
     expect(calls[0]?.env.ELECTRON_RUN_AS_NODE).toBe('1')
   })
@@ -334,6 +357,7 @@ describe('BackendSupervisor', () => {
     const children = [first, second]
     const events: BackendStateEvent[] = []
     const tokens = ['e'.repeat(64), 'f'.repeat(64)]
+    const launchNonce = 'n'.repeat(32)
     let tokenIndex = 0
     const supervisor = new BackendSupervisor({
       launch: { entryPath: '/opt/infinia/cli.js' },
@@ -342,12 +366,16 @@ describe('BackendSupervisor', () => {
         calls.push({ command, args, env })
         return child
       },
-      fetchHealth: async () => ({ status: 200 }),
+      fetchHealth: async () => ({
+        status: 200,
+        body: { launchProof: launchHealthProof(tokens[Math.min(tokenIndex - 1, 1)] ?? '0'.repeat(64), launchNonce) },
+      }),
       generateToken: () => {
         const token = tokens[tokenIndex]
         tokenIndex += 1
         return token ?? '0'.repeat(64)
       },
+      generateNonce: () => launchNonce,
       probePort: async (preferred) => (calls.length === 0 ? preferred : 31000),
     })
     supervisor.onState((event) => events.push(event))

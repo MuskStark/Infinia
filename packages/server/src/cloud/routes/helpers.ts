@@ -103,6 +103,15 @@ export function queryParamOf(query: Record<string, unknown>, field: string): str
 export const PACKAGE_MEDIA_TYPE = 'application/octet-stream'
 
 /**
+ * 〔2026-12-29 补 · 安全审查〕(specs/account R4 补): the pre-auth body cap.
+ * The instance-level limit is the 20 MiB package upload (specs/store R21);
+ * the anonymous auth routes inherit it unless each carries this route-scoped
+ * `bodyLimit` — an unbudgeted 20 MiB parse in front of a per-IP throttle is
+ * free amplification. Schema limits keep every real auth body far below it.
+ */
+export const AUTH_BODY_LIMIT_BYTES = 64 * 1024
+
+/**
  * Route-level `preParsing` guard of the upload route: it runs before the body
  * is parsed, so a wrong `Content-Type` reads as the card's 400 INVALID_BODY
  * (the host maps no code for Fastify's own 415) instead of a transport error.

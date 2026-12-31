@@ -73,6 +73,9 @@ class SlowFakeFs implements FsPort {
   }
 
   listDir = async (): Promise<FsEntry[]> => []
+  link = async (): Promise<void> => {
+    throw new Error('not implemented: link')
+  }
   stat = async (): Promise<FileStat | null> => null
   normalize = async (_root: string, path: string): Promise<string> => path
   rename = async (): Promise<void> => undefined

@@ -3,6 +3,9 @@ export {}
 
 // Card R2.3: storage, filesystem and exec adapters.
 export { AdapterError } from './errors.js'
+// The atomic counter over any StorePort (specs/workflow R30-R31〔2026-12-29
+// 补 · 安全审查〕); `nextCounterOnClient` is the merge unit for `SqliteStore`.
+export { nextCounterOnClient } from './storage/counter-store.js'
 export { createNodeBackgroundExecPort, createNodeExecPort, createNodeTaskOutputReader } from './exec/index.js'
 export { createNodeFsPort } from './fs/index.js'
 export { createFsSnapshotStore } from './fs/index.js'
@@ -36,6 +39,7 @@ export {
   DEFAULT_CONTEXT_WINDOW,
   DEFAULT_MAX_OUTPUT,
   limitsFor,
+  catalogQuotaProxy,
   type ModelCatalog,
   type ModelLimits,
   UpstreamError,

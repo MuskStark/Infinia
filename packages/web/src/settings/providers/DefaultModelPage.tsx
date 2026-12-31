@@ -13,13 +13,23 @@
  * image generation. All copy is i18n. Card W-H (specs/web R167): an unset
  * role row's trigger reads 跟随默认（<默认模型名>） while a default model
  * exists (E290); the placeholder only returns once the default is unset too.
+ * Card W-H2 (specs/web R169 ①): a fourth row 子代理模型 after 翻译模型
+ * binding `ext.models.subagentModelId` through the same whole-group PATCH.
+ * Its follow wording differs from R167 (specs/settings R44): the role's
+ * `null` follows the session's own model, not the default assistant model —
+ * the trigger reads 跟随会话模型 and the picker's first item carries the same
+ * title with no model name. specs/economy R7b: a fifth row
+ * 经济模式使用本地模型 right after it — a switch over
+ * `ext.models.economyLocalModels` (specs/economy R10), patched whole-group
+ * with the sibling roles kept, optimistic with rollback + toast (the R76
+ * discipline); no disabled/grey state.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Api } from '@infinia/v2-client'
-import type { UpdateSettingsBody } from '@infinia/v2-protocol'
-import { Tooltip, useToast } from '@infinia/v2-ui'
+import { extensionGroup, type SettingsDocument, type UpdateSettingsBody } from '@infinia/v2-protocol'
+import { Switch, Tooltip, useToast } from '@infinia/v2-ui'
 
 import { ContentColumn } from '../../app/ContentColumn.js'
 import { patchExtensionGroup } from '../extGroups.js'
@@ -100,6 +110,31 @@ function TranslateIcon(): ReactNode {
   )
 }
 
+/** Fork glyph — 子代理模型 (R169 ①): one parent splitting into two branches. */
+function SubagentIcon(): ReactNode {
+  return (
+    <StrokeGlyph>
+      <circle cx="6" cy="6" r="2.5" />
+      <circle cx="18" cy="6" r="2.5" />
+      <circle cx="12" cy="18" r="2.5" />
+      <path d="M6 8.5v1a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-1" />
+      <path d="M12 11.5V15.5" />
+    </StrokeGlyph>
+  )
+}
+
+/** Coin glyph — 经济模式使用本地模型 (specs/economy R7b): a slotted coin. */
+function CoinIcon(): ReactNode {
+  return (
+    <StrokeGlyph>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 8v8" />
+      <path d="M9.5 9.5h5" />
+      <path d="M9.5 14.5h5" />
+    </StrokeGlyph>
+  )
+}
+
 /** Small circled question mark — the row help tooltip trigger. */
 function HelpIcon(): ReactNode {
   return (
@@ -127,21 +162,26 @@ export interface DefaultModelPageProps {
   api?: Api | null | undefined
 }
 
-type RoleField = 'quickModelId' | 'translateModelId'
+type RoleField = 'quickModelId' | 'translateModelId' | 'subagentModelId'
 
 interface RowDef {
   id: string
   icon: ReactNode
-  labelKey: 'app.providers.default.assistant' | 'app.providers.default.quick' | 'app.providers.default.translate'
+  labelKey:
+    | 'app.providers.default.assistant'
+    | 'app.providers.default.quick'
+    | 'app.providers.default.translate'
+    | 'app.providers.default.subagent'
   hintKey:
     | 'app.providers.default.assistantHint'
     | 'app.providers.default.quickHint'
     | 'app.providers.default.translateHint'
+    | 'app.providers.default.subagentHint'
   /** The `ext.models` field the row binds; absent for the default-model row. */
   role: RoleField | null
 }
 
-/** The three rows in Cherry's order (R79, R43). */
+/** The four rows in Cherry's order (R79, R43; the fourth added by R169 ①). */
 const ROWS: readonly RowDef[] = [
   {
     id: 'assistant',
@@ -163,6 +203,13 @@ const ROWS: readonly RowDef[] = [
     labelKey: 'app.providers.default.translate',
     hintKey: 'app.providers.default.translateHint',
     role: 'translateModelId',
+  },
+  {
+    id: 'subagent',
+    icon: <SubagentIcon />,
+    labelKey: 'app.providers.default.subagent',
+    hintKey: 'app.providers.default.subagentHint',
+    role: 'subagentModelId',
   },
 ]
 
@@ -195,6 +242,11 @@ export function DefaultModelPage({ api: apiProp }: DefaultModelPageProps): React
         })
       : null
 
+  // R169 ①: the subagent row's follow wording — 跟随会话模型, no model name,
+  // in the trigger and as the picker's first item, because the role's `null`
+  // follows the session's own model rather than the default assistant model.
+  const subagentFollow = t('app.providers.default.subagentFollow')
+
   /** Persists the default model; a failure keeps the cached value + toasts. */
   const persist = (patch: UpdateSettingsBody): void => {
     if (api === null) return
@@ -218,6 +270,30 @@ export function DefaultModelPage({ api: apiProp }: DefaultModelPageProps): React
         void queryClient.invalidateQueries({ queryKey: SETTINGS_QUERY_KEY })
       })
       .catch(() => {
+        toast.error(t('app.settings.chat.saveFailed'))
+      })
+  }
+
+  // specs/economy R7b (specs/economy R10, the R76 discipline): the
+  // economy-local switch flips `ext.models.economyLocalModels` through the
+  // whole-group PATCH, siblings kept. The cached document flips first so the
+  // switch moves at once; a failure restores it and toasts — the switch
+  // never renders disabled (R7b: no grey control).
+  const persistEconomyLocal = (value: boolean): void => {
+    const stored = roles
+    if (api === null || stored === undefined) return
+    const previous = queryClient.getQueryData<SettingsDocument>(SETTINGS_QUERY_KEY)
+    queryClient.setQueryData<SettingsDocument>(SETTINGS_QUERY_KEY, (current) => {
+      if (current === undefined) return current
+      const group = extensionGroup(current, 'ext.models') ?? {}
+      return { ...current, 'ext.models': { ...group, economyLocalModels: value } } as SettingsDocument
+    })
+    patchExtensionGroup(api, 'ext.models', { ...stored, economyLocalModels: value })
+      .then(() => {
+        void queryClient.invalidateQueries({ queryKey: SETTINGS_QUERY_KEY })
+      })
+      .catch(() => {
+        if (previous !== undefined) queryClient.setQueryData(SETTINGS_QUERY_KEY, previous)
         toast.error(t('app.settings.chat.saveFailed'))
       })
   }
@@ -261,8 +337,20 @@ export function DefaultModelPage({ api: apiProp }: DefaultModelPageProps): React
                     value={row.role === null ? defaultModelId : (roles?.[row.role] ?? null)}
                     defaultModelId={defaultModelId}
                     variant="field"
-                    placeholder={t('app.providers.default.placeholder')}
-                    followLabel={row.role !== null ? (followLabel ?? undefined) : undefined}
+                    // R169 ①: the subagent row's unset trigger reads
+                    // 跟随会话模型 in both default states (followLabel covers
+                    // the default-set branch, placeholder the unset one), and
+                    // unsetLabel drops the follow item's second line — the
+                    // role's null names no model (it rides the session).
+                    placeholder={row.id === 'subagent' ? subagentFollow : t('app.providers.default.placeholder')}
+                    followLabel={
+                      row.id === 'subagent'
+                        ? subagentFollow
+                        : row.role !== null
+                          ? (followLabel ?? undefined)
+                          : undefined
+                    }
+                    {...(row.id === 'subagent' ? { unsetLabel: subagentFollow, followAlways: true } : {})}
                     onChange={(modelId) => {
                       if (row.role === null) persist({ chat: { defaultModelId: modelId } })
                       else persistRole(row.role, modelId)
@@ -272,6 +360,34 @@ export function DefaultModelPage({ api: apiProp }: DefaultModelPageProps): React
               </div>
             </div>
           ))}
+          {/* specs/economy R7b: the fifth row right after 子代理模型 — a
+              switch over `ext.models.economyLocalModels`, the same card/row
+              styling, always enabled. */}
+          <div>
+            <div data-part="default-model-divider" className={DIVIDER_CLASS} />
+            <div data-part="default-model-row" data-row="economy-local" className={ROW_CLASS}>
+              <div className={ROW_TITLE_CLASS}>
+                <CoinIcon />
+                <span>{t('app.providers.default.economyLocal')}</span>
+                <Tooltip content={t('app.providers.default.economyLocalHint')}>
+                  <span
+                    tabIndex={0}
+                    role="img"
+                    aria-label={t('app.providers.default.economyLocalHint')}
+                    data-part="default-model-help"
+                    className="inline-flex cursor-help items-center"
+                  >
+                    <HelpIcon />
+                  </span>
+                </Tooltip>
+              </div>
+              <Switch
+                aria-label={t('app.providers.default.economyLocal')}
+                checked={roles?.economyLocalModels ?? false}
+                onCheckedChange={persistEconomyLocal}
+              />
+            </div>
+          </div>
         </div>
       </div>
     </ContentColumn>

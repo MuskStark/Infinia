@@ -12,6 +12,16 @@
  * - changeReasoningEffort (specs/web R9): optimistic PATCH {reasoningEffort}
  *   (S-04 R23; `null` = provider default); on failure the cache rolls back
  *   and an error toast shows.
+ * - changeSubagentModel (specs/web R169 ②, specs/session R27): optimistic
+ *   PATCH {subagentModel} (`null` = follow the global `ext.models.
+ *   subagentModelId` role, specs/settings R44); on failure the cache rolls
+ *   back and an error toast shows.
+ * - changeEconomy (specs/economy R2): optimistic PATCH {economy}; on
+ *   failure the cache rolls back and an error toast shows. The hook also
+ *   reads `ext.models.economyLocalModels` (specs/economy R10, same settings
+ *   fetch as the global role) and precomputes `economyAutoModelId` — the
+ *   model the subagent chain's automatic step would pick (R4 ③, R7) — from
+ *   the same model/provider catalogs the pickers render.
  *
  * All copy is i18n; failure messages are user-facing text from the locale
  * bundles, never the server's developer message.
@@ -19,19 +29,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { ApiError } from '@infinia/v2-client'
-import type {
-  ListEnvelope,
-  Model,
-  Provider,
-  ReasoningEffort,
-  SandboxLevel,
-  Session,
-  SessionMode,
+import {
+  extensionGroup,
+  parseModelRoles,
+  type ListEnvelope,
+  type Model,
+  type Provider,
+  type ReasoningEffort,
+  type SandboxLevel,
+  type Session,
+  type SessionMode,
 } from '@infinia/v2-protocol'
 import { useToast } from '@infinia/v2-ui'
 
 import { useApi } from '../session/api.js'
-import { SESSIONS_QUERY_KEY, sessionQueryKey } from '../session/queries.js'
+import { SESSIONS_QUERY_KEY, SETTINGS_QUERY_KEY, sessionQueryKey } from '../session/queries.js'
+import { economyAutoModelId } from './economy-candidates.js'
 
 export const MODELS_QUERY_KEY = ['models'] as const
 export const PROVIDERS_QUERY_KEY = ['providers'] as const
@@ -74,6 +87,34 @@ export interface SessionModelAndSandbox {
    */
   reasoningEffort: ReasoningEffort | null
   /**
+   * The session's `subagentModel` (specs/web R169 ②, specs/session R27);
+   * `null` = follow the global role (absence on the resource reads the same).
+   */
+  subagentModel: string | null
+  /**
+   * Settings `ext.models.subagentModelId` (specs/settings R44); the pill's
+   * follow entry names this model in its second line. `null` while loading
+   * or unset.
+   */
+  globalSubagentModelId: string | null
+  /**
+   * The session's economy flag (specs/economy R1/R2); `false` while loading
+   * or when the resource never carried the key.
+   */
+  economy: boolean
+  /**
+   * Settings `ext.models.economyLocalModels` (specs/economy R10): whether
+   * loopback (local) models may enter the economy order. `false` while
+   * loading or unset (the schema default).
+   */
+  economyLocalModels: boolean
+  /**
+   * The model the economy automatic step would pick (specs/economy R4 ③,
+   * R7), ranked over the same catalogs the pickers render with the R10
+   * local switch applied; `null` when no candidate survives.
+   */
+  economyAutoModelId: string | null
+  /**
    * The session's interaction mode (specs/web R10, card W2 / S-04 R25);
    * `default` while loading or when the resource never carried one.
    */
@@ -84,8 +125,10 @@ export interface SessionModelAndSandbox {
    * effort to configure.
    */
   hasModel: boolean
-  /** True while a model/sandbox/reasoning/mode PATCH is in flight. */
+  /** True while a model/sandbox/reasoning/mode/subagent/economy PATCH is in flight. */
   pending: boolean
+  /** True while an economy PATCH (specs/economy R2) is in flight. */
+  economyChanging: boolean
   /**
    * Card V-F (audit's 10th known gap): `null` follows the session default —
    * the picker's follow-default row fires it and it PATCHes `{model: null}`.
@@ -93,6 +136,8 @@ export interface SessionModelAndSandbox {
   changeModel(modelId: string | null): void
   changeSandbox(sandbox: SandboxLevel, confirmed: boolean): void
   changeReasoningEffort(effort: ReasoningEffort | null): void
+  changeSubagentModel(modelId: string | null): void
+  changeEconomy(economy: boolean): void
   changeMode(mode: SessionMode): void
 }
 
@@ -120,6 +165,20 @@ export function useSessionModelAndSandbox(sessionId: string): SessionModelAndSan
     queryKey: ['settings'],
     queryFn: ({ signal }) => api.settings.getSettings({ signal }),
     select: (document) => document.chat.defaultModelId,
+  })
+  // specs/web R169 ② (specs/settings R44): the global 子代理模型 role rides
+  // the same settings fetch — a second select over the shared query key.
+  const subagentRoleQuery = useQuery({
+    queryKey: SETTINGS_QUERY_KEY,
+    queryFn: ({ signal }) => api.settings.getSettings({ signal }),
+    select: (document) => parseModelRoles(extensionGroup(document, 'ext.models')).subagentModelId,
+  })
+  // specs/economy R10: the local-model switch of the same `ext.models`
+  // group, again a select over the shared query key.
+  const economyLocalQuery = useQuery({
+    queryKey: SETTINGS_QUERY_KEY,
+    queryFn: ({ signal }) => api.settings.getSettings({ signal }),
+    select: (document) => parseModelRoles(extensionGroup(document, 'ext.models')).economyLocalModels,
   })
 
   const session = sessionQuery.data ?? null
@@ -218,6 +277,46 @@ export function useSessionModelAndSandbox(sessionId: string): SessionModelAndSan
     onSettled: invalidate,
   })
 
+  // specs/web R169 ② (specs/session R27): a non-empty string pins the model
+  // `task` child sessions use, explicit `null` returns to following the
+  // global role; the optimistic value rides the cached session like the
+  // other picks.
+  const changeSubagentModel = useMutation({
+    mutationFn: (modelId: string | null) => api.sessions.updateSession(sessionId, { subagentModel: modelId }),
+    onMutate: async (modelId: string | null) => {
+      await queryClient.cancelQueries({ queryKey: sessionQueryKey(sessionId) })
+      const previous = queryClient.getQueryData<Session>(sessionQueryKey(sessionId))
+      queryClient.setQueryData<Session>(sessionQueryKey(sessionId), (current) =>
+        current === undefined ? current : { ...current, subagentModel: modelId },
+      )
+      return { previous }
+    },
+    onError: (_error: ApiError, _modelId: string | null, context) => {
+      rollback(context)
+      toast.error(t('app.chat.picker.subagent.changeFailed'))
+    },
+    onSettled: invalidate,
+  })
+
+  // specs/economy R2 (R76's save discipline): the toggle flips the session
+  // flag; the optimistic value rides the cached session like the other picks.
+  const changeEconomy = useMutation({
+    mutationFn: (economy: boolean) => api.sessions.updateSession(sessionId, { economy }),
+    onMutate: async (economy: boolean) => {
+      await queryClient.cancelQueries({ queryKey: sessionQueryKey(sessionId) })
+      const previous = queryClient.getQueryData<Session>(sessionQueryKey(sessionId))
+      queryClient.setQueryData<Session>(sessionQueryKey(sessionId), (current) =>
+        current === undefined ? current : { ...current, economy },
+      )
+      return { previous }
+    },
+    onError: (_error: ApiError, _economy: boolean, context) => {
+      rollback(context)
+      toast.error(t('app.chat.header.economy.changeFailed'))
+    },
+    onSettled: invalidate,
+  })
+
   return {
     session,
     models: modelsQuery.data ?? [],
@@ -225,12 +324,30 @@ export function useSessionModelAndSandbox(sessionId: string): SessionModelAndSan
     defaultModelId: settingsQuery.data ?? null,
     sandbox: session?.sandbox ?? null,
     reasoningEffort: session?.reasoningEffort ?? null,
+    subagentModel: session?.subagentModel ?? null,
+    globalSubagentModelId: subagentRoleQuery.data ?? null,
+    economy: session?.economy ?? false,
+    economyLocalModels: economyLocalQuery.data ?? false,
+    economyAutoModelId: economyAutoModelId(
+      modelsQuery.data ?? [],
+      providersQuery.data ?? [],
+      economyLocalQuery.data ?? false,
+    ),
     mode: session?.mode ?? 'default',
     hasModel: (session?.model ?? null) !== null || (settingsQuery.data ?? null) !== null,
-    pending: changeModel.isPending || changeSandbox.isPending || changeReasoningEffort.isPending || changeMode.isPending,
+    pending:
+      changeModel.isPending ||
+      changeSandbox.isPending ||
+      changeReasoningEffort.isPending ||
+      changeSubagentModel.isPending ||
+      changeEconomy.isPending ||
+      changeMode.isPending,
+    economyChanging: changeEconomy.isPending,
     changeModel: (modelId: string | null) => changeModel.mutate(modelId),
     changeSandbox: (sandbox: SandboxLevel, confirmed: boolean) => changeSandbox.mutate({ sandbox, confirmed }),
     changeReasoningEffort: (effort: ReasoningEffort | null) => changeReasoningEffort.mutate(effort),
+    changeSubagentModel: (modelId: string | null) => changeSubagentModel.mutate(modelId),
+    changeEconomy: (economy: boolean) => changeEconomy.mutate(economy),
     changeMode: (mode: SessionMode) => changeMode.mutate(mode),
   }
 }

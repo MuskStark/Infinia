@@ -60,6 +60,7 @@ class RootProbeFs implements FsPort {
   writeBytes = async (): Promise<FsWriteResult> => unsupported()
   listDir = async (): Promise<FsEntry[]> => unsupported()
   rename = async (): Promise<void> => unsupported()
+  link = async (): Promise<void> => unsupported()
   remove = async (): Promise<void> => unsupported()
   async stat(root: string, path: string): Promise<FileStat | null> {
     if (path !== '.') return null

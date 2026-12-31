@@ -116,6 +116,12 @@ async function executeWorkflowTool(
       workflowId,
       ...(input.input !== undefined ? { input: input.input } : {}),
       trigger: 'tool',
+      // specs/workflow R29〔2026-12-29 补 · 安全审查〕: the run never exceeds
+      // the calling session — its steps are judged and port-pruned at the
+      // session's level. Without a context level (direct-tool tests) the
+      // service's `chat.defaultSandbox` fallback stands (R19); other triggers
+      // keep that fallback chain untouched.
+      ...(ctx.sandboxLevel !== undefined ? { sandbox: ctx.sandboxLevel } : {}),
     })
     runId = run.id
   } catch (error) {

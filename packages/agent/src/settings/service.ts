@@ -92,8 +92,11 @@ const BasePersistedSettingsSchema = z.strictObject({
  * specs/settings R36: the stored document also carries feature-owned groups
  * under any other top-level key. They are passed through untouched here —
  * a PATCH replaces a group whole; the feature that owns it validates it.
+ * 〔2026-12-29 补 · 安全审查〕exported for the KV import gate (RULES R53):
+ * an imported `settings/document` must parse with the same schema a read of
+ * the store parses with.
  */
-const StoredDocumentSchema = BasePersistedSettingsSchema.catchall(z.unknown())
+export const StoredDocumentSchema = BasePersistedSettingsSchema.catchall(z.unknown())
 
 type JsonValue = z.output<typeof JsonValueSchema>
 export type PersistedExtensions = Record<string, Record<string, JsonValue>>

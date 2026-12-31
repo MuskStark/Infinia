@@ -7,6 +7,7 @@ import type {
 import { autoCompactionOn, DEFAULT_MAX_OUTPUT, planContextCheckpoint, sumUsage } from '../context/index.js'
 import type { RecoveryContextState, UsageSnapshot } from '../context/index.js'
 import { appendGatedUserMessage, gateTurnCompletion, type HooksRuntime } from '../hooks/index.js'
+import { TurnAllocators } from './allocators.js'
 import { TurnError } from './errors.js'
 import { errorMessage } from './frames.js'
 import type { TurnFrame } from './frames.js'
@@ -79,8 +80,7 @@ export class TurnMachine {
   private active: ActiveTurn | null = null
   private history: ChatMessage[]
   private sessionUsage: UsageSnapshot
-  private nextTurnNumber: number
-  private nextMessageNumber: number
+  private readonly ids: TurnAllocators
   /** R34: turns started by this runtime; handed to the recovery provider. */
   private turnsStarted = 0
   private cancelRequested = false
@@ -92,7 +92,7 @@ export class TurnMachine {
   private readonly wallClock: WallClockGuard
   private settleWaiters: Array<() => void> = []
 
-  constructor(options: TurnMachineOptions) {
+  constructor(private readonly options: TurnMachineOptions) {
     this.sessionId = options.sessionId
     this.chat = options.chat
     this.clock = options.clock
@@ -121,10 +121,14 @@ export class TurnMachine {
     this.history = [...(options.initialHistory ?? [])]
     this.sessionUsage = options.initialUsage ?? { inputTokens: 0, outputTokens: 0 }
     // R1.6: recovery/fork seed the allocators past the ids already in the log.
-    this.nextTurnNumber = options.firstTurnNumber ?? 1
-    this.nextMessageNumber = options.firstMessageNumber ?? 1
+    this.ids = new TurnAllocators({
+      sessionId: options.sessionId,
+      clock: options.clock,
+      ...(options.firstTurnNumber === undefined ? {} : { firstTurnNumber: options.firstTurnNumber }),
+      ...(options.firstMessageNumber === undefined ? {} : { firstMessageNumber: options.firstMessageNumber }),
+    })
     this.pending = new PendingQueue({
-      allocateTurnId: () => this.allocateTurnId(),
+      allocateTurnId: () => this.ids.nextTurnId(),
       publishQueued: ({ turnId, position, text }) =>
         this.publish({ ...this.envelope(turnId), type: 'turn.queued', payload: { turnId, position, text } }),
     })
@@ -138,10 +142,19 @@ export class TurnMachine {
   get activeTurnId(): string | null {
     return this.active?.turnId ?? null
   }
+  /**
+   * 〔2026-12-30 补 · 安全审查, specs/permission R26〕whether the ACTIVE turn
+   * began with no user input (the background-task completion wake). The
+   * session runner reads this live per tool call to judge with
+   * `unattended:true`; false whenever idle or on a typed user turn.
+   */
+  get activeTurnUnattended(): boolean {
+    return this.active?.unattended ?? false
+  }
 
   /** S-01 R1/R2: only an idle session starts; no frame on rejection. */
   start(input: TurnInput): Promise<TurnOutcome> {
-    return this.beginTurn(input, this.ensureStartable(), this.allocateTurnId())
+    return this.beginTurn(input, this.ensureStartable(), this.ids.nextTurnId())
   }
 
   /** R1.6 recovery (S-01 R15): start a restored queued item, reusing the id
@@ -203,12 +216,14 @@ export class TurnMachine {
 
   whenSettled(): Promise<void> {
     if (this.currentStatus === 'idle' && this.pending.length === 0) return Promise.resolve()
-    return new Promise((resolve) => {
-      this.settleWaiters.push(resolve)
-    })
+    return new Promise((resolve) => { this.settleWaiters.push(resolve) })
   }
 
-  private beginTurn(input: TurnInput, model: ResolvedModel, turnId: string): Promise<TurnOutcome> {
+  private beginTurn(rawInput: TurnInput, model: ResolvedModel, turnId: string): Promise<TurnOutcome> {
+    // 〔2026-12-30 补 · 安全审查, specs/turn R42 补〕provenance: only the wake
+    // path writes `notification`; every other entry normalizes to `user` and
+    // the published `turn.started.input` carries the normalized value.
+    const input: TurnInput = rawInput.origin === undefined ? { ...rawInput, origin: 'user' } : rawInput
     const controller = new AbortController()
     const active: ActiveTurn = {
       turnId,
@@ -219,6 +234,7 @@ export class TurnMachine {
       streamRecoveries: 0,
       todoCadence: newTodoCadence(),
       stopContinued: false,
+      unattended: input.origin === 'notification',
     }
     this.active = active
     this.currentStatus = 'running'
@@ -445,13 +461,13 @@ export class TurnMachine {
       reasoningEffort: this.turnReasoningEffort,
       chatFacts: this.chatFacts,
       // R41: the session mode rides the snapshot key — a flip re-renders once.
-      systemPrompt: snapshot === null ? undefined : () => snapshot.resolve(model.modelId, this.sessionMode?.() ?? 'default'),
+      systemPrompt: snapshot === null ? undefined : () => snapshot.resolve(model.modelId, `${this.sessionMode?.() ?? 'default'}${this.options.sessionEconomy?.() ? '|economy' : ''}`),
       maxToolRounds: this.maxToolRounds,
       recordExecutedCall: (name: string, input: Record<string, JsonValue>) => this.repeatStreak.record(name, input),
       todoReminder: () => todoStaleReminderOf(active.todoCadence, this.todoLastChangedAt),
       publish: (frame) => this.publish(frame),
       envelope: (turnId) => this.envelope(turnId),
-      allocateMessageId: () => this.allocateMessageId(),
+      allocateMessageId: () => this.ids.nextMessageId(),
       pauseWallClock: () => this.wallClock.pause(),
       resumeWallClock: () => this.wallClock.resume(),
       setSessionStatus: (status) => {
@@ -478,22 +494,6 @@ export class TurnMachine {
   }
 
   private envelope(turnId: string): { ts: string; sessionId: string; turnId: string } {
-    return { ts: this.nowIso(), sessionId: this.sessionId, turnId }
-  }
-
-  private nowIso(): string {
-    return new Date(this.clock.now()).toISOString()
-  }
-
-  private allocateTurnId(): string {
-    const id = `t_${String(this.nextTurnNumber)}`
-    this.nextTurnNumber += 1
-    return id
-  }
-
-  private allocateMessageId(): string {
-    const id = `m_${String(this.nextMessageNumber)}`
-    this.nextMessageNumber += 1
-    return id
+    return this.ids.envelope(turnId)
   }
 }

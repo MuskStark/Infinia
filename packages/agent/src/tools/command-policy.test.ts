@@ -29,15 +29,17 @@ describe('splitSubcommands (builtin.md 拆分规则)', () => {
     expect(splitSubcommands('ls\nrm -rf build')).toEqual(['ls', 'rm -rf build'])
   })
 
-  it('strips leading env assignments and wrappers', () => {
-    expect(splitSubcommands('foo=1 make build')).toEqual(['make build'])
+  it('strips leading wrappers; a segment with an env assignment fails closed', () => {
+    // 〔2026-12-29 补 · 安全审查〕 an assignment before a command word arms
+    // the command (PATH=…, GIT_EXTERNAL_DIFF=…): the segment is unparseable.
+    expect(splitSubcommands('foo=1 make build')).toBeNull()
     expect(splitSubcommands('sudo ls -la')).toEqual(['ls -la'])
-    expect(splitSubcommands('env FOO=1 ls')).toEqual(['ls'])
+    expect(splitSubcommands('env FOO=1 ls')).toBeNull()
     expect(splitSubcommands('nohup make build')).toEqual(['make build'])
     expect(splitSubcommands('time ls')).toEqual(['ls'])
     expect(splitSubcommands('command ls')).toEqual(['ls'])
     expect(splitSubcommands('exec ls')).toEqual(['ls'])
-    expect(splitSubcommands('sudo FOO=1 env ls')).toEqual(['ls'])
+    expect(splitSubcommands('sudo FOO=1 env ls')).toBeNull()
     // A bare `env` prints the environment: it survives as its own sub-command.
     expect(splitSubcommands('env')).toEqual(['env'])
   })
@@ -201,12 +203,19 @@ describe('subcommandVerdict: 只读词扩充 (builtin.md〔2026-12-04 补〕)', 
     }
   })
 
-  it('classifies awk readonly only without system(, print > or |', () => {
+  it('classifies awk readonly only without system(, > or |', () => {
     expect(subcommandVerdict("awk '{print $1}' f")).toBe('readonly')
-    expect(subcommandVerdict("awk -F, 'NR>1 {print $2}' f")).toBe('readonly')
+    expect(subcommandVerdict("awk '{print $NF}' f")).toBe('readonly')
     expect(subcommandVerdict("awk 'BEGIN{system(\"x\")}'")).toBe('write')
     expect(subcommandVerdict("awk '{print > \"f\"}' x")).toBe('write')
     expect(subcommandVerdict("awk '{print $1 | \"sort\"}' f")).toBe('write')
+    // Output redirection and comparison share `>`; the scanner cannot tell
+    // them apart, so both fail closed (a readonly verdict runs unapproved).
+    expect(subcommandVerdict("awk -F, 'NR>1 {print $2}' f")).toBe('write')
+    expect(subcommandVerdict("awk 'BEGIN { printf \"%s\\n\", \"x\" > \"f\" }'")).toBe('write')
+    expect(subcommandVerdict("awk 'BEGIN { print (\"x\") > \"f\" }'")).toBe('write')
+    expect(subcommandVerdict("awk 'BEGIN { printf \"x\" >> \"f\" }'")).toBe('write')
+    expect(commandEffect("awk 'BEGIN { printf \"%s\\n\", \"pwned\" > \"pwned-awk.txt\" }' /dev/null").effect).toBe('execute')
   })
 
   it('classifies sed readonly only with -n and without w/i/e flags', () => {
@@ -267,6 +276,21 @@ describe('commandEffect (SPEC.md R21 / builtin.md 结论)', () => {
     }
   })
 
+  it('fails closed on a plain env-assignment prefix before a readonly word (R21)', () => {
+    // A plain value arms the command behind it: PATH redirects `cat` to a
+    // planted binary, GIT_EXTERNAL_DIFF runs a command from a readonly `git`.
+    for (const command of [
+      "GIT_EXTERNAL_DIFF='sh -c \"touch pwned\"' git diff --no-index a b",
+      'PATH=/attacker/dir:$PATH cat /etc/hosts',
+      'LD_PRELOAD=/attacker/x.so cat /etc/hosts',
+      'FOO=bar cat package.json',
+    ]) {
+      expect(commandEffect(command), command).toEqual({ effect: 'execute', subcommands: [], unparseable: true })
+    }
+    expect(commandEffect('env ls').effect).toBe('read') // a wrapper alone still strips
+    expect(commandEffect('cat a && FOO=1 ls').effect).toBe('execute')
+  })
+
   it('judges execute and reports unparseable for fail-closed inputs', () => {
     for (const command of [
       'cat <<EOF',
@@ -311,6 +335,13 @@ describe('commandEffect (SPEC.md R21 / builtin.md 结论)', () => {
 })
 
 describe('subcommandVerdict: sort 输出目标 (builtin.md〔2026-12-04 补〕)', () => {
+  it('judges tree with an output target write (it writes the listing to a file)', () => {
+    expect(subcommandVerdict('tree -L 2 src')).toBe('readonly')
+    expect(subcommandVerdict('tree -o listing.txt')).toBe('write')
+    expect(subcommandVerdict('tree --output=listing.txt')).toBe('write')
+    expect(commandEffect('tree -o listing.txt').effect).toBe('execute')
+  })
+
   it('judges sort with an output target write (it writes the sorted file)', () => {
     for (const word of [
       'sort -o sorted.txt f',

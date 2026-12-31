@@ -2,6 +2,8 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useState
 
 import { commonEn } from './segments/common-en.js'
 import { commonZh } from './segments/common-zh.js'
+import { canvasEn } from './segments/canvas-en.js'
+import { canvasZh } from './segments/canvas-zh.js'
 import { downloadEn } from './segments/download-en.js'
 import { downloadZh } from './segments/download-zh.js'
 import { homeEn } from './segments/home-en.js'
@@ -34,6 +36,7 @@ export const DEFAULT_LANGUAGE: Language = 'zh'
 /** The full message table; `zh` and `en` both have this shape. */
 export const zh = {
   ...commonZh,
+  ...canvasZh,
   ...homeZh,
   ...downloadZh,
   ...storeZh,
@@ -45,6 +48,7 @@ export type Messages = { [K in keyof typeof zh]: string }
 
 export const en: { [K in keyof Messages]: string } = {
   ...commonEn,
+  ...canvasEn,
   ...homeEn,
   ...downloadEn,
   ...storeEn,

@@ -41,6 +41,13 @@ export interface SessionPatch {
   pinned?: boolean
   archived?: boolean
   model?: string | null
+  /**
+   * specs/session R27〔2026-12-26 补〕: the model the session's `task` child
+   * sessions use; a non-empty string pins, `null` follows the global role.
+   */
+  subagentModel?: string | null
+  /** specs/economy R1〔2026-12-27 补〕: flips the session's economy mode. */
+  economy?: boolean
   sandbox?: Sandbox
   /** R23〔2026-12-04 补〕: effort for the session's model requests; `null` = default. */
   reasoningEffort?: ReasoningEffort | null
@@ -53,6 +60,18 @@ export interface SessionPatch {
    * the HTTP body schema and ignored by the fold.
    */
   order?: number
+}
+
+/**
+ * Initial session fields of `createSession` (specs/session R27〔2026-12-26
+ * 补〕): an absent key leaves the field untouched, a present one rides the
+ * creation `session.updated` frame verbatim (E27 — `POST /sessions` body
+ * `{"subagentModel":"m-b"}` folds into the new session).
+ */
+export interface SessionCreateFields {
+  subagentModel?: string | null
+  /** specs/economy R1: the session starts with economy mode on. */
+  economy?: boolean
 }
 
 /**

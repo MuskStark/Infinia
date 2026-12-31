@@ -87,11 +87,19 @@ export function previewBanner(previewNumber, channel = 'preview') {
   return `This is ${name} ${String(previewNumber)} — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.`;
 }
 
-/** The release title: `Infinia v0.1.0-preview.1 — Developer Preview 1`, `Infinia v0.2.0-alpha.1 — Alpha 1`, or `Infinia v0.1.0`. */
-export function releaseTitle(tag) {
+/**
+ * The release title: `Infinia v0.1.0-preview.1 — Developer Preview 1`,
+ * `Infinia v0.2.0-alpha.1 — Alpha 1`, or `Infinia v0.1.0`. `editions` is an
+ * optional `{ "<version>": "<edition name>" }` map (the release workflow
+ * reads `release-notes/editions.json`); a version it names gets the edition
+ * appended, e.g. `Infinia v0.1.0-alpha.3 — Alpha 3 · New Year Edition`.
+ */
+export function releaseTitle(tag, editions) {
   const parsed = parseTag(tag);
   const label = prereleaseLabel(parsed);
-  return label === null ? `Infinia ${parsed.tag}` : `Infinia ${parsed.tag} — ${label}`;
+  const title = label === null ? `Infinia ${parsed.tag}` : `Infinia ${parsed.tag} — ${label}`;
+  const edition = editions?.[parsed.version];
+  return typeof edition === 'string' && edition.trim() !== '' ? `${title} · ${edition.trim()}` : title;
 }
 
 /** The CHANGELOG.md heading for a version on `date` (YYYY-MM-DD). */

@@ -134,14 +134,50 @@ describe('McpServerService.callTool with a session (R28/E20–E23)', () => {
     ])
   })
 
-  it('a user-server READ tool is never asked on the App path (〔2026-12-22 修订〕: read/outside would ask)', async () => {
+  it('a user-server READ tool asks like a model call (〔2026-12-29 补 · 安全审查〕: read/outside under the table)', async () => {
     const { service, runtime, serverId, contexts } = await setup()
     contexts.set('s_1', DEFAULT) // read/outside → ask under the table
-    runtime.enqueueCallResults({ ok: true, output: [{ type: 'text', text: 'est' }] })
     const outcome = await service.callTool(serverId, 'estimate', { x: 1 }, { sessionId: 's_1' })
-    expect(outcome).toEqual({ result: { content: [{ type: 'text', text: 'est' }], isError: false } })
-    // The model's own call of the same tool is still judged by the table.
-    expect(runtime.calls).toHaveLength(1)
+    expect(outcome).toEqual({ pending: { approvalId: 'app_1', options: ['allow-once', 'deny'] } })
+    expect(runtime.calls).toHaveLength(0)
+  })
+
+  it('〔2026-12-29 补 · 安全审查〕policy never denies the read-annotated call before the server runs it', async () => {
+    const { service, runtime, serverId, contexts } = await setup()
+    contexts.set('s_1', { ...DEFAULT, policy: 'never' }) // read/outside asks, `never` collapses to deny
+    await expect(service.callTool(serverId, 'estimate', { x: 1 }, { sessionId: 's_1' })).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    })
+    expect(runtime.calls).toHaveLength(0)
+  })
+
+  it('〔2026-12-29 补 · 安全审查〕an explicit deny rule denies the App-forwarded read call', async () => {
+    const { service, runtime, serverId, contexts } = await setup()
+    contexts.set('s_1', { ...DEFAULT, rules: [{ tool: 'mcp__m-1__estimate', decision: 'deny' }] })
+    await expect(service.callTool(serverId, 'estimate', { x: 1 }, { sessionId: 's_1' })).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    })
+    expect(runtime.calls).toHaveLength(0)
+    await expect(service.resolveAppApproval('app_1', 'allow-once')).rejects.toMatchObject({
+      code: 'APPROVAL_NOT_FOUND',
+    })
+  })
+
+  it('〔2026-12-29 补 · 安全审查〕an allow-once answer releases the read ask and the call resolves once', async () => {
+    const { service, runtime, serverId, contexts } = await setup()
+    contexts.set('s_1', DEFAULT) // read/outside → ask under on-request
+    const first = await service.callTool(serverId, 'estimate', { x: 1 }, { sessionId: 's_1' })
+    expect(first).toEqual({ pending: { approvalId: 'app_1', options: ['allow-once', 'deny'] } })
+    await expect(service.resolveAppApproval('app_1', 'allow-once')).resolves.toEqual({
+      approvalId: 'app_1',
+      decision: 'allow-once',
+    })
+    runtime.enqueueCallResults({ ok: true, output: [{ type: 'text', text: 'est' }] })
+    const retry = await service.callTool(serverId, 'estimate', { x: 1 }, { sessionId: 's_1', approvalId: 'app_1' })
+    expect(retry).toEqual({ result: { content: [{ type: 'text', text: 'est' }], isError: false } })
+    expect(runtime.calls).toEqual([
+      { serverId, tool: 'estimate', args: { x: 1 }, options: { sessionId: 's_1' } },
+    ])
   })
 
   it('E22: an ask registers app_1, calls nothing and answers the pending shape', async () => {
@@ -320,6 +356,13 @@ describe('McpServerService.callTool with sessionId: null (R28 〔2026-12-11 修�
     // R32a 修订: the no-session App must not put a session into _meta — the
     // builtin resolves its workspace from the "no session" side.
     expect(runtime.calls).toEqual([{ serverId: 'b1', tool: 'estimate', args: { x: 1 }, options: {} }])
+  })
+
+  it('〔2026-12-29 补 · 安全审查〕a user-server read tool asks on the default facts (pending, not a result)', async () => {
+    const { service, runtime, serverId } = await setup({ defaultPermission: DEFAULT_FACTS })
+    const outcome = await service.callTool(serverId, 'estimate', { x: 1 }, { sessionId: null })
+    expect(outcome).toEqual({ pending: { approvalId: 'app_1', options: ['allow-once', 'deny'] } })
+    expect(runtime.calls).toHaveLength(0)
   })
 
   it('a builtin execute tool asks on the default facts and the tool did not run', async () => {

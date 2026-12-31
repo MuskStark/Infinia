@@ -176,6 +176,7 @@ describe('wireData (specs/settings R41)', () => {
           removed.push(id)
         },
       },
+      random: { bytes: (count) => new Uint8Array(count) },
     })
     const { data } = wireData({
       store,

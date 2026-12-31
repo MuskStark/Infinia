@@ -21,7 +21,7 @@ const AuthEntry = lazy(() => import('./pages/auth/AuthEntry.js'))
 const AccountEntry = lazy(() => import('./pages/account/AccountPage.js'))
 
 function PageLoading() {
-  return <div className="site-container pt-[72px]" />
+  return <div className="site-container pt-16" />
 }
 
 function Page() {

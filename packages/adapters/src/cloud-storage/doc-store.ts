@@ -1,10 +1,11 @@
 /// <reference types="node" />
 
-import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 import Database from 'better-sqlite3'
 import type { CloudDoc, CloudStore, JsonValue } from '@infinia/v2-protocol'
+
+import { ensurePrivateDir, ensurePrivateFile } from '../storage/private-paths.js'
 
 /**
  * SQLite implementation of `CloudStore` (card R10.7; the storage landing of
@@ -97,8 +98,11 @@ export class SqliteDocStore implements CloudStore {
 
 /** Open (creating) the document database at `path` and return the store. */
 export function createSqliteDocStore(path: string): SqliteDocStore {
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
+  // 〔2026-12-29 补 · 安全审查〕 accounts, password hashes and email tokens:
+  // private to the owning account, on every open.
+  if (path !== ':memory:') ensurePrivateDir(dirname(path))
   const db = new Database(path)
+  if (path !== ':memory:') ensurePrivateFile(path)
   db.pragma('journal_mode = WAL')
   db.pragma('busy_timeout = 5000')
   db.exec(SCHEMA_SQL)

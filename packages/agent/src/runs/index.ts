@@ -41,16 +41,28 @@ export {
   WEBHOOKS_ITEM_PREFIX,
   WEBHOOK_DELIVERY_KEY_WIDTH,
   WEBHOOK_DELIVERY_PREFIX,
-  WEBHOOK_DELIVERY_SEQ_KEY,
+  WEBHOOK_LEDGER_RETENTION,
+  WEBHOOK_MIGRATION_SCAN_CAP,
+  WEBHOOK_RATE_WINDOW_LIMIT,
+  WEBHOOK_RATE_WINDOW_MS,
+  WEBHOOK_REJECTED_ROW_CAP,
+  WEBHOOK_TIMESTAMP_SKEW_MS,
   decodeStoredWebhook,
   decodeStoredWebhookDelivery,
   hexBytesOf,
   hexOf,
   projectDelivery,
   projectWebhook,
+  webhookDeliveryCounterKey,
   webhookDeliveryKey,
+  webhookDeliveryPrefix,
+  webhookLedgerMigratedKey,
+  webhookRateCounterKey,
+  webhookRejectedCounterKey,
 } from './webhook-record.js'
 export type { StoredWebhook, StoredWebhookDelivery } from './webhook-record.js'
+export { WebhookDeliveryLedger } from './webhook-ledger.js'
+export type { DeliveryAppendFields, DeliveryPageQuery } from './webhook-ledger.js'
 export { WebhookError, WebhookService, WEBHOOK_BODY_LIMIT_BYTES } from './webhook-service.js'
 export type {
   WebhookDeliveryQuery,

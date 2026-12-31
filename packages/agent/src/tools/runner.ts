@@ -7,7 +7,7 @@ import type { PermissionBrokerService } from '../permission/index.js'
 import type { QuestionBrokerService } from '../questions/index.js'
 import { toToolResultPart, trimSummary, trimToolOutput } from './result.js'
 import { persistOverBudget, resultBudgetOf } from './internal/artifact.js'
-import { armCallRace } from './internal/call-race.js'
+import { armCallRace, elapsed } from './internal/call-race.js'
 import { completedMetaOf } from './internal/completed-meta.js'
 import { brokerDenialSuffix, decidePermission, permissionDeniedMessage, PLAN_MODE_DENIED_MESSAGE, planDenialOf, TOOL_ERROR_CODES, validateToolInput } from './internal/execute-steps.js'
 import { outsideProbeTargets, resolvesOutsideRoot, widenedOutside } from './internal/path-scope.js'
@@ -65,6 +65,8 @@ export interface ToolRunnerDeps {
   rules: readonly UserRule[]
   /** Session mode (S-03 R23): `'plan'` denies write/execute before R1; absent → default. */
   mode?: SessionMode
+  /** R26〔2026-12-30 补 · 安全审查〕: unattended turn (specs/turn R42 补) — non-read allows raise to ask. */
+  unattended?: boolean
   /**
    * The unpruned port set; the runner prunes it to `sandbox` (plan §3.5) on
    * every call, so a session sandbox change takes effect on the next tool.
@@ -130,11 +132,6 @@ export interface ToolRunOutcome {
 
 type EventOf<T extends EventType> = Extract<Event, { type: T }>
 type PayloadOf<T extends EventType> = EventOf<T>['payload']
-
-/** Terminal `durationMs` covers only running → terminal (R9); floor at 0. */
-function elapsed(startedAt: number, endedAt: number): number {
-  return Math.max(0, endedAt - startedAt)
-}
 
 /**
  * Runs one tool call through the S-02 pipeline. Sequential by contract (a
@@ -275,6 +272,8 @@ export async function runToolCall(
     policy: deps.policy,
     rules: deps.rules,
     ...(deps.mode === undefined ? {} : { mode: deps.mode }),
+    // R26〔2026-12-30 补 · 安全审查〕: unattended turns tighten non-read allows to ask.
+    ...(deps.unattended === undefined ? {} : { unattended: deps.unattended }),
     ...(tool.decisionKey === undefined ? {} : { decisionKey: tool.decisionKey }),
   })
 
@@ -377,6 +376,8 @@ export async function runToolCall(
         // deps' sandbox is re-read per call by the live session wiring, so a
         // sandbox change takes effect on the next tool call in the session.
         ports: sandboxPorts,
+        // specs/workflow R29〔2026-12-29 补 · 安全审查〕: that level rides the context too.
+        sandboxLevel: deps.sandbox,
         ...(questions !== undefined ? { questions } : {}),
         ...(deps.readState !== undefined ? { readState: deps.readState } : {}),
       }

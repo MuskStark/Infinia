@@ -12,17 +12,14 @@ import pagesZh from './segments/pages-zh.js'
 import appearanceZh from './segments/appearance-zh.js'
 import mcpAppsZh from './segments/mcpApps-zh.js'
 // 〔2026-12-12 · 卡 R10〕应用内商店、账号页与头像悬浮卡，以及两者共用的商店设置字段（主代理）。
-import storeZh from './segments/store-zh.js'
-import accountZh from './segments/account-zh.js'
-import storeConfigZh from './segments/storeConfig-zh.js'
-import budgetZh from './segments/budget-zh.js'
-import connectionZh from './segments/connection-zh.js'
-import webSearchZh from './segments/webSearch-zh.js'
+import storeZh from './segments/store-zh.js'; import accountZh from './segments/account-zh.js'
+import storeConfigZh from './segments/storeConfig-zh.js'; import budgetZh from './segments/budget-zh.js'
+import connectionZh from './segments/connection-zh.js'; import webSearchZh from './segments/webSearch-zh.js'
 import generalExtZh from './segments/generalExt-zh.js'; import dataZh from './segments/data-zh.js'; import notificationsExtZh from './segments/notificationsExt-zh.js'; import shortcutsExtZh from './segments/shortcutsExt-zh.js'
 // 〔2026-12-13 · 卡 U21〕外观偏好接线的新键（specs/web R151）。
 import appearanceExtZh from '../../settings/segments/appearanceExt-zh.js'; import chatSidebarZh from './segments/chatSidebar-zh.js'; import chatHeaderZh from './segments/chatHeader-zh.js'; import chatMessagesZh from './segments/chatMessages-zh.js'; import chatComposerZh from './segments/chatComposer-zh.js'
 // 〔2026-12-14 · 卡 W4〕画布编辑器（ui-workflow R15–R22）。
-import workflowEditorZh from './segments/workflowEditor-zh.js'; import patchCopyZh from './segments/patchCopy-zh.js'
+import workflowEditorZh from './segments/workflowEditor-zh.js'; import patchCopyZh from './segments/patchCopy-zh.js'; import subagentModelZh from './segments/subagentModel-zh.js'; import providerBillingZh from './segments/providerBilling-zh.js'; import usageCostZh from './segments/usageCost-zh.js'; import chatCostZh from './segments/chatCost-zh.js'
 
 const zh = {
   'app.name': 'Infinia',
@@ -114,6 +111,8 @@ const zh = {
   'app.chat.reasoning.thinking': '让我认真想一想',
   'app.chat.reasoning.thought': '已深度思考（用时 {{seconds}} 秒）',
   'app.chat.user.avatar': '用户头像',
+  // R171〔2026-12-30 补 · 安全审查〕后台任务完成唤醒的通知条目标签（specs/turn R42 补）。
+  'app.chat.notification.label': '后台任务通知',
 
   // 会话视图操作条与页脚（specs/web R95-R99，卡 U9）
   'app.chat.actions.copy': '复制',
@@ -485,7 +484,8 @@ const merged: typeof zh &
   typeof mcpAppsZh & typeof storeZh & typeof accountZh & typeof storeConfigZh &
   typeof budgetZh &
   typeof dataZh & typeof generalExtZh & typeof notificationsExtZh & typeof shortcutsExtZh & typeof appearanceExtZh &
-  typeof workflowEditorZh = {
+  typeof workflowEditorZh &
+  typeof subagentModelZh & typeof providerBillingZh & typeof usageCostZh & typeof chatCostZh = {
   ...zh,
   ...toolsZh, ...workflowZh,
   ...settingsZh, ...providersZh,
@@ -493,7 +493,7 @@ const merged: typeof zh &
   ...appearanceZh,
   ...mcpAppsZh,
   ...storeZh, ...accountZh, ...storeConfigZh, ...budgetZh, ...connectionZh, ...webSearchZh, ...generalExtZh, ...dataZh, ...notificationsExtZh, ...shortcutsExtZh, ...appearanceExtZh, ...chatSidebarZh, ...chatHeaderZh, ...chatMessagesZh, ...chatComposerZh,
-  ...workflowEditorZh, ...patchCopyZh,
+  ...workflowEditorZh, ...patchCopyZh, ...subagentModelZh, ...providerBillingZh, ...usageCostZh, ...chatCostZh,
 }
 
 export default merged

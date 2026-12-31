@@ -1,5 +1,5 @@
 import {
-  DataExportSchema,
+  ImportBodySchema,
   TargetSecretBodySchema,
   type DataDirectoryState,
   type DataSettings,
@@ -19,14 +19,10 @@ import { codedToApiError } from './settings.js'
  * The layer is thin — validation + coded error mapping; every behaviour lives
  * in the injected services (agent core, adapters provide the I/O). Target
  * secrets are write-only (RULES R23 policy): PUT stores, DELETE removes, and
- * no response ever carries a secret value.
+ * no response ever carries a secret value. The import body's
+ * `allowAuthorityChanges` opt-in rides through to the service (RULES R53
+ * 〔2026-12-29 补 · 安全审查〕).
  */
-
-/** The body of `POST /api/v1/data/import`. */
-const ImportBodySchema = z.strictObject({
-  data: DataExportSchema,
-  mode: z.enum(['merge', 'replace']),
-})
 
 /** The body of `POST /api/v1/data/backup` (directory = desktop branch). */
 const BackupBodySchema = z.strictObject({ directory: z.string().min(1).optional() })
@@ -54,7 +50,7 @@ export interface DataRouteDeps {
     restoreFromFile(file: string): Promise<void>
     stageArchive(bytes: Uint8Array): Promise<void>
     exportDocument(): Promise<unknown>
-    importDocument(data: unknown, mode: 'merge' | 'replace'): Promise<{ imported: number }>
+    importDocument(data: unknown, mode: 'merge' | 'replace', allowAuthorityChanges: boolean): Promise<{ imported: number }>
     clearCache(): Promise<void>
     reset(): Promise<void>
     exportMarkdownToDirectory(directory: string): Promise<{ files: string[] }>
@@ -109,11 +105,12 @@ export function registerDataRoutes(app: FastifyInstance, deps: DataRouteDeps): v
   // GET /api/v1/data/export — the KV configuration document (no secret keys).
   app.get('/api/v1/data/export', async () => deps.backup.exportDocument())
 
-  // POST /api/v1/data/import — merge or replace from an export document.
+  // POST /api/v1/data/import — merge or replace from an export document; the
+  // authority opt-in rides through (RULES R53〔2026-12-29 补 · 安全审查〕).
   app.post('/api/v1/data/import', async (request) => {
     const body = parseBody(request, ImportBodySchema, 'body')
     try {
-      return await deps.backup.importDocument(body.data, body.mode)
+      return await deps.backup.importDocument(body.data, body.mode, body.allowAuthorityChanges === true)
     } catch (error) {
       throw codedToApiError(error)
     }

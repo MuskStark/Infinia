@@ -12,7 +12,7 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { ApiError } from '@infinia/v2-client'
-import type { UsageBreakdown, UsageDay } from '@infinia/v2-protocol'
+import type { UsageBreakdown, UsageDay, UsageModelUsage } from '@infinia/v2-protocol'
 
 import { Button, EmptyState, SegmentedControl, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@infinia/v2-ui'
 
@@ -20,6 +20,7 @@ import { useOptionalApi } from '../../../chat/session/api.js'
 import { MODELS_QUERY_KEY, PROVIDERS_QUERY_KEY, fetchAllPages } from '../../../chat/header/useSessionModelAndSandbox.js'
 import { formatCompactTokens } from '../../usageStore.js'
 import { buildAnalysis, SERIES_COLORS, type AnalysisResult, type ChartKind, type Granularity, type GroupBy, type Metric } from './analysisModel.js'
+import { formatCost, formatCosts } from './costFormat.js'
 import { InsightCell, UsagePanel, UsagePanelTitle } from './primitives.js'
 import { UsageChart } from './UsageChart.js'
 
@@ -73,7 +74,7 @@ export function AnalysisSection({
   byModel,
 }: {
   windowDays: UsageDay[]
-  byModel: { modelId: string; inputTokens: number; outputTokens: number; requests: number }[]
+  byModel: UsageModelUsage[]
 }): ReactNode {
   const { t } = useTranslation()
   const api = useOptionalApi()
@@ -215,13 +216,19 @@ export function AnalysisSection({
   )
 }
 
-/** The aggregate tables behind the chart (the same rows the card always had). */
+/**
+ * The aggregate tables behind the chart (the same rows the card always had),
+ * each with its 花费 column (R169 ⑥): the per-model row shows its `cost` when
+ * the model is priced (blank otherwise); the per-day row shows its
+ * per-currency rows joined (`¥5 · $1.2`). Each session's own cost rides the
+ * 本地智能体观测 card below (`LocalAgentCard`), with the session's title.
+ */
 function AggregateTables({
   windowDays,
   byModel,
 }: {
-  windowDays: { date: string; inputTokens: number; outputTokens: number; turns: number }[]
-  byModel: { modelId: string; inputTokens: number; outputTokens: number }[]
+  windowDays: UsageDay[]
+  byModel: UsageModelUsage[]
 }): ReactNode {
   const { t } = useTranslation()
   return (
@@ -235,6 +242,7 @@ function AggregateTables({
               <TableHead className={TABLE_HEAD_CLASS}>{t('app.settings.usage.table.input')}</TableHead>
               <TableHead className={TABLE_HEAD_CLASS}>{t('app.settings.usage.table.output')}</TableHead>
               <TableHead className={TABLE_HEAD_CLASS}>{t('app.settings.usage.table.turns')}</TableHead>
+              <TableHead className={TABLE_HEAD_CLASS}>{t('app.settings.usage.table.cost')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -244,6 +252,7 @@ function AggregateTables({
                 <TableCell className={TABLE_CELL_CLASS}>{formatCompactTokens(row.inputTokens)}</TableCell>
                 <TableCell className={TABLE_CELL_CLASS}>{formatCompactTokens(row.outputTokens)}</TableCell>
                 <TableCell className={TABLE_CELL_CLASS}>{String(row.turns)}</TableCell>
+                <TableCell className={TABLE_CELL_CLASS}>{formatCosts(row.costs, ' · ')}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -257,6 +266,7 @@ function AggregateTables({
               <TableHead className={TABLE_HEAD_CLASS}>{t('app.settings.usage.table.model')}</TableHead>
               <TableHead className={TABLE_HEAD_CLASS}>{t('app.settings.usage.table.input')}</TableHead>
               <TableHead className={TABLE_HEAD_CLASS}>{t('app.settings.usage.table.output')}</TableHead>
+              <TableHead className={TABLE_HEAD_CLASS}>{t('app.settings.usage.table.cost')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -265,6 +275,7 @@ function AggregateTables({
                 <TableCell className={TABLE_CELL_CLASS}>{row.modelId}</TableCell>
                 <TableCell className={TABLE_CELL_CLASS}>{formatCompactTokens(row.inputTokens)}</TableCell>
                 <TableCell className={TABLE_CELL_CLASS}>{formatCompactTokens(row.outputTokens)}</TableCell>
+                <TableCell className={TABLE_CELL_CLASS}>{row.cost ? formatCost(row.cost) : ''}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -273,6 +284,7 @@ function AggregateTables({
     </div>
   )
 }
+
 
 function UsageTableTitle({ text }: { text: string }): ReactNode {
   return <div className="mb-1 text-[length:var(--fs-12)] text-[color:var(--text-3)]">{text}</div>
@@ -285,6 +297,11 @@ function AnalysisControl({ label, children }: { label: string; children: ReactNo
       <div className="min-w-0">{children}</div>
     </div>
   )
+}
+
+/** Appends the session's cost to a helper line when the session has one. */
+function withCost(helper: string, cost: string): string {
+  return cost === '' ? helper : `${helper} · ${cost}`
 }
 
 /**
@@ -325,9 +342,14 @@ export function LocalAgentCard({ sessions, titleOf }: { sessions: UsageBreakdown
               label={titleOf(row.sessionId) ?? t('app.settings.usage.local.unnamed')}
               value={formatCompactTokens(scope === 'turn' ? row.turns : row.inputTokens + row.outputTokens)}
               helper={
-                scope === 'turn'
-                  ? t('app.settings.usage.tooltip.requests', { count: row.requests })
-                  : `${t('app.settings.usage.table.turns')} ${row.turns} · ${t('app.settings.usage.metric.requests')} ${row.requests}`
+                // R169 ⑥〔2026-12-26 补〕: the session's own cost rides both
+                // scopes when it has one (absent = nothing priced).
+                withCost(
+                  scope === 'turn'
+                    ? t('app.settings.usage.tooltip.requests', { count: row.requests })
+                    : `${t('app.settings.usage.table.turns')} ${row.turns} · ${t('app.settings.usage.metric.requests')} ${row.requests}`,
+                  formatCosts(row.costs, ' · '),
+                )
               }
             />
           ))}

@@ -35,6 +35,12 @@ export interface ParallelJudgeDeps {
   sandbox(): Sandbox
   policy(): ApprovalPolicy
   rules(): readonly UserRule[]
+  /**
+   * R26〔2026-12-30 补 · 安全审查〕: live read of whether the ACTIVE turn is
+   * unattended (specs/turn R42 补) — the same fact the execution pipeline
+   * judges with, so a wake turn's network call (ask) stays serial.
+   */
+  unattended(): boolean
 }
 
 /** Builds the `judgeParallel` implementation for one session runtime. */
@@ -57,6 +63,7 @@ export function createParallelJudge(deps: ParallelJudgeDeps): (call: TurnToolCal
         sandbox: deps.sandbox(),
         policy: deps.policy(),
         rules: deps.rules(),
+        unattended: deps.unattended(),
         ...(tool.decisionKey === undefined ? {} : { decisionKey: tool.decisionKey }),
       }) === 'allow'
     )

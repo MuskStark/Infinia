@@ -43,12 +43,19 @@ const DOC: SettingsDocument = {
   system: { dataDir: '/data', version: '1.2.0' },
 }
 
-// 2026-09-01 sits outside the 30-day window but inside 最近一年 (relative to
-// the real clock), so the window selector provably filters rows.
+// The two fixture days are relative to the real clock: IN_WINDOW sits inside
+// the default 30-day window, OLD_DAY outside it but inside 最近一年, so the
+// window selector provably filters rows on every date the suite runs on.
+// (Fixed calendar dates rolled out of the window on 2027-01-01.)
+function isoDaysAgo(days: number): string {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}
+const IN_WINDOW = isoDaysAgo(5)
+const OLD_DAY = isoDaysAgo(120)
 const SUMMARY: UsageSummary = {
   days: [
-    { date: '2026-09-01', inputTokens: 610_000, outputTokens: 180_000, turns: 4, requests: 9 },
-    { date: '2026-12-01', inputTokens: 120_000, outputTokens: 40_000, turns: 3, requests: 7 },
+    { date: OLD_DAY, inputTokens: 610_000, outputTokens: 180_000, turns: 4, requests: 9 },
+    { date: IN_WINDOW, inputTokens: 120_000, outputTokens: 40_000, turns: 3, requests: 7 },
   ],
   models: [
     { modelId: 'm-pro', inputTokens: 610_000, outputTokens: 180_000, requests: 6 },
@@ -60,8 +67,8 @@ const SUMMARY: UsageSummary = {
 
 const BREAKDOWN = {
   modelDays: [
-    { date: '2026-12-01', models: [{ modelId: 'm-pro', inputTokens: 120_000, outputTokens: 40_000, requests: 6 }] },
-    { date: '2026-09-01', models: [{ modelId: 'm-flash', inputTokens: 610_000, outputTokens: 180_000, requests: 10 }] },
+    { date: IN_WINDOW, models: [{ modelId: 'm-pro', inputTokens: 120_000, outputTokens: 40_000, requests: 6 }] },
+    { date: OLD_DAY, models: [{ modelId: 'm-flash', inputTokens: 610_000, outputTokens: 180_000, requests: 10 }] },
   ],
   sessions: [
     { sessionId: 's_titled', inputTokens: 500_000, outputTokens: 40_000, turns: 7, requests: 9 },
@@ -112,13 +119,51 @@ describe('UsagePage (card U7, R93)', () => {
     expect(document.querySelectorAll('[data-part="settings-column"]')).toHaveLength(1)
   })
 
+  // specs/web R169 ⑥〔2026-12-26 真机验证修订〕E293: the overview's 总成本 cell is
+  // the cost readout — one figure per currency side by side, the unpriced
+  // tokens named in its helper; no separate card, no cross-currency total.
+  it('shows the window cost in the overview 总成本 cell and names the unpriced tokens (E293)', async () => {
+    const today = new Date().toISOString().slice(0, 10)
+    renderPage({
+      days: [
+        {
+          date: today,
+          inputTokens: 1_500_000,
+          outputTokens: 250_000,
+          turns: 2,
+          requests: 2,
+          costs: [
+            { amount: 5.6, currency: 'CNY' },
+            { amount: 1.2, currency: 'USD' },
+          ],
+          unpriced: { inputTokens: 501_000, outputTokens: 100_200, requests: 3 },
+        },
+      ],
+      models: [],
+      runs: { inputTokens: 0, outputTokens: 0, requests: 0 },
+      costs: [
+        { amount: 5.6, currency: 'CNY' },
+        { amount: 1.2, currency: 'USD' },
+      ],
+      unpriced: { inputTokens: 501_000, outputTokens: 100_200, requests: 3 },
+    })
+    const cell = (await screen.findByTestId('usage-metric-cost')) as HTMLElement
+    expect(cell.textContent).toContain('¥5.6')
+    expect(cell.textContent).toContain('$1.2')
+    expect(cell.textContent).not.toContain('¥6.8')
+    expect(cell.textContent).not.toContain('N/A')
+    expect(cell.textContent).toContain('未计价 · 601200 Tokens')
+    expect(cell.textContent).not.toContain('usage-costs')
+  })
+
   it('renders the overview metric strip from the usage API (requests are the model-request counter, R41 2026-12-13 补)', async () => {
     renderPage()
     expect(screen.getByText('概览')).toBeTruthy()
     // The summary line reads the default 30-day window (one day inside it).
-    await screen.findByTestId('usage-metric-requests')
+    await waitFor(() => {
+      expect((screen.getByTestId('usage-metric-requests') as HTMLElement).textContent).toContain('7')
+    })
     expect(screen.getByTestId('usage-summary-line').textContent).toContain('最近 30 天')
-    expect((screen.getByTestId('usage-metric-requests') as HTMLElement).textContent).toContain('7')
     expect((screen.getByTestId('usage-metric-tokens') as HTMLElement).textContent).toContain('160K')
     expect((screen.getByTestId('usage-metric-cost') as HTMLElement).textContent).toContain('N/A')
     expect((screen.getByTestId('usage-metric-cache') as HTMLElement).textContent).toContain('发送新请求后开始统计')
@@ -133,7 +178,7 @@ describe('UsagePage (card U7, R93)', () => {
     expect((screen.getByTestId('usage-insight-runs') as HTMLElement).textContent).toContain('40K')
     // The wired aggregate tables: by-day rows and by-model rows.
     expect(document.querySelector('[data-part="usage-table"][data-dimension="day"]')).toBeTruthy()
-    expect(document.querySelector('[data-part="usage-row"][data-day="2026-12-01"]')).toBeTruthy()
+    expect(document.querySelector(`[data-part="usage-row"][data-day="${IN_WINDOW}"]`)).toBeTruthy()
     expect(screen.getAllByText('m-pro').length).toBeGreaterThan(0)
     // 〔2026-12-13 修订 · R93〕The analysis controls are wired: the chart
     // draws the breakdown's series and no control is disabled.
@@ -146,7 +191,7 @@ describe('UsagePage (card U7, R93)', () => {
     }
     // The legend lists each kept group with its total, and hides a series on click.
     const legends = screen.getAllByTestId('usage-legend-item')
-    // The 30-day window leaves out the 2026-09-01 row (m-flash).
+    // The 30-day window leaves out the older row (m-flash).
     expect(legends.map((node) => node.textContent)).toEqual(['m-pro160K Token'])
     fireEvent.click(legends[0]!)
     expect(legends[0]!.getAttribute('aria-pressed')).toBe('false')
@@ -162,7 +207,7 @@ describe('UsagePage (card U7, R93)', () => {
     fireEvent.click(screen.getByTestId('usage-analysis-chart-line'))
     expect(document.querySelector('[data-part="usage-chart"][data-chart="line"]')).toBeTruthy()
     // 请求数 as the metric rewrites the legend totals.
-    // 最近一年 widens the window to the September row; 请求数 as the metric rewrites the legend.
+    // 最近一年 widens the window to the older row; 请求数 as the metric rewrites the legend.
     fireEvent.click(screen.getByRole('radio', { name: '最近一年' }))
     await waitFor(() => {
       expect(screen.getAllByTestId('usage-legend-item').map((node) => node.textContent)).toEqual(['m-flash790K Token', 'm-pro160K Token'])
@@ -194,12 +239,12 @@ describe('UsagePage (card U7, R93)', () => {
   it('the window selector filters the per-day rows locally', async () => {
     renderPage()
     await screen.findByTestId('usage-metric-tokens')
-    expect(document.querySelector('[data-part="usage-row"][data-day="2026-09-01"]')).toBeNull()
+    expect(document.querySelector(`[data-part="usage-row"][data-day="${OLD_DAY}"]`)).toBeNull()
     // Switch to 最近一年: both rows appear (the request never re-fires — the
     // filter is local per R93).
     fireEvent.click(screen.getByRole('radio', { name: '最近一年' }))
     await waitFor(() => {
-      expect(document.querySelector('[data-part="usage-row"][data-day="2026-09-01"]')).toBeTruthy()
+      expect(document.querySelector(`[data-part="usage-row"][data-day="${OLD_DAY}"]`)).toBeTruthy()
     })
     expect(screen.getByTestId('usage-summary-line').textContent).toContain('最近一年')
   })

@@ -18,6 +18,7 @@ import type { ArtifactPort, Clock, ContextSettings, Logger, SnapshotStore, Store
 import type { InMemoryEventBus } from '@infinia/v2-server'
 
 import { createAttachmentLoader } from './attachments.js'
+import { createEconomyCandidateSource } from './economy-candidates.js'
 import { createForwardingChatPort, createNoModelChatPort } from './chat.js'
 import { createContextPolicySeam } from './context-policy.js'
 import type { ExtensionSettingsRefs } from './extension-settings.js'
@@ -29,6 +30,7 @@ import { createSystemPromptProvider } from './prompt.js'
 import { createRecoveryContextProvider } from './recovery.js'
 import { createSessionRootResolvers } from './session-root.js'
 import { wireAgentServices } from './services.js'
+import { createUsagePricingSource, modelIsListed } from './usage-pricing.js'
 import { createProjectRules } from './project-rules.js'
 
 /**
@@ -166,6 +168,32 @@ export function wireAgentStack(wiring: AgentStackWiring): WiredAgentStack {
     execEnv: wiring.execEnv,
     dataDir: wiring.dataDir,
     ...(wiring.tasks === undefined ? {} : { tasks: wiring.tasks }),
+    // specs/subagents R16/R17〔2026-12-26 补〕: the child model chain's host
+    // facts — the live 子代理模型 role, the pre-creation resolver and the
+    // current prices behind the result's cost.
+    subagentModeling: {
+      subagentModel: () => wiring.extensionRefs.models.current.subagentModelId,
+      resolveChat: async (modelId: string) => {
+        // R16: an unknown id would otherwise resolve through R11's
+        // first-configured-provider fallback — refuse it here.
+        if (!(await modelIsListed(wiring.providers, modelId))) {
+          return { error: 'UNPROCESSABLE_NO_MODEL', message: `no enabled provider lists model '${modelId}'` }
+        }
+        const resolved = await wiring.providers.resolveChat(modelId)
+        return 'error' in resolved ? { error: resolved.error, message: resolved.message } : {}
+      },
+      pricing: createUsagePricingSource(wiring.providers, () => wiring.defaultModelRef.current),
+      // specs/economy R4 step ③ / R6 (E5–E7): the automatic step's live facts
+      // — the candidate list rebuilt per delegation over the enabled
+      // providers (R5) and the R10 local-models switch, both read live (R11).
+      economy: {
+        candidates: createEconomyCandidateSource(
+          wiring.providers,
+          () => wiring.extensionRefs.models.current.economyLocalModels,
+        ),
+        economyLocalModels: () => wiring.extensionRefs.models.current.economyLocalModels,
+      },
+    },
     systemPrompt,
     recoveryContext,
     onSessionRuntime: (seam) => {

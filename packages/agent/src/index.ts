@@ -191,6 +191,8 @@ export {
   exitPlanModeInputSchema,
   withPlanModePromptLine,
 } from './tools/plan-mode/index.js'
+// specs/economy R3: the economy-mode system-prompt line.
+export { ECONOMY_PROMPT_LINE, withEconomyPromptLine } from './session/economy-prompt.js'
 export type {
   EnterPlanModeInput,
   ExitPlanModeInput,

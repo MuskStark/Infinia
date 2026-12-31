@@ -1,9 +1,11 @@
+import { randomBytes } from 'node:crypto'
+
 import { createNodeFsPort, createWebDavTransport, createZipCodec } from '@infinia/v2-adapters'
 import { applyDataRetention, DataBackupService, SyncService } from '@infinia/v2-agent'
 import type { SessionService } from '@infinia/v2-agent'
 import type { BackupTransportPort } from '@infinia/v2-agent'
 import type { DataRouteDeps } from '@infinia/v2-server'
-import type { Clock, FsPort, Logger, SettingsDocument, StorePort } from '@infinia/v2-protocol'
+import type { ByteSource, Clock, FsPort, Logger, SettingsDocument, StorePort } from '@infinia/v2-protocol'
 import { extensionGroup, parseDataSettings } from '@infinia/v2-protocol'
 
 import { readDataDirectoryState, requestDataDirMove } from './data-directory.js'
@@ -15,8 +17,12 @@ import { readDataDirectoryState, requestDataDirMove } from './data-directory.js'
  * a filesystem port, the store-method zip codec and the injected-fetch WebDAV
  * transport. The structurally returned deps satisfy the server's
  * `DataRouteDeps`; `applyRetention` is the boot / settings-change hook the
- * composition root calls (R41 生效点).
+ * composition root calls (R41 生效点). The import's webhook-secret minting
+ * draws from `node:crypto.randomBytes` (RULES R53〔2026-12-29 补 · 安全审查〕).
  */
+
+/** Cryptographically random secret bytes (same shape as the webhook wiring). */
+const nodeRandom: ByteSource = { bytes: (count) => new Uint8Array(randomBytes(count)) }
 
 export interface DataWiringInput {
   store: StorePort
@@ -38,6 +44,8 @@ export interface DataWiringInput {
   fs?: FsPort
   /** Test override of the backup transport (the real one uses global fetch). */
   transport?: BackupTransportPort
+  /** Test override of the import's random byte source (RULES R53). */
+  random?: ByteSource
   logger?: Logger
 }
 
@@ -59,6 +67,7 @@ export function wireData(input: DataWiringInput): DataWired {
     codec: createZipCodec(),
     clock: input.clock,
     sessions: input.sessions,
+    random: input.random ?? nodeRandom,
   })
   const sync = new SyncService({
     store: input.store,
@@ -75,7 +84,7 @@ export function wireData(input: DataWiringInput): DataWired {
       restoreFromFile: (file) => backup.restoreFromFile(file),
       stageArchive: (bytes) => backup.stageArchive(bytes),
       exportDocument: () => backup.exportDocument(),
-      importDocument: (data, mode) => backup.importDocument(data, mode),
+      importDocument: (data, mode, allowAuthorityChanges) => backup.importDocument(data, mode, allowAuthorityChanges),
       clearCache: () => backup.clearCache(),
       reset: () => backup.reset(),
       exportMarkdownToDirectory: (directory) => backup.exportMarkdownToDirectory(directory),

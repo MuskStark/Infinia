@@ -75,6 +75,24 @@ describe('WorkflowRunStore — record keys and the per-workflow index', () => {
     expect((await runStore.get('r_hook'))?.trigger).toBe('webhook')
     expect((await runStore.get('r_sched'))?.trigger).toBe('schedule')
   })
+
+  it('numbers concurrent creates through the atomic counter, never a key-count race (S-10 R31〔2026-12-29 补 · 安全审查〕)', async () => {
+    const store = new FakeStorePort()
+    const runStore = new WorkflowRunStore({ store, clock: new FakeClock() })
+    // Eight concurrent creates of one workflow: the index keys are 20-digit
+    // seqs 1..8 with no collision, and the counter key (outside the index
+    // prefix) advanced by exactly 8.
+    await Promise.all(
+      Array.from({ length: 8 }, (_, i) => recordOf(runStore, { id: `r_${i}`, workflowId: 'w_1' })),
+    )
+    const index = await store.list('runs/by-workflow/w_1/')
+    expect(index).toHaveLength(8)
+    expect(await runStore.runIdsOfWorkflow('w_1')).toHaveLength(8)
+    expect(await store.get('runs/by-workflow/w_1')).toBe(8)
+    // A second workflow counts independently, starting at 1.
+    await recordOf(runStore, { id: 'r_other', workflowId: 'w_2' })
+    expect(await store.get('runs/by-workflow/w_2')).toBe(1)
+  })
 })
 
 describe('WorkflowRunStore — frames and the fold', () => {

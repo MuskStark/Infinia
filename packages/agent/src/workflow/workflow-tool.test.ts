@@ -1,5 +1,5 @@
 import { FakeClock, FakeExecPort, FakeFsPort, FakeHttpPort } from '@infinia/v2-protocol'
-import type { Event, Logger } from '@infinia/v2-protocol'
+import type { Event, Logger, SandboxLevel } from '@infinia/v2-protocol'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 
@@ -172,7 +172,12 @@ async function askWorkflow(service: WorkflowService): Promise<string> {
   return created.resource.id
 }
 
-function callsOf(rig: ToolRig, input: Partial<WorkflowToolInput>, signal: AbortSignal) {
+function callsOf(
+  rig: ToolRig,
+  input: Partial<WorkflowToolInput>,
+  signal: AbortSignal,
+  sandboxLevel?: SandboxLevel,
+) {
   const base =
     input.workflowId === undefined && input.workflowName === undefined ? { workflowId: 'w_missing' } : {}
   return rig.tool.execute({ ...base, ...input } as WorkflowToolInput, {
@@ -184,6 +189,9 @@ function callsOf(rig: ToolRig, input: Partial<WorkflowToolInput>, signal: AbortS
     signal,
     log: noopLogger,
     ports: { fs: new FakeFsPort(), exec: new FakeExecPort(), http: new FakeHttpPort(), store: new MemoryLineStore() },
+    // specs/workflow R29〔2026-12-29 补 · 安全审查〕: present only when the
+    // caller plays a session runner; absent keeps the pre-R29 fallback.
+    ...(sandboxLevel !== undefined ? { sandboxLevel } : {}),
   })
 }
 
@@ -265,6 +273,30 @@ describe('workflow tool — happy paths (E16 shape)', () => {
     expect(output.timedOut).toBeUndefined()
     expect(Date.now() - startedAt).toBeLessThan(2000)
     await untilRunStatus(rig.service, output.runId, 'completed')
+  })
+
+  // specs/workflow R29〔2026-12-29 补 · 安全审查〕: a session runner's context
+  // level binds the run (its write step then denies like a direct call — see
+  // workflow-tool-sandbox.test.ts); without it the defaultSandbox fallback
+  // stands, unchanged for the direct-tool call shape.
+  it('records the calling session sandbox on the run when the context carries one', async () => {
+    const rig = newToolRig()
+    const workflowId = await createTwoStep(rig.service)
+    const result = await callsOf(rig, { workflowId, input: { path: 'a.md' } }, noopSignal, 'read-only')
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const run = await rig.service.getRun((result.output as ToolOutput).runId)
+    expect(run.sandbox).toBe('read-only')
+  })
+
+  it('keeps the defaultSandbox fallback when the context carries no level', async () => {
+    const rig = newToolRig()
+    const workflowId = await createTwoStep(rig.service)
+    const result = await callsOf(rig, { workflowId, input: { path: 'a.md' } }, noopSignal)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const run = await rig.service.getRun((result.output as ToolOutput).runId)
+    expect(run.sandbox).toBe('workspace-write')
   })
 })
 

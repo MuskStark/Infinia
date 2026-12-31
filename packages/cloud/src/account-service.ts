@@ -139,9 +139,12 @@ export class AccountService {
 
   /** Signs in with the R4 throttles; unknown email and wrong password read the same (R3, R21). */
   async signIn(input: { body: unknown; ip: string }): Promise<{ account: Account; portalToken: string }> {
-    const body = parseBody(SignInBodySchema, input.body)
+    // 〔2026-12-29 补 · 安全审查〕(specs/account R4 补): the per-address budget
+    // is charged before the body is parsed, so a malformed body cannot come
+    // for free — signUp already charged first; signIn now does too.
     const refused = throttleOf(this.limiter.hit('signIn', input.ip))
     if (refused !== null) throw refused
+    const body = parseBody(SignInBodySchema, input.body)
     const failureKey = `${input.ip}|${body.email}`
     const exhausted = throttleOf(this.limiter.peek('signInFailure', failureKey))
     if (exhausted !== null) throw exhausted
@@ -188,8 +191,14 @@ export class AccountService {
     // reads as "mail unconfigured", so this check runs before the verified one.
     if (!this.mailer.configured) throw new CloudError('UNPROCESSABLE_MAIL_UNCONFIGURED', 'no mail service is configured')
     if (row.emailVerified) throw new CloudError('UNPROCESSABLE_EMAIL_VERIFIED', 'the email address is already verified')
-    await revokeEmailTokens(this.store, row.id, 'verify')
-    const token = await insertEmailToken(this.store, this.bytes, 'verify', row.id, VERIFY_TOKEN_TTL_MS, this.clock.now())
+    // 〔2026-12-29 补 · 安全审查〕(specs/account R9 补): revoke-then-insert is
+    // one unit inside the process mutex, like every other issuance path — two
+    // concurrent requests leave exactly one live token. The mail send stays
+    // outside the lock.
+    const token = await this.mutex.run(async () => {
+      await revokeEmailTokens(this.store, row.id, 'verify')
+      return insertEmailToken(this.store, this.bytes, 'verify', row.id, VERIFY_TOKEN_TTL_MS, this.clock.now())
+    })
     try {
       await this.mailer.send(verificationMail(row.email, `${this.publicUrl}/auth/verify?token=${token}`))
     } catch {
@@ -209,14 +218,22 @@ export class AccountService {
 
   /** Mails a reset token when — and only when — the account exists (R3, R13). */
   async requestReset(input: { body: unknown; ip: string }): Promise<void> {
-    const body = parseBody(ResetRequestBodySchema, input.body)
-    if (!this.mailer.configured) throw new CloudError('UNPROCESSABLE_MAIL_UNCONFIGURED', 'no mail service is configured')
+    // 〔2026-12-29 补 · 安全审查〕(specs/account R4 补): the budget is charged
+    // before the body is parsed — and even when no mailer is configured — so
+    // a malformed or futile request cannot come for free.
     const refused = throttleOf(this.limiter.hit('accountMail', input.ip))
     if (refused !== null) throw refused
+    const body = parseBody(ResetRequestBodySchema, input.body)
+    if (!this.mailer.configured) throw new CloudError('UNPROCESSABLE_MAIL_UNCONFIGURED', 'no mail service is configured')
     const row = await readRow(this.store, ACCOUNTS, body.email, AccountRowSchema)
     if (row === null) return
-    await revokeEmailTokens(this.store, row.id, 'reset')
-    const token = await insertEmailToken(this.store, this.bytes, 'reset', row.id, RESET_TOKEN_TTL_MS, this.clock.now())
+    // 〔2026-12-29 补 · 安全审查〕(specs/account R9 补): revoke-then-insert is
+    // one unit inside the process mutex; two concurrent reset requests leave
+    // exactly one live token. The mail send stays outside the lock.
+    const token = await this.mutex.run(async () => {
+      await revokeEmailTokens(this.store, row.id, 'reset')
+      return insertEmailToken(this.store, this.bytes, 'reset', row.id, RESET_TOKEN_TTL_MS, this.clock.now())
+    })
     try {
       await this.mailer.send(resetMail(row.email, `${this.publicUrl}/auth/reset?token=${token}`))
     } catch {

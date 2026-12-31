@@ -2,12 +2,14 @@
  * 用量 settings (card U7, specs/web/SPEC.md R93; supersedes the F4.9
  * bar-chart page): Cherry Studio's usage overview 1:1 — the 概览 header
  * with the window selector (wired: the per-day rows are filtered locally),
- * the four metric cells (总成本 N/A, 请求数 = the protocol's completed-turn
+ * the four metric cells (总成本 — the window's cost per currency, N/A while
+ * nothing is priced, specs/web R169 ⑥〔2026-12-26 真机验证修订〕; 请求数 = the protocol's completed-turn
  * counter, 总 Token 数, 缓存命中率 without data), the insight cells, the
  * 每日活动 heatmap, the empty state for a fresh workspace, and — 〔2026-12-13
  * 修订 · R93〕— the wired analysis section and 本地智能体观测 card
- * (`usage/AnalysisSection.tsx`, over `GET /usage/breakdown`). No in-page h1
- * (card U5 removes them).
+ * (`usage/AnalysisSection.tsx`, over `GET /usage/breakdown`), and —
+ * 〔2026-12-26 补 · R169 ⑥〕— the 花费 card under the chart card
+ * No in-page h1 (card U5 removes them).
  */
 import type { ReactNode } from 'react'
 import { useMemo, useState } from 'react'
@@ -33,6 +35,7 @@ import { useUsageQuery } from '../queries.js'
 import { AnalysisSection, LocalAgentCard, USAGE_BREAKDOWN_QUERY_KEY } from './usage/AnalysisSection.js'
 import { UsageHeatmap, type UsageHeatBucket } from './usage/heatmap.js'
 import { BudgetCard } from './usage/BudgetCard.js'
+import { formatCosts, windowCosts, windowUnpricedTokens } from './usage/costFormat.js'
 import { InsightCell, MetricCell, UsagePanel, UsagePanelTitle } from './usage/primitives.js'
 
 const CELL_GRID_CLASS = 'grid min-w-0 grid-cols-1 gap-px bg-[color:var(--border)] sm:grid-cols-2 lg:grid-cols-4'
@@ -68,6 +71,9 @@ export function UsagePage(): ReactNode {
     [summary, windowKey],
   )
   const totals = usageTotals(windowDays)
+  // R169 ⑥: the window's cost rows (per currency) and its unpriced tokens.
+  const costs = windowCosts(windowDays)
+  const unpricedTokens = windowUnpricedTokens(windowDays)
   const empty = !loading && (summary === null || isUsageEmpty(summary))
   const hasUsage = !loading && summary !== null && !isUsageEmpty(summary)
 
@@ -131,11 +137,20 @@ export function UsagePage(): ReactNode {
           ) : (
             <>
               <div className={CELL_GRID_CLASS}>
+                {/* R169 ⑥〔2026-12-26 真机验证修订〕: the overview's own 总成本
+                    cell IS the cost readout — one figure per currency, side by
+                    side, never converted or totalled across currencies; N/A
+                    only while nothing in the window is priced. Tokens no price
+                    could cover are named in the helper, never folded into 0. */}
                 <MetricCell
                   testId="usage-metric-cost"
                   label={t('app.settings.usage.cards.totalCost')}
-                  value={t('app.settings.usage.cards.none')}
-                  helper={t('app.settings.usage.cards.costDisclosure')}
+                  value={costs.length === 0 ? t('app.settings.usage.cards.none') : formatCosts(costs, ' · ')}
+                  helper={
+                    unpricedTokens > 0
+                      ? `${t('app.settings.usage.cost.unpriced', { tokens: unpricedTokens })} · ${t('app.settings.usage.cost.unpricedHint')}`
+                      : t('app.settings.usage.cards.costDisclosure')
+                  }
                 />
                 <MetricCell
                   testId="usage-metric-requests"

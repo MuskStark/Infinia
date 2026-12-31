@@ -20,6 +20,11 @@ export type CallRaceOutcome =
 
 type SettledExecution = { kind: 'settled'; result: ToolResult } | { kind: 'crashed'; error: unknown }
 
+/** Terminal `durationMs` covers only running → terminal (R11/S-02 R9); floor at 0. */
+export function elapsed(startedAt: number, endedAt: number): number {
+  return Math.max(0, endedAt - startedAt)
+}
+
 /** What {@link armCallRace} hands back to the runner. */
 export interface CallRace {
   /** The merged per-call signal the tool must receive as `ctx.signal`. */

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { strToU8 } from 'fflate'
 
 import { buildIpk } from './testing.js'
-import { readZipDirectory } from './zip-directory.js'
+import { assertValidatedExtraction, captureInflater, readZipDirectory, type InflaterEntryInfo, type ZipDirectoryEntry } from './zip-directory.js'
 import { PackageError } from './errors.js'
 
 /**
@@ -74,5 +75,80 @@ describe('readZipDirectory', () => {
     const bytes = buildIpk({ 'a.txt': 'x' })
     patchEocd(bytes, 12, 4, 32) // recorded size too small: no signature there
     expect(() => readZipDirectory(bytes)).toThrow(PackageError)
+  })
+})
+
+/**
+ * R2's byte binding (〔2026-12-30 补 · 安全审查〕): a name-set match is not
+ * enough — every extracted entry's actual byte length and the inflater's
+ * per-entry metadata (uncompressed size, compressed size, compression method,
+ * external attributes) must equal the validated central directory's, or the
+ * extraction is refused as `ARCHIVE`.
+ */
+describe('assertValidatedExtraction 与校验过的目录绑定字节（〔2026-12-30 补 · 安全审查〕）', () => {
+  function validatedOf(files: Record<string, string>): Map<string, ZipDirectoryEntry> {
+    return new Map(readZipDirectory(buildIpk(files, { level: 0 })).map((entry) => [entry.name, entry]))
+  }
+
+  function infoOf(entry: ZipDirectoryEntry): InflaterEntryInfo {
+    return {
+      name: entry.name,
+      size: entry.compressedSize,
+      originalSize: entry.size,
+      compression: entry.method,
+      attrs: entry.externalAttributes,
+    }
+  }
+
+  function expectArchive(run: () => void): void {
+    try {
+      run()
+      expect.unreachable()
+    } catch (error) {
+      expect(error).toBeInstanceOf(PackageError)
+      const refusal = error as PackageError
+      expect(refusal.code).toBe('PACKAGE_INVALID')
+      expect(refusal.reason).toBe('ARCHIVE')
+    }
+  }
+
+  it('binds every extracted entry to the validated byte length', () => {
+    const validated = validatedOf({ 'a.txt': 'one', 'b.txt': 'two' })
+    const wanted = (): boolean => true
+    assertValidatedExtraction({ 'a.txt': strToU8('one'), 'b.txt': strToU8('two') }, validated, wanted)
+    expectArchive(() => assertValidatedExtraction({ 'a.txt': strToU8('one!'), 'b.txt': strToU8('two') }, validated, wanted))
+  })
+
+  it('compares the inflater-reported metadata entry by entry', () => {
+    const validated = validatedOf({ 'a.txt': 'one' })
+    const entry = validated.get('a.txt')
+    if (entry === undefined) throw new Error('fixture lost a.txt')
+    const wanted = (): boolean => true
+    const infos = new Map([[entry.name, infoOf(entry)]])
+    assertValidatedExtraction({ 'a.txt': strToU8('one') }, validated, wanted, infos)
+    for (const patch of [
+      { originalSize: entry.size + 1 },
+      { size: entry.compressedSize + 1 },
+      { compression: entry.method === 0 ? 8 : 0 },
+      { attrs: entry.externalAttributes + 1 },
+    ]) {
+      const divergent = new Map([[entry.name, { ...infoOf(entry), ...patch }]])
+      expectArchive(() => assertValidatedExtraction({ 'a.txt': strToU8('one') }, validated, wanted, divergent))
+    }
+  })
+
+  it('captureInflater refuses a divergent wanted entry before it inflates', () => {
+    const validated = validatedOf({ 'a.txt': 'one', 'b.txt': 'two' })
+    const entry = validated.get('a.txt')
+    if (entry === undefined) throw new Error('fixture lost a.txt')
+    const bound = captureInflater(validated, (name) => name === 'a.txt')
+    // The matching report passes and is captured.
+    expect(bound.filter(infoOf(entry))).toBe(true)
+    expect(bound.infos.get('a.txt')?.originalSize).toBe(3)
+    // A not-wanted name is captured but not judged here (the name-set check owns it).
+    expect(bound.filter({ name: 'b.txt', size: 3, originalSize: 4, compression: 0, attrs: 0 })).toBe(false)
+    expect(bound.infos.get('b.txt')?.originalSize).toBe(4)
+    // The same divergence on a wanted name is refused before inflation.
+    expectArchive(() => bound.filter({ name: 'a.txt', size: 5, originalSize: 5, compression: 0, attrs: 0 }))
   })
 })

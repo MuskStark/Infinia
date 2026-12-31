@@ -162,10 +162,13 @@ function isGitReadonlyForm(words: readonly string[]): boolean {
  * carries no `system(`, no `print >` and no `|` — each of those runs or
  * writes something outside awk's read-only stream filter role. The scan is
  * deliberately whole-text and conservative; anything borderline fails to
- * `write`.
+ * `write`. That includes every `>`: awk's output redirection (`print > f`,
+ * `printf … > f`, `print (…) > f`, `>>`) and its comparison operator share
+ * the character, and the scanner cannot tell one from the other, so a
+ * readonly verdict never rests on a `>` it did not judge.
  */
 function awkProgramIsRead(args: string): boolean {
-  return !args.includes('system(') && !/print\s*>/.test(args) && !args.includes('|')
+  return !args.includes('system(') && !args.includes('>') && !args.includes('|')
 }
 
 /** Walks a `sed` script and reports `w`/`W` (write file), `i` (insert) or `e` (execute). */
@@ -374,13 +377,15 @@ export function classifyWordTable(text: string): SubcommandVerdict {
   const first = words[0]
   if (first === undefined) return 'write'
   // `find` and `rg` are in the readonly table but conditional (`findIsRead`, `rgIsRead`).
-  if (READONLY_WORDS.has(first) && first !== 'find' && first !== 'rg') return 'readonly'
+  // 〔2026-12-29 补 · 安全审查〕 `tree` joins the conditional words: `-o`/`--output`
+  // write the listing to a file, the same output-target rule `sort` has.
+  if (READONLY_WORDS.has(first) && first !== 'find' && first !== 'rg' && first !== 'tree') return 'readonly'
   if (first === 'env' && words.length === 1) return 'readonly'
   if (first === 'git' && isGitReadonlyForm(words)) return 'readonly'
   const args = text.slice(tokens[0]?.end ?? text.length)
   if (first === 'awk' && awkProgramIsRead(args) && !awkNamesProgramFile(args)) return 'readonly'
   if (first === 'sed' && sedIsRead(args)) return 'readonly'
-  if (first === 'sort' && sortIsRead(args)) return 'readonly'
+  if ((first === 'sort' || first === 'tree') && sortIsRead(args)) return 'readonly'
   if (first === 'find' && findIsRead(args)) return 'readonly'
   if (first === 'rg' && rgIsRead(args)) return 'readonly'
   // The write table (and every table miss with it) fails closed to write.

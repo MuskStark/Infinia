@@ -143,7 +143,8 @@ describe('TurnMachine steer and queue (S-01 E5–E7, E18, R12–R15)', () => {
     expect(finalTypes.at(-1)).toBe('turn.completed:t_3')
     expect(finalTypes.indexOf('turn.started:t_3')).toBeGreaterThan(finalTypes.indexOf('turn.completed:t_2'))
     const first = rig.frames.find((f) => f.type === 'turn.started' && f.turnId === 't_2')
-    expect(first?.payload).toEqual({ turnId: 't_2', input: { text: '排队一' } })
+    // R42 补〔2026-12-30 · 安全审查〕: a queued user item normalizes to origin user.
+    expect(first?.payload).toEqual({ turnId: 't_2', input: { text: '排队一', origin: 'user' } })
     expect(rig.machine.status).toBe('idle')
   })
 

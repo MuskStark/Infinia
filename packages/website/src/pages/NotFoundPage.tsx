@@ -6,7 +6,7 @@ export function NotFoundPage() {
   const { t } = useI18n()
   useDocumentTitle(t('notFound.title'))
   return (
-    <div className="site-container flex flex-col items-center pt-[72px] text-center">
+    <div className="site-container flex flex-col items-center pt-16 text-center">
       <h1 className="pt-40 text-[48px] font-bold leading-none text-[color:var(--text)]">{t('notFound.title')}</h1>
       <Link
         to="/"

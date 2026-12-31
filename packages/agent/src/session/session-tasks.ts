@@ -5,6 +5,7 @@ import type {
   Logger,
   TaskOutputReader,
   TaskOutputView,
+  TurnInput,
 } from '@infinia/v2-protocol'
 
 import { createTaskRegistry, TASK_ERROR_CODES, TaskRegistryError } from '../tasks/index.js'
@@ -109,16 +110,18 @@ export class SessionTaskHub {
 
   /**
    * The R42 idle path: starts the notification turn WITHOUT the user-side
-   * side effects — no R27 auto-title, no user-turn timestamp. Synchronous
-   * failures (no model, flipped busy) propagate to the waker; async turn
-   * failures are logged here.
+   * side effects — no R27 auto-title, no user-turn timestamp. The input is
+   * the wake's `{text, origin:"notification"}` verbatim 〔2026-12-30 补 ·
+   * 安全审查〕: the machine derives the unattended flag (specs/permission
+   * R26) from the origin. Synchronous failures (no model, flipped busy)
+   * propagate to the waker; async turn failures are logged here.
    */
-  startNotificationTurn(sessionId: string, text: string): void {
+  startNotificationTurn(sessionId: string, input: TurnInput): void {
     const runtime = this.deps.runtimes.get(sessionId)
     if (runtime === undefined) {
       throw new SessionError('SESSION_NOT_FOUND', `session '${sessionId}' not found`)
     }
-    void runtime.machine.start({ text }).catch((error: unknown) => {
+    void runtime.machine.start(input).catch((error: unknown) => {
       runtime.logger.warn('background task notification turn failed', {
         sessionId,
         message: errorMessage(error),
@@ -134,6 +137,9 @@ export class SessionTaskHub {
     this.registries.get(sessionId)?.killAll()
     this.registries.delete(sessionId)
     this.lastUserTurn.delete(sessionId)
+    // 〔2026-12-29 补 · 安全审查〕 the session's task logs are private
+    // session data: they go with the session (they used to persist forever).
+    this.deps.exec.removeSession(sessionId)
   }
 
   /** The per-runtime waker seam (R42 host) over the live machine. */
@@ -143,7 +149,7 @@ export class SessionTaskHub {
     return {
       status: () => runtime.machine.status,
       queue: (input) => runtime.machine.queue(input),
-      startNotificationTurn: (input) => this.startNotificationTurn(sessionId, input.text),
+      startNotificationTurn: (input) => this.startNotificationTurn(sessionId, input),
       lastUserTurnAtMs: () => this.lastUserTurnAtMs(sessionId),
       now: () => this.deps.clock.now(),
       log: runtime.logger,

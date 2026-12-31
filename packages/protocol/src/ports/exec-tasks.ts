@@ -57,6 +57,11 @@ export interface BackgroundExecHandle {
 export interface BackgroundExecPort {
   outputPathFor(sessionId: string, taskId: string): string
   spawn(input: BackgroundExecInput, onExit: (exit: BackgroundExecExit) => void): BackgroundExecHandle
+  /**
+   * 〔2026-12-29 补 · 安全审查〕 remove every log of the session (runtime
+   * close): the logs are private session data and must not outlive it.
+   */
+  removeSession(sessionId: string): void
 }
 
 /** Result of one reader slice: a UTF-8 window of the log plus its full size. */

@@ -12,7 +12,7 @@ import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Checkbox, Switch } from '@infinia/v2-ui'
-import type { ChatCompatRule, ModelKind, ReasoningEffort } from '@infinia/v2-protocol'
+import type { ChatCompatRule, ModelKind, ModelPricing, ReasoningEffort } from '@infinia/v2-protocol'
 import { ChatCompatRules } from '@infinia/v2-protocol'
 
 import { MODEL_PURPOSES, type EffortChoice, type ModelIdError, type TriStateReasoning } from './purpose.js'
@@ -20,6 +20,8 @@ import { MODEL_PURPOSES, type EffortChoice, type ModelIdError, type TriStateReas
 const FIELD_CLASS = 'flex min-w-0 flex-col gap-1'
 
 const LABEL_CLASS = 'text-[length:var(--fs-13)] font-medium text-[color:var(--text)]'
+
+const LABEL_UNIT_CLASS = 'font-normal text-[color:var(--text-3)]'
 
 const CONTROL_CLASS =
   'h-8 w-full rounded-[var(--r-sm)] border border-[color:var(--border-strong)] bg-[color:var(--bg)] px-2 ' +
@@ -34,6 +36,7 @@ const EFFECTIVE_CLASS = 'text-[length:var(--fs-12)] text-[color:var(--text-3)]'
 export function DrawerField({
   part,
   label,
+  labelUnit,
   error,
   errorPart,
   hint,
@@ -42,6 +45,8 @@ export function DrawerField({
 }: {
   part: string
   label: string
+  /** R169 ④: a muted unit suffix rendered beside the label (e.g. the price unit). */
+  labelUnit?: string | undefined
   error?: string | undefined
   errorPart?: string | undefined
   hint?: string | undefined
@@ -50,7 +55,10 @@ export function DrawerField({
 }): ReactNode {
   return (
     <div data-part={part} className={FIELD_CLASS}>
-      <span className={LABEL_CLASS}>{label}</span>
+      <span className={LABEL_CLASS}>
+        {label}
+        {labelUnit !== undefined ? <span className={LABEL_UNIT_CLASS}> {labelUnit}</span> : null}
+      </span>
       {children}
       {hint !== undefined ? (
         <span data-part={hintPart} className={EFFECTIVE_CLASS}>
@@ -352,5 +360,97 @@ export function ModelEnabledField({
         onCheckedChange={onChange}
       />
     </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// R169 ④: the model drawer's price fields (api-mode providers only).
+// ---------------------------------------------------------------------------
+
+/** Why one price leg's draft is rejected (R169 ④: negatives/non-numbers, pair rule). */
+export type PricingDraftError = 'invalid' | 'incomplete'
+
+/** The parsed pair of price drafts (R169 ④): empty removes, valid saves, error blocks. */
+export type PricingDraft =
+  | { kind: 'empty' }
+  | { kind: 'valid'; pricing: ModelPricing }
+  | { kind: 'error'; input?: PricingDraftError | undefined; output?: PricingDraftError | undefined }
+
+/** One leg's rejection: empty while the other is filled = the pair rule, else non-negative finite. */
+function pricingLegError(draft: string, otherFilled: boolean): PricingDraftError | undefined {
+  const trimmed = draft.trim()
+  if (trimmed === '') return otherFilled ? 'incomplete' : undefined
+  const value = Number(trimmed)
+  if (!Number.isFinite(value) || value < 0) return 'invalid'
+  return undefined
+}
+
+/**
+ * The two price drafts (R169 ④): both empty = clear the saved `pricing`;
+ * both valid non-negative numbers = save; anything else is an inline error
+ * per leg — a negative or non-number is `invalid`, exactly one leg filled is
+ * `incomplete` (the pair must be filled together). Nothing valid = nothing sent.
+ */
+export function parsePricingDraft(inputDraft: string, outputDraft: string): PricingDraft {
+  const inputFilled = inputDraft.trim() !== ''
+  const outputFilled = outputDraft.trim() !== ''
+  if (!inputFilled && !outputFilled) return { kind: 'empty' }
+  const input = pricingLegError(inputDraft, outputFilled)
+  const output = pricingLegError(outputDraft, inputFilled)
+  if (input === undefined && output === undefined) {
+    return { kind: 'valid', pricing: { input: Number(inputDraft.trim()), output: Number(outputDraft.trim()) } }
+  }
+  return {
+    kind: 'error',
+    ...(input !== undefined ? { input } : {}),
+    ...(output !== undefined ? { output } : {}),
+  }
+}
+
+/** One price leg field (R169 ④): the label and helper both carry the currency unit. */
+export function ModelPricingField({
+  leg,
+  value,
+  unit,
+  error,
+  onChange,
+}: {
+  leg: 'input' | 'output'
+  value: string
+  /** The 「<symbol> / 100 万 token」 unit, beside the label and in the helper line. */
+  unit: string
+  error?: PricingDraftError | undefined
+  onChange(value: string): void
+}): ReactNode {
+  const { t } = useTranslation()
+  const label = t(`app.providers.models.drawer.pricing.${leg}` as const)
+  return (
+    <DrawerField
+      part={`model-field-pricing-${leg}`}
+      label={label}
+      labelUnit={unit}
+      hint={unit}
+      hintPart={`model-field-pricing-${leg}-unit`}
+      error={
+        error === 'invalid'
+          ? t('app.providers.models.drawer.pricing.invalid')
+          : error === 'incomplete'
+            ? t('app.providers.models.drawer.pricing.pair')
+            : undefined
+      }
+      errorPart={error !== undefined ? `model-pricing-${leg}-error` : undefined}
+    >
+      <input
+        aria-label={label}
+        className={CONTROL_CLASS}
+        value={value}
+        inputMode="decimal"
+        autoComplete="off"
+        aria-invalid={error !== undefined}
+        onChange={(event) => {
+          onChange(event.target.value)
+        }}
+      />
+    </DrawerField>
   )
 }

@@ -1,6 +1,7 @@
 /// <reference types="node" />
 
-import { promises as fs } from 'node:fs'
+import { constants as fsConstants, promises as fs } from 'node:fs'
+import type { FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 
 import type {
@@ -20,12 +21,22 @@ import { AdapterError } from '../errors.js'
  * resolved against the method's `root` and validated after resolving real
  * symbolic links, so `..`, absolute paths and links cannot escape the root
  * (`PATH_OUTSIDE_ROOT`); link cycles raise `PATH_CYCLE`; missing paths raise
- * `NOT_FOUND` (or resolve `null` from `stat`, per the port contract).
+ * `NOT_FOUND` (or resolve `null` from `stat`, per the port contract). Writes
+ * additionally refuse a symbolic link as their final component, dangling
+ * links included, which would otherwise let the kernel create the file at
+ * the link's outside target (specs/excel R27〔2026-12-29 补 · 安全审查〕).
  */
 
 const READ_CHUNK_BYTES = 64 * 1024
 /** NUL byte within this prefix marks the file as binary (port contract). */
 const BINARY_SNIFF_BYTES = 8192
+/**
+ * Create/truncate open of the write paths. `O_NOFOLLOW` turns a final
+ * component swapped to a symbolic link between the refusal check and the
+ * open into `ELOOP`, mapped back to `PATH_OUTSIDE_ROOT`.
+ */
+const WRITE_OPEN_FLAGS =
+  fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC | fsConstants.O_NOFOLLOW
 
 interface ResolvedLocation {
   rootReal: string
@@ -112,6 +123,39 @@ function mapMissing(err: unknown, target: string): never {
   throw err
 }
 
+/**
+ * 〔2026-12-29 补 · 安全审查〕A create/truncate write must not traverse a
+ * symbolic link in its final component: when the target does not exist,
+ * `resolveInsideRoot` only real-paths the deepest existing ancestor and
+ * rejoins the remainder lexically, so the kernel would follow a dangling
+ * link and create the file at its — possibly outside — target. The `lstat`
+ * check refuses any link that is still the final component after resolution
+ * with `PATH_OUTSIDE_ROOT`; a link that fully resolves inside the root lands
+ * on its real target and stays writable, unchanged.
+ */
+async function refuseFinalSymlink(target: string, absolute: string): Promise<void> {
+  let stats
+  try {
+    stats = await fs.lstat(absolute)
+  } catch (err) {
+    if (errnoOf(err) === 'ENOENT') return // fresh file: nothing to follow
+    throw err
+  }
+  if (stats.isSymbolicLink()) {
+    throw new AdapterError('PATH_OUTSIDE_ROOT', `'${target}' is a symbolic link, which writes refuse`)
+  }
+}
+
+/** The write open: `O_NOFOLLOW` backs the refusal check against races. */
+function openForWrite(absolute: string, target: string): Promise<FileHandle> {
+  return fs.open(absolute, WRITE_OPEN_FLAGS, 0o666).catch((err: unknown) => {
+    if (errnoOf(err) === 'ELOOP') {
+      throw new AdapterError('PATH_OUTSIDE_ROOT', `'${target}' is a symbolic link, which writes refuse`)
+    }
+    throw err
+  })
+}
+
 async function readFile(root: string, filePath: string, options?: FsReadOptions): Promise<FileReadResult> {
   const { absolute } = await resolveInsideRoot(root, filePath)
   const handle = await fs.open(absolute, 'r').catch((err: unknown) => mapMissing(err, filePath))
@@ -173,9 +217,10 @@ async function readBytes(root: string, filePath: string, options?: FsReadOptions
 
 async function writeFile(root: string, filePath: string, content: string): Promise<FsWriteResult> {
   const { absolute } = await resolveInsideRoot(root, filePath)
+  await refuseFinalSymlink(filePath, absolute)
   // Parent dirs are created under the verified existing ancestor only.
   await fs.mkdir(path.dirname(absolute), { recursive: true })
-  const handle = await fs.open(absolute, 'w')
+  const handle = await openForWrite(absolute, filePath)
   try {
     const { bytesWritten } = await handle.write(Buffer.from(content, 'utf8'))
     return { bytesWritten }
@@ -187,8 +232,9 @@ async function writeFile(root: string, filePath: string, content: string): Promi
 /** Raw byte write, same containment and parent-creation contract as `writeFile`. */
 async function writeBytes(root: string, filePath: string, bytes: Uint8Array): Promise<FsWriteResult> {
   const { absolute } = await resolveInsideRoot(root, filePath)
+  await refuseFinalSymlink(filePath, absolute)
   await fs.mkdir(path.dirname(absolute), { recursive: true })
-  const handle = await fs.open(absolute, 'w')
+  const handle = await openForWrite(absolute, filePath)
   try {
     const { bytesWritten } = await handle.write(Buffer.from(bytes))
     return { bytesWritten }
@@ -248,6 +294,32 @@ async function rename(root: string, from: string, to: string): Promise<void> {
   } catch (err) {
     if (errnoOf(err) === 'ENOENT' || errnoOf(err) === 'ENOTDIR') {
       throw new AdapterError('NOT_FOUND', `'${from}' does not exist`)
+    }
+    throw err
+  }
+}
+
+/**
+ * Exclusive hard-link publish (specs/qrsync R7〔2026-12-29 补 · 安全审查〕):
+ * link(2) creates `to` only when the name does not exist and never follows
+ * or replaces it — an existing name, a symbolic link included, fails with
+ * `EEXIST`, mapped to `ALREADY_EXISTS`. A missing endpoint is `NOT_FOUND`;
+ * a directory source is `IS_DIRECTORY`.
+ */
+async function link(root: string, from: string, to: string): Promise<void> {
+  const { absolute: fromAbsolute } = await resolveInsideRoot(root, from)
+  const { absolute: toAbsolute } = await resolveInsideRoot(root, to)
+  try {
+    await fs.link(fromAbsolute, toAbsolute)
+  } catch (err) {
+    if (errnoOf(err) === 'EEXIST') {
+      throw new AdapterError('ALREADY_EXISTS', `'${to}' already exists`)
+    }
+    if (errnoOf(err) === 'ENOENT' || errnoOf(err) === 'ENOTDIR') {
+      throw new AdapterError('NOT_FOUND', `'${from}' or '${to}' does not exist`)
+    }
+    if (errnoOf(err) === 'EPERM') {
+      throw new AdapterError('IS_DIRECTORY', `'${from}' is a directory, not a linkable file`)
     }
     throw err
   }
@@ -316,6 +388,7 @@ export function createNodeFsPort(): FsPort {
     stat,
     normalize,
     rename,
+    link,
     remove,
   }
 }

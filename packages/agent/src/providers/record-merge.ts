@@ -26,7 +26,10 @@ export function providerRecordOfCreate(id: string, data: CreateProviderBody): St
   const withPreset = data.presetId === null || data.presetId === undefined ? withModels : { ...withModels, presetId: data.presetId }
   const withEnabled = data.enabled === undefined ? withPreset : { ...withPreset, enabled: data.enabled }
   const headers = mapOrAbsent(data.headers)
-  return headers === undefined ? withEnabled : { ...withEnabled, headers }
+  const withHeaders = headers === undefined ? withEnabled : { ...withEnabled, headers }
+  // R29〔2026-12-26 补〕: the billing scalars ride like any other field.
+  const withBilling = data.billingMode === undefined ? withHeaders : { ...withHeaders, billingMode: data.billingMode }
+  return data.currency === undefined ? withBilling : { ...withBilling, currency: data.currency }
 }
 
 /** PATCH merge: absent keeps, present replaces wholesale (R43/R48). */
@@ -42,5 +45,12 @@ export function providerRecordOfPatch(record: StoredProvider, data: UpdateProvid
   const enabled = data.enabled ?? record.enabled
   const withEnabled = enabled === undefined ? withPreset : { ...withPreset, enabled }
   const headers = mapOrAbsent(data.headers ?? record.headers)
-  return headers === undefined ? withEnabled : { ...withEnabled, headers }
+  const withHeaders = headers === undefined ? withEnabled : { ...withEnabled, headers }
+  // R29/R52〔2026-12-26 补〕: absent keeps the stored billing scalars, a
+  // present value replaces (the R52 constraint on the merged mode lives in
+  // `billing.ts`, raised by the service before this result is stored).
+  const billingMode = data.billingMode ?? record.billingMode
+  const withBilling = billingMode === undefined ? withHeaders : { ...withHeaders, billingMode }
+  const currency = data.currency ?? record.currency
+  return currency === undefined ? withBilling : { ...withBilling, currency }
 }

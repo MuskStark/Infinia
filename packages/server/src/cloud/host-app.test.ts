@@ -11,6 +11,7 @@ import { ApiError } from '../errors.js'
 import { createCloudApp, type CloudRouteDeps } from './app.js'
 import { bearerTokenOf, clientIpOf, requireAccount, requireAdmin, requirePortal, sendPortalCookie, throttle } from './guards.js'
 import { API_SECURITY_HEADERS } from './security.js'
+import { LOOPBACK_TRUSTED_PROXIES } from './trusted-proxies.js'
 
 const PUBLIC = 'https://infinia.app'
 const ACCOUNT: Account = {
@@ -94,7 +95,9 @@ describe('guards', () => {
     expect(bearerTokenOf(request({ authorization: 'bearer at_ok' }))).toBe('at_ok')
     expect(bearerTokenOf(request({ authorization: 'Basic abc' }))).toBeNull()
     expect(bearerTokenOf(request())).toBeNull()
-    expect(clientIpOf(request())).toBe('203.0.113.7')
+    // The harness's address is not a trusted proxy: a forged CDN header loses.
+    expect(clientIpOf(request({ 'cf-connecting-ip': '198.51.100.9' }), LOOPBACK_TRUSTED_PROXIES)).toBe('203.0.113.7')
+    expect(clientIpOf(request(), LOOPBACK_TRUSTED_PROXIES)).toBe('203.0.113.7')
   })
 
   it('resolves a cookie session and a bearer token to the account', async () => {
@@ -124,12 +127,12 @@ describe('guards', () => {
     expect(() => requireAdmin({ ...ROW, isAdmin: false })).toThrowError(ApiError)
     expect(() => requireAdmin({ ...ROW, isAdmin: true })).not.toThrow()
     const limiter = new RateLimiter({ token: { limit: 2, windowMs: 1000 } }, new FakeClock(0))
-    throttle(request(), limiter, 'token')
-    throttle(request(), limiter, 'token')
-    expect(() => throttle(request(), limiter, 'token')).toThrowError(CloudError)
-    expect(() => throttle(request(), limiter, 'token', 'a@b.co')).not.toThrow()
+    throttle(request(), limiter, 'token', LOOPBACK_TRUSTED_PROXIES)
+    throttle(request(), limiter, 'token', LOOPBACK_TRUSTED_PROXIES)
+    expect(() => throttle(request(), limiter, 'token', LOOPBACK_TRUSTED_PROXIES)).toThrowError(CloudError)
+    expect(() => throttle(request(), limiter, 'token', LOOPBACK_TRUSTED_PROXIES, 'a@b.co')).not.toThrow()
     try {
-      throttle(request(), limiter, 'token')
+      throttle(request(), limiter, 'token', LOOPBACK_TRUSTED_PROXIES)
     } catch (error) {
       expect((error as CloudError).retryAfterSec).toBe(1)
     }
@@ -140,7 +143,7 @@ describe('guards', () => {
     app.get('/open', (request, reply) => {
       sendPortalCookie(reply, 'ps_session', true)
       sendPortalCookie(reply, null, false)
-      return { ip: clientIpOf(request) }
+      return { ip: clientIpOf(request, LOOPBACK_TRUSTED_PROXIES) }
     })
     const response = await app.inject('/open')
     expect(response.headers['set-cookie']).toEqual([

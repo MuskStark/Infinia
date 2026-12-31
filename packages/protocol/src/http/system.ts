@@ -92,6 +92,12 @@ export type UpdateStatus = z.infer<typeof UpdateStatusSchema>
 export const HealthSchema = z.strictObject({
   status: z.literal('ok'),
   version: z.string(),
+  /**
+   * 〔2026-12-30 补 · 安全审查〕specs/http R54: present only when the process
+   * was started with a desktop launch nonce — the HMAC proof the desktop
+   * shell uses to tell its own child from any other process on the port.
+   */
+  launchProof: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 })
 export type Health = z.infer<typeof HealthSchema>
 

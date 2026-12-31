@@ -8,3 +8,5 @@ export {
 } from './service.js'
 export type { UsageErrorCode, UsageServiceOptions, UsageSummaryQuery } from './service.js'
 export { summarizeBreakdown } from './summarize.js'
+export type { CostIndex, PriceFact, PriceOf } from './cost.js'
+export { indexCosts, withBreakdownCosts, withSummaryCosts } from './cost.js'

@@ -5,7 +5,7 @@
 # Run:    docker run -v infinia-data:/data -p 24180:24180 infinia/cloud \
 #           --origin https://cloud.example.com --mail smtp://user:pass@host:587
 # (everything after the image name lands after the ENTRYPOINT's argv, so the
-# deployer appends `--origin`, `--mail`, `--releases`, `--trust-proxy`, …; the
+# deployer appends `--origin`, `--mail`, `--releases`, `--trusted-proxies`, …; the
 # INFINIA_CLOUD_* environment variables are read as the flags' defaults too).
 #
 # Node 22 (the repository's runtime), Debian slim. better-sqlite3 ships

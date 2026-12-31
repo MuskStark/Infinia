@@ -150,6 +150,19 @@ export interface SessionState {
   updatedAt: string | null
   title: string
   model: string | null
+  /**
+   * specs/session R27〔2026-12-26 补〕: the model `task` child sessions created
+   * from this session use; `null` = follow the global subagent-model role
+   * (specs/subagents R16). The key is always present (like `model`); the
+   * field is never read by the session's own turns.
+   */
+  subagentModel: string | null
+  /**
+   * specs/economy R1〔2026-12-27 补〕: economy mode — adds one system-prompt
+   * line and lets `task` children pick the cheapest model automatically.
+   * Never inherited by a child session; the key is always present.
+   */
+  economy: boolean
   sandbox: SandboxLevel | null
   /** R23〔2026-12-04 补〕: session reasoning effort; `null` = provider default. */
   reasoningEffort: ReasoningEffort | null
@@ -203,6 +216,8 @@ export function initialState(): SessionState {
     updatedAt: null,
     title: '',
     model: null,
+    subagentModel: null,
+    economy: false,
     sandbox: null,
     reasoningEffort: null,
     mode: null,

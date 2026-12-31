@@ -27,21 +27,19 @@ export default function AccountPage() {
     }
   }, [account])
 
-  if (account === null) return <div className="pt-[72px]" />
+  if (account === null) return <div className="pt-16" />
 
   return (
-    <div className="pt-[72px]">
-      <div className="site-container py-12">
-        <div className="grid items-start gap-6 lg:grid-cols-[2fr_1fr]">
-          <div className="flex min-w-0 flex-col gap-4">
-            <ProfileCard />
-            <DevicesCard />
-            <DeveloperCard />
-          </div>
-          <div className="flex min-w-0 flex-col gap-4">
-            <AccountInfoCard />
-            <PasswordCard />
-          </div>
+    <div className="site-container py-12">
+      <div className="grid items-start gap-6 lg:grid-cols-[2fr_1fr]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <ProfileCard />
+          <DevicesCard />
+          <DeveloperCard />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          <AccountInfoCard />
+          <PasswordCard />
         </div>
       </div>
     </div>

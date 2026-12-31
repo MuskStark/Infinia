@@ -439,6 +439,7 @@ export function MessageList({
         <UserMessage
           key={timelineNodeKey(node)}
           text={entry.text}
+          notification={entry.origin === 'notification'}
           firstInList={firstInList}
           // R151 ②: Markdown 渲染输入消息 swaps the raw text for the injected
           // renderer's body.
@@ -450,9 +451,7 @@ export function MessageList({
           regenerable={canRegenerate && entry.turnId === lastUserTurnId}
           onRegenerate={
             canRegenerate && entry.turnId === lastUserTurnId
-              ? () => {
-                  onRegenerate?.(entry.turnId)
-                }
+              ? () => { onRegenerate?.(entry.turnId) }
               : undefined
           }
           editPending={editPendingTurnId === entry.turnId}

@@ -78,11 +78,11 @@ jobs:
       prev: ${{ steps.version.outputs.prev }}
       to: ${{ steps.version.outputs.to }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '26'
           # These jobs run plain Node scripts only; there is no Yarn to cache.
@@ -140,7 +140,7 @@ jobs:
         run: |
           mkdir -p artifacts/release-notes
           mv notes-body.md version.txt artifacts/release-notes/
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: artifacts/release-notes
           key: ${{ env.CACHE_PREFIX }}-notes
@@ -150,13 +150,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Enable corepack (pinned Yarn 4)
         shell: bash
         run: corepack enable
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '26'
           cache: yarn
@@ -213,13 +213,13 @@ jobs:
       # 一步签名（注入 identity / signtool），流水线结构不变。
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Enable corepack (pinned Yarn 4)
         shell: bash
         run: corepack enable
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '26'
           # No `cache: yarn` here: on windows-latest setup-node probes the
@@ -307,7 +307,7 @@ jobs:
           cp packages/desktop/release/*.AppImage "artifacts/dist-${{ matrix.id }}/" 2>/dev/null || true
           ls -l "artifacts/dist-${{ matrix.id }}/"
 
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: artifacts/dist-${{ matrix.id }}
           key: ${{ env.CACHE_PREFIX }}-dist-${{ matrix.id }}
@@ -320,25 +320,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '26'
           # These jobs run plain Node scripts only; there is no Yarn to cache.
           package-manager-cache: false
 
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: artifacts/release-notes
           key: ${{ env.CACHE_PREFIX }}-notes
           fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: artifacts/dist-mac
           key: ${{ env.CACHE_PREFIX }}-dist-mac
           fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: artifacts/dist-win
           key: ${{ env.CACHE_PREFIX }}-dist-win
@@ -346,7 +346,7 @@ jobs:
           # Must match the save side: cross-OS entries are only restored with
           # this on.
           enableCrossOsArchive: true
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: artifacts/dist-linux
           key: ${{ env.CACHE_PREFIX }}-dist-linux
@@ -392,7 +392,7 @@ jobs:
           node scripts/build-update-feed.mjs sums "${args[@]}" --out feed/SHA256SUMS.txt
           cat feed/SHA256SUMS.txt
 
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: feed
           key: ${{ env.CACHE_PREFIX }}-update-feed
@@ -410,25 +410,25 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '26'
           # These jobs run plain Node scripts only; there is no Yarn to cache.
           package-manager-cache: false
 
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: artifacts/release-notes
           key: ${{ env.CACHE_PREFIX }}-notes
           fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: artifacts/dist-mac
           key: ${{ env.CACHE_PREFIX }}-dist-mac
           fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: artifacts/dist-win
           key: ${{ env.CACHE_PREFIX }}-dist-win
@@ -436,12 +436,12 @@ jobs:
           # Must match the save side: cross-OS entries are only restored with
           # this on.
           enableCrossOsArchive: true
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: artifacts/dist-linux
           key: ${{ env.CACHE_PREFIX }}-dist-linux
           fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: feed
           key: ${{ env.CACHE_PREFIX }}-update-feed
@@ -458,8 +458,9 @@ jobs:
           # Release identity (specs/desktop 〔2026-12-14 补 · 预发布版本〕):
           # previews are `--prerelease` and titled
           # "Infinia v0.1.0-preview.1 — Developer Preview 1"; stable releases
-          # are plain "Infinia v0.1.0".
-          title=$(node -p "require('./scripts/lib/version.mjs').releaseTitle(process.argv[1])" "$tag")
+          # are plain "Infinia v0.1.0". A version named in
+          # release-notes/editions.json gets its edition appended.
+          title=$(node -p "const v=require('./scripts/lib/version.mjs');const fs=require('node:fs');const f='release-notes/editions.json';v.releaseTitle(process.argv[1],fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):undefined)" "$tag")
           args=()
           if node -e "process.exit(require('./scripts/lib/version.mjs').parseTag(process.argv[1]).preview === null ? 1 : 0)" "$tag"; then
             args+=(--prerelease)

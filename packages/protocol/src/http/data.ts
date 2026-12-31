@@ -10,15 +10,34 @@ import { JsonValueSchema } from './workflow.js'
  * `hasSecret` only (RULES R23 policy).
  */
 
-/** The KV configuration export behind `GET /api/v1/data/export`. */
+/**
+ * The KV configuration export behind `GET /api/v1/data/export`. 〔2026-12-29
+ * 补 · 安全审查〕the document carries neither secret-prefixed keys
+ * (`providers/secret/`, `data/secret/`) nor write-only record values — webhook
+ * triggers export through the route projection (no `secret`), provider and
+ * MCP-server records export without their `headers` values (RULES R53).
+ */
 export const DataExportSchema = z.strictObject({
   format: z.literal('infinia-data-export'),
   version: z.literal(1),
   exportedAt: z.string(),
-  /** Secret-prefixed keys (`providers/secret/`, `data/secret/`) are excluded. */
   keys: z.record(z.string(), JsonValueSchema),
 })
 export type DataExport = z.output<typeof DataExportSchema>
+
+/**
+ * `POST /api/v1/data/import` body〔2026-12-29 补 · 安全审查〕. The
+ * authority-bearing namespaces (`providers/item/`, `mcp/servers/item/`,
+ * `webhooks/item/`) replace records that steer upstream traffic or sign
+ * accepted webhook deliveries, so they apply only with the explicit
+ * `allowAuthorityChanges` opt-in — absent reads as `false` (RULES R53).
+ */
+export const ImportBodySchema = z.strictObject({
+  data: DataExportSchema,
+  mode: z.enum(['merge', 'replace']),
+  allowAuthorityChanges: z.boolean().optional(),
+})
+export type ImportBody = z.output<typeof ImportBodySchema>
 
 /** Backup target names (specs/http TargetStatus.target). */
 export const DataTargets = ['webdav', 'nutstore'] as const

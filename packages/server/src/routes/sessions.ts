@@ -85,6 +85,10 @@ export function registerSessionRoutes(app: FastifyInstance, deps: SessionRouteDe
       ...(body.sandbox === undefined ? {} : { sandbox: body.sandbox }),
       ...(body.reasoningEffort === undefined ? {} : { reasoningEffort: body.reasoningEffort }),
       ...(body.approvalPolicy === undefined ? {} : { approvalPolicy: body.approvalPolicy }),
+      // specs/session R27〔2026-12-26 补〕: the sub-agent model rides the same patch.
+      ...(body.subagentModel === undefined ? {} : { subagentModel: body.subagentModel }),
+      // specs/economy R1: the economy switch rides the same patch (E1).
+      ...(body.economy === undefined ? {} : { economy: body.economy }),
     }
     const state = Object.keys(patch).length === 0 ? created : await deps.sessions.update(created.id, patch)
     if (projectId !== undefined) await deps.projects?.setLastProjectId(projectId)
@@ -119,6 +123,11 @@ export function registerSessionRoutes(app: FastifyInstance, deps: SessionRouteDe
       ...(body.archived === undefined ? {} : { archived: body.archived }),
       ...(body.model === undefined ? {} : { model: body.model }),
       ...(body.sandbox === undefined ? {} : { sandbox: body.sandbox }),
+      // specs/session R27〔2026-12-26 补〕: string pins, explicit `null` follows.
+      ...(body.subagentModel === undefined ? {} : { subagentModel: body.subagentModel }),
+      // specs/economy R1: boolean only — the schema rejects anything else
+      // before this point (E2), so the frame carries the value verbatim.
+      ...(body.economy === undefined ? {} : { economy: body.economy }),
       ...(body.reasoningEffort === undefined ? {} : { reasoningEffort: body.reasoningEffort }),
       ...(body.mode === undefined ? {} : { mode: body.mode }),
       ...(body.approvalPolicy === undefined ? {} : { approvalPolicy: body.approvalPolicy }),

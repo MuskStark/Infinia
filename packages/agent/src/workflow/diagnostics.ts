@@ -27,6 +27,10 @@ export const WORKFLOW_DIAGNOSTIC_CODES = [
   'BAD_ONFAILURE',
   'WORKFLOW_TOOL',
   'UNREACHABLE_NODE',
+  // S-10 R30〔2026-12-29 补 · 安全审查〕: the graph size cap — the schema
+  // rejects oversized graphs with a 400, so this diagnostic answers the
+  // stored graphs that predate the cap (the analysis short-circuits there).
+  'GRAPH_TOO_LARGE',
   // Run-start input validation (S-10: `INPUT_REQUIRED`/`INPUT_TYPE` 专用于
   // 运行启动时的输入校验, node `"start"`, param = field id).
   'INPUT_REQUIRED',

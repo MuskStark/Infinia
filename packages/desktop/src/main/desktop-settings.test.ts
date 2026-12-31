@@ -90,6 +90,32 @@ describe('isPrivateHost (specs/http tools/search row, R37)', () => {
       expect(isPrivateHost(host)).toBe(false)
     }
   })
+
+  // 〔2026-12-29 补 · 安全审查〕: the table covers every non-public range —
+  // the same table the agent egress guard enforces (specs/store S-12 R2).
+  it('flags the ranges the first table missed: CGNAT, benchmarking, IETF, multicast, reserved, 0/8', () => {
+    for (const host of ['0.1.2.3', '100.64.0.1', '100.127.255.254', '198.18.0.5', '198.19.255.5', '192.0.0.9', '192.0.0.255', '224.0.0.1', '239.255.255.250', '240.0.0.1', '255.255.255.254']) {
+      expect(isPrivateHost(host), host).toBe(true)
+    }
+    for (const host of ['100.63.255.255', '100.128.0.0', '198.17.255.255', '198.20.0.1', '192.0.1.1', '223.255.255.254']) {
+      expect(isPrivateHost(host), host).toBe(false)
+    }
+  })
+
+  it('flags the non-public IPv6 space, judging embedded IPv4 by its inner address', () => {
+    for (const host of ['::', '[::]', 'fe80::1', '[fe80::]', 'fc00::abcd', 'fd12:3456:789a::1', 'fec0::5', '[::1]', '::ffff:127.0.0.1', '[::ffff:10.0.0.7]', '64:ff9b::7f00:0001']) {
+      expect(isPrivateHost(host), host).toBe(true)
+    }
+    for (const host of ['2606:4700::1111', '[::ffff:1.2.3.4]', '64:ff9b::102:304']) {
+      // NAT64 wrapping the public 1.2.3.4 stays reachable (S-12 R2).
+      expect(isPrivateHost(host), host).toBe(false)
+    }
+  })
+
+  it('fails closed on a malformed IPv4 lookalike', () => {
+    expect(isPrivateHost('999.1.1.1')).toBe(true)
+    expect(isPrivateHost('1.2.3.4.5')).toBe(false) // not an IP literal at all — a plain hostname
+  })
 })
 
 describe('globalShortcutAcceleratorOf (R29 ⑥)', () => {

@@ -328,7 +328,7 @@ function assembleRequest(deps: RoundDeps): ChatRequest | Promise<ChatRequest> {
   const base = (facts: TurnChatFacts | null): ChatRequest => ({
     ...(facts !== null && facts.compat.length > 0 ? { compat: [...facts.compat] } : {}),
     ...resolveReasoning(deps.reasoningEffort ?? (facts?.reasoningEffort ?? null)),
-    messages: [...deps.history],
+    messages: requestMessagesOf(deps.history),
     ...(deps.tools.length > 0 ? { tools: deps.tools.map((tool) => ({ ...tool })) } : {}),
   })
   if (deps.systemPrompt === undefined && deps.chatFacts === undefined) return base(null)
@@ -340,4 +340,15 @@ function assembleRequest(deps: RoundDeps): ChatRequest | Promise<ChatRequest> {
     const system: ChatMessage = { role: 'system', content: [{ type: 'text', text: prompt }] }
     return { ...assembled, messages: [system, ...assembled.messages] }
   })()
+}
+
+/**
+ * 〔2026-12-30 补 · 安全审查, specs/turn R42 补〕request assembly strips the
+ * `origin` provenance marker from user messages: anything sent to the model
+ * provider is unaffected — the field never reaches the wire (the adapters'
+ * field-by-field mapping could not carry it either; this keeps the request
+ * clean by construction).
+ */
+function requestMessagesOf(history: readonly ChatMessage[]): ChatMessage[] {
+  return history.map((message) => (message.role === 'user' && message.origin !== undefined ? { ...message, origin: undefined } : message))
 }

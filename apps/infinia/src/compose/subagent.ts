@@ -1,4 +1,5 @@
-import type { ChatTool, Event, Logger, StorePort } from '@infinia/v2-protocol'
+import { costOf, economyOrder } from '@infinia/v2-protocol'
+import type { ChatTool, CostAmount, EconomyCandidate, Event, Logger, PriceOf, StorePort } from '@infinia/v2-protocol'
 
 import {
   SUBAGENT_EMPTY_TEXT,
@@ -38,6 +39,34 @@ export interface SessionSubagentRunnerDeps {
   subscribe: EventSubscribe
   /** Shared logger; absent → silent. */
   logger?: Logger
+  /**
+   * R16〔2026-12-26 补〕: the global 子代理模型 role (`ext.models.subagentModelId`),
+   * read live so a change applies to the next delegation.
+   */
+  subagentModel?: () => string | null
+  /**
+   * R16: resolves a role model BEFORE a child is created; an `error` result
+   * fails the delegation instead of silently falling back to another model.
+   */
+  resolveChat?: (modelId: string) => Promise<{ error?: string | undefined; message?: string | undefined }>
+  /** R17: the settings default model — names the child's model when it follows. */
+  defaultModelId?: () => string | null
+  /** R17: the current price lookup; the child turn's cost rides the result. */
+  pricing?: { priceOf(): Promise<PriceOf> }
+  /**
+   * specs/economy R4 step ③ / R6〔2026-12-27 补〕: the automatic step of the
+   * child model chain — the current economy candidates over every enabled
+   * provider (R5) and the R10 local-models switch, both read live per
+   * delegation (R11). Present only when the host wired the source; the step
+   * acts only when ①② are both null AND the parent session's `economy` is
+   * `true` (E5) — a run parent has no session and skips it (E11).
+   */
+  economy?: {
+    /** The current candidates; the runner ranks them with `economyOrder`. */
+    candidates: () => Promise<readonly EconomyCandidate[]>
+    /** R10: `ext.models.economyLocalModels`, read live per delegation. */
+    economyLocalModels: () => boolean
+  }
 }
 
 /** Sentinel for the abort-vs-done race (never shown to anyone). */
@@ -130,6 +159,52 @@ export class SessionSubagentRunner implements SubagentRunner {
     // child also inherits the parent's project, so its turn runs against the
     // parent's project directory (a legacy parent stays host-bound, R8).
     const parent = isRunParent ? null : this.deps.sessions.get(input.parentSessionId)
+    // R16〔2026-12-26 补〕: the child's model — ① the parent session's own
+    // `subagentModel`, else ② the global role (a run parent has no session
+    // and starts here), else ③ the parent's model below (service default
+    // when there is none). ①② are resolved BEFORE the child exists: a
+    // role model that cannot be served fails the delegation outright and
+    // leaves no child session behind — never a silent fallback.
+    const roleModel = parent?.subagentModel ?? this.deps.subagentModel?.() ?? null
+    let model: string | undefined
+    if (roleModel !== null) {
+      const resolved = this.deps.resolveChat === undefined ? undefined : await this.deps.resolveChat(roleModel)
+      if (resolved?.error !== undefined) {
+        return {
+          ok: false,
+          code: SUBAGENT_ERROR_CODES.failed,
+          message: `subagent model ${roleModel} could not be resolved: ${resolved.message}`,
+        }
+      }
+      model = roleModel
+    } else if (parent?.economy === true && this.deps.economy !== undefined) {
+      // specs/economy R4 step ③ / R6 (E5/E6): the automatic step — no ①② user
+      // choice to honour and the parent session's economy switch is on. Walk
+      // the economy order and take the FIRST candidate `resolveChat` serves;
+      // an unresolvable candidate is skipped silently (no failed user choice
+      // sits behind this step). With the economy switch off this branch never
+      // runs and the order is not even computed (E5).
+      const candidates = economyOrder(await this.deps.economy.candidates(), {
+        includeLocal: this.deps.economy.economyLocalModels(),
+      })
+      for (const candidate of candidates) {
+        const resolved =
+          this.deps.resolveChat === undefined ? undefined : await this.deps.resolveChat(candidate.modelId)
+        if (resolved?.error === undefined) {
+          model = candidate.modelId
+          break
+        }
+      }
+      if (model === undefined) {
+        // R6/E7: nothing usable — settle the port failed BEFORE any child
+        // session exists (no createSession, no filter, no plan lock).
+        return {
+          ok: false,
+          code: SUBAGENT_ERROR_CODES.failed,
+          message: 'economy mode found no usable model',
+        }
+      }
+    }
     const child = await this.deps.sessions.createSession(parent?.projectId ?? undefined)
     this.filters.set(child.id, [...input.tools])
     if (isRunParent) {
@@ -148,7 +223,9 @@ export class SessionSubagentRunner implements SubagentRunner {
     await this.deps.sessions.update(child.id, {
       title: subagentSessionTitle(input.title, input.prompt),
       approvalPolicy: 'never',
-      ...(parent?.model != null ? { model: parent.model } : {}),
+      // R16: a role model wins; otherwise the parent's model as before (null
+      // stays null so the service defaults decide for the child).
+      ...(model !== undefined ? { model } : parent?.model != null ? { model: parent.model } : {}),
       ...(parent?.sandbox != null ? { sandbox: parent.sandbox } : {}),
       ...(inheritsPlan ? { mode: 'plan' as const } : {}),
     })
@@ -185,15 +262,22 @@ export class SessionSubagentRunner implements SubagentRunner {
       const outcome = await this.waitForTurn(started.done, signal, child.id)
       if (outcome.status === 'completed') {
         const usage = outcome.usage ?? { inputTokens: 0, outputTokens: 0 }
-        // S-10 R22: the billed model rides the result when the parent pinned
-        // one (the child inherited it); a run parent pins none.
-        const modelId = parent?.model
+        // R17〔2026-12-26 补〕(revises S-10 R22): the result names the
+        // child's EFFECTIVE model — its own pin, else the service default —
+        // and what that model's price makes of the child turn (`null` when
+        // it has no price: free/subscription, or api without one).
+        const effectiveModelId = child.model ?? this.deps.defaultModelId?.() ?? null
+        let cost: CostAmount | null = null
+        if (effectiveModelId !== null && this.deps.pricing !== undefined) {
+          const fact = (await this.deps.pricing.priceOf())(effectiveModelId)
+          if (fact.kind === 'priced') cost = costOf(usage, fact.pricing, fact.currency)
+        }
         return {
           ok: true,
           text: await this.finalText(child.id),
           sessionId: child.id,
           usage,
-          ...(modelId != null ? { modelId } : {}),
+          ...(effectiveModelId === null ? {} : this.deps.pricing === undefined ? { modelId: effectiveModelId } : { modelId: effectiveModelId, cost }),
         }
       }
       if (limitHit) {

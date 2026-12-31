@@ -371,3 +371,38 @@ describe('site config and publish refusal (S-24 R12, specs/website R25)', () => 
     expect(refused.json().error.code).toBe('UNPROCESSABLE_EMAIL_UNVERIFIED')
   })
 })
+
+describe('pre-auth body cap (specs/account R4 补 〔2026-12-29 补 · 安全审查〕)', () => {
+  /** One MiB of JSON that is also schema-invalid (`email` is a number). */
+  function oversizeInvalidPayload(): Record<string, unknown> {
+    return { email: 1, password: 'x'.repeat(1024 * 1024) }
+  }
+
+  it('a 1 MiB sign-in body answers 413 PAYLOAD_TOO_LARGE, not a parse', async () => {
+    const response = await harness.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/sign-in',
+      payload: oversizeInvalidPayload(),
+    })
+    expect(response.statusCode).toBe(413)
+    expect(response.json()).toEqual({ error: { code: 'PAYLOAD_TOO_LARGE', message: expect.any(String) } })
+  })
+
+  it('the other anonymous auth routes carry the same 64 KiB cap', async () => {
+    for (const url of ['/api/v1/auth/sign-up', '/api/v1/auth/reset/request', '/api/v1/auth/reset/confirm', '/api/v1/oauth/token']) {
+      const response = await harness.app.inject({ method: 'POST', url, payload: oversizeInvalidPayload() })
+      expect(response.statusCode, url).toBe(413)
+      expect(response.json().error.code, url).toBe('PAYLOAD_TOO_LARGE')
+    }
+  })
+
+  it('bodies within the cap still reach the schema and answer INVALID_BODY', async () => {
+    const response = await harness.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/sign-in',
+      payload: { email: 'not-an-email', password: 'correct horse' },
+    })
+    expect(response.statusCode).toBe(400)
+    expect(response.json().error.code).toBe('INVALID_BODY')
+  })
+})

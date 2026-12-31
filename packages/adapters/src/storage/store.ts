@@ -1,6 +1,5 @@
 /// <reference types="node" />
 
-import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 import { and, asc, eq, gt, gte, lte } from 'drizzle-orm'
@@ -8,6 +7,7 @@ import { drizzle } from 'drizzle-orm/better-sqlite3'
 import type { Database } from 'better-sqlite3'
 import {
   EventSchema,
+  type CounterSeed,
   type Event,
   type JsonValue,
   type StoreCopyOptions,
@@ -19,6 +19,8 @@ import {
 import { AdapterError } from '../errors.js'
 import { migrate, type SqliteDatabase } from './migrator.js'
 import { kvTable, sessionCountersTable, sessionEventsTable } from './schema.js'
+import { nextCounterOnClient } from './counter-store.js'
+import { ensurePrivateDir, ensurePrivateFile } from './private-paths.js'
 
 /**
  * SQLite implementation of `StorePort` (card R2.3, specs/session S-04):
@@ -60,6 +62,11 @@ export class SqliteStore implements StorePort {
     this.db = db
   }
 
+  /** Atomic read-modify-write counter (one SQLite transaction per call). */
+  async nextCounter(name: string, seed?: CounterSeed): Promise<number> {
+    return nextCounterOnClient(this.db.$client, name, seed)
+  }
+
   /** Close the underlying connection; the store is unusable afterwards. */
   close(): void {
     this.db.$client.close()
@@ -83,6 +90,22 @@ export class SqliteStore implements StorePort {
       .values({ key, value: serialized, updatedAt: now })
       .onConflictDoUpdate({ target: kvTable.key, set: { value: serialized, updatedAt: now } })
       .run()
+  }
+
+  /**
+   * Atomic insert (2026-12-30 安全审查, S-11 R17): one
+   * `INSERT … ON CONFLICT ("key") DO NOTHING` statement on the kv table's
+   * unique key — the driver is synchronous, so the statement commits before
+   * resolving and of any number of concurrent callers of one key exactly one
+   * sees `changes > 0`.
+   */
+  async setIfAbsent(key: string, value: JsonValue): Promise<boolean> {
+    const result = this.db
+      .insert(kvTable)
+      .values({ key, value: JSON.stringify(value), updatedAt: new Date().toISOString() })
+      .onConflictDoNothing({ target: kvTable.key })
+      .run()
+    return result.changes > 0
   }
 
   async delete(key: string): Promise<boolean> {
@@ -225,8 +248,11 @@ export class SqliteStore implements StorePort {
 
 /** Open (creating) the database at `path`, migrate it and return the store. */
 export function createSqliteStore(path: string): SqliteStore {
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
+  // 〔2026-12-29 补 · 安全审查〕 the file holds provider keys and webhook
+  // secrets in plaintext: private to the owning account, on every open.
+  if (path !== ':memory:') ensurePrivateDir(dirname(path))
   const db = drizzle(path)
+  if (path !== ':memory:') ensurePrivateFile(path)
   migrate(db)
   return new SqliteStore(db)
 }

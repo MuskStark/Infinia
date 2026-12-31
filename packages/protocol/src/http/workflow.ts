@@ -315,9 +315,14 @@ export type Delivery = z.infer<typeof DeliverySchema>
 export const DeliveryListSchema = ListEnvelopeSchema(DeliverySchema)
 export type DeliveryList = ListEnvelope<Delivery>
 
-/** `202` body of the unauthenticated inbound `POST /hooks/:id` (S-11 R17). */
+/**
+ * Body of the unauthenticated inbound `POST /hooks/:id` (S-11 R17): `202` for
+ * a fresh delivery;〔2026-12-29 补 · 安全审查〕a repeat `x-infinia-event-id`
+ * answers `200 {runId, replayed:true}` with the original run and no new run.
+ */
 export const HookAcceptedSchema = z.strictObject({
   runId: z.string(),
+  replayed: z.boolean().optional(),
 })
 export type HookAccepted = z.infer<typeof HookAcceptedSchema>
 

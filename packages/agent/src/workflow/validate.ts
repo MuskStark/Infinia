@@ -1,3 +1,5 @@
+import { WORKFLOW_GRAPH_MAX_EDGES, WORKFLOW_GRAPH_MAX_NODES } from '@infinia/v2-protocol'
+
 import { workflowDiagnostic } from './diagnostics.js'
 import type { WorkflowDiagnostic, WorkflowValidationResult } from './diagnostics.js'
 import { isPlainObject, knownNodeType, readRawGraph } from './model.js'
@@ -49,6 +51,21 @@ export function analyzeGraph(graph: unknown, tools?: readonly ToolSchemaInfo[]):
     return {
       errors: [
         workflowDiagnostic('NO_START', 'graph must be an object with a "nodes" array and an "edges" array (S-10 R1)'),
+      ],
+      ...empty,
+    }
+  }
+  // S-10 R30〔2026-12-29 补 · 安全审查〕: the size gate short-circuits before
+  // any per-node/per-edge walk — the reference checks below are quadratic in
+  // the worst case, so an oversized stored graph must not be analyzed. HTTP
+  // saves never get here (the protocol schema caps sizes with a 400).
+  if (raw.nodes.length > WORKFLOW_GRAPH_MAX_NODES || raw.edges.length > WORKFLOW_GRAPH_MAX_EDGES) {
+    return {
+      errors: [
+        workflowDiagnostic(
+          'GRAPH_TOO_LARGE',
+          `the graph exceeds the ${WORKFLOW_GRAPH_MAX_NODES}-node / ${WORKFLOW_GRAPH_MAX_EDGES}-edge limit`,
+        ),
       ],
       ...empty,
     }
@@ -201,7 +218,7 @@ export function analyzeGraph(graph: unknown, tools?: readonly ToolSchemaInfo[]):
   }
   for (const edge of edges) link(edge.from, edge.to)
   for (const edge of gotoEdges) link(edge.from, edge.to)
-  const predecessorsOf = memoizedPredecessors(reverse)
+  const predecessorsOf = predecessorClosures(reverse)
 
   // Pass 6 — reference checks (need the predecessor sets, hence a second loop
   // over the nodes; order stays the nodes-array order).
@@ -246,21 +263,64 @@ export function analyzeGraph(graph: unknown, tools?: readonly ToolSchemaInfo[]):
   return { errors, startId, nodes, byId, edges, gotoEdges, startFields }
 }
 
-function memoizedPredecessors(reverse: Map<string, string[]>): PredecessorLookup {
-  const memo = new Map<string, Set<string>>()
-  return (id: string) => {
-    const cached = memo.get(id)
-    if (cached !== undefined) return cached
-    const set = new Set<string>()
-    const stack = [...(reverse.get(id) ?? [])]
-    while (stack.length > 0) {
-      const current = stack.pop()
-      if (current === undefined || current === id || set.has(current)) continue
-      set.add(current)
-      stack.push(...(reverse.get(current) ?? []))
+/**
+ * Predecessor closures of the augmented graph (S-10 R30〔2026-12-29 补 ·
+ * 安全审查〕). Each node's set starts from its direct parents and grows by
+ * unions of its parents' sets through a worklist fixpoint — shared ancestors
+ * are computed once and propagated, where the old per-node depth-first walk
+ * re-traversed them for every node (Θ(N²) edge walks on chains). The
+ * fixpoint also terminates on cycles (a `goto` that closes one), which the
+ * pass-7 cycle check itself needs; a node's own id is stripped from its set
+ * so membership answers match the old lookup. The graph size cap (R30)
+ * bounds the worst case.
+ */
+function predecessorClosures(reverse: Map<string, string[]>): PredecessorLookup {
+  const childrenOf = new Map<string, string[]>()
+  const closures = new Map<string, Set<string>>()
+  for (const [child, parents] of reverse) {
+    closures.set(child, new Set(parents))
+    for (const parent of parents) {
+      const list = childrenOf.get(parent) ?? []
+      list.push(child)
+      childrenOf.set(parent, list)
     }
-    memo.set(id, set)
-    return set
+  }
+  const queue: string[] = [...closures.keys()]
+  const queued = new Set(queue)
+  while (queue.length > 0) {
+    const node = queue.pop()
+    if (node === undefined) break
+    queued.delete(node)
+    const set = closures.get(node)
+    if (set === undefined) continue
+    for (const child of childrenOf.get(node) ?? []) {
+      const childSet = closures.get(child)
+      if (childSet === undefined) continue
+      let grew = false
+      if (!childSet.has(node)) {
+        childSet.add(node)
+        grew = true
+      }
+      for (const ancestor of set) {
+        if (!childSet.has(ancestor)) {
+          childSet.add(ancestor)
+          grew = true
+        }
+      }
+      if (grew && !queued.has(child)) {
+        queue.push(child)
+        queued.add(child)
+      }
+    }
+  }
+  const lookups = new Map<string, Set<string>>()
+  return (id: string) => {
+    const cached = lookups.get(id)
+    if (cached !== undefined) return cached
+    const stripped = new Set(closures.get(id) ?? [])
+    stripped.delete(id)
+    lookups.set(id, stripped)
+    return stripped
   }
 }
 

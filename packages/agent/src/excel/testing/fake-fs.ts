@@ -171,6 +171,20 @@ export class FakeBytesFs implements FsPort {
     throw new Error('not implemented: rename')
   }
 
+  async link(root: string, from: string, to: string): Promise<void> {
+    this.calls.push('link')
+    const source = this.resolve(root, from)
+    const bytes = this.files.get(this.key(root, source))
+    if (bytes === undefined) throw new FakeBytesFsError('NOT_FOUND', `'${from}' does not exist`)
+    const target = this.resolve(root, to)
+    const key = this.key(root, target)
+    if (this.files.has(key) || this.dirs.has(key)) {
+      throw new FakeBytesFsError('ALREADY_EXISTS', `'${to}' already exists`)
+    }
+    this.files.set(key, bytes)
+    this.seedAncestors(root, target)
+  }
+
   async remove(root: string, path: string): Promise<void> {
     this.calls.push('remove')
     const rel = this.resolve(root, path)

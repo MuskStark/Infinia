@@ -44,6 +44,7 @@ function readOnlyFs(fs: ToolContext['ports']['fs']): ToolContext['ports']['fs'] 
     writeFile: () => Promise.reject(denied('writing files')),
     writeBytes: () => Promise.reject(denied('writing files')),
     rename: () => Promise.reject(denied('renaming paths')),
+    link: () => Promise.reject(denied('publishing links')),
     remove: () => Promise.reject(denied('removing paths')),
   }
 }
@@ -51,20 +52,22 @@ function readOnlyFs(fs: ToolContext['ports']['fs']): ToolContext['ports']['fs'] 
 /**
  * Whether `path` names the project rules file under `root`, in any spelling
  * the port normalises to it. A path the port refuses to normalise is not
- * ours to judge — the underlying port reports it.
+ * ours to judge — the underlying port reports it. The compare folds case:
+ * a case-insensitive volume resolves `.INFINIA/PERMISSIONS.JSON` to the same
+ * entry the loader reads, so every spelling of it is the rules file.
  */
 async function isRulesFile(fs: FsPort, root: string, path: string): Promise<boolean> {
   let normalized: string
   try {
-    normalized = (await fs.normalize(root, path)).replaceAll('\\', '/')
+    normalized = (await fs.normalize(root, path)).replaceAll('\\', '/').toLowerCase()
   } catch {
     return false
   }
   return (
-    normalized === RULES_FILE_PATH ||
-    normalized === RULES_FILE_TEMP ||
-    normalized.endsWith(`/${RULES_FILE_PATH}`) ||
-    normalized.endsWith(`/${RULES_FILE_TEMP}`)
+    normalized === RULES_FILE_PATH.toLowerCase() ||
+    normalized === RULES_FILE_TEMP.toLowerCase() ||
+    normalized.endsWith(`/${RULES_FILE_PATH.toLowerCase()}`) ||
+    normalized.endsWith(`/${RULES_FILE_TEMP.toLowerCase()}`)
   )
 }
 
@@ -103,6 +106,12 @@ function rulesFileGuardedFs(fs: FsPort): FsPort {
     rename: async (root, from, to) => {
       if ((await isRulesFile(fs, root, from)) || (await isRulesFile(fs, root, to))) throw rulesFileDenied()
       await fs.rename(root, from, to)
+    },
+    link: async (root, from, to) => {
+      // A hard link never replaces an existing file, so the rules file cannot
+      // be swapped through it — but neither endpoint may be it.
+      if ((await isRulesFile(fs, root, from)) || (await isRulesFile(fs, root, to))) throw rulesFileDenied()
+      await fs.link(root, from, to)
     },
     remove: async (root, path) => {
       if (await isRulesFile(fs, root, path)) throw rulesFileDenied()

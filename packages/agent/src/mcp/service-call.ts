@@ -247,20 +247,14 @@ export class McpToolCaller {
     // table cell decides as for a model-initiated call. 〔2026-12-12 修订 ·
     // 卡 R9.9〕 a builtin that declares `reachesOutside` is judged per call,
     // exactly as the runner's `capabilityOf` does for the model.
+    // 〔2026-12-29 补 · 安全审查〕 the same ruler is literal: no per-caller,
+    // per-effect or per-server-origin relaxation. The former read/outside
+    // App shortcut (〔2026-12-22 修订 · 待用户审阅〕, revoked) let a server's
+    // own untrusted `readOnlyHint` bypass the session decision entirely —
+    // under policy `never` or an explicit deny rule the call still executed.
+    // An `ask` registers the usual `app_<n>` pending record below.
     const capability = described.capabilityOfArgs?.(args) ?? described.capability
-    // 〔2026-12-22 修订 · 待用户审阅〕 an App-initiated READ is never asked: the
-    // rule above reads "read tools pass in the default mode", but a user
-    // server's tools carry scope `outside`, and read/outside asks under the
-    // default sandbox — so a third-party App that polls its own server would
-    // raise a confirmation per call. Only user servers on the App path (a
-    // `sessionId` field is present) are covered: a builtin keeps its table
-    // verdict, so Excel's absolute-path read still asks (E34), and the
-    // model's calls are judged by the table as before.
-    const appRead = sessionId !== undefined && capability.effect === 'read' &&
-      this.scopeOf(serverId) === 'outside'
-    const verdict = appRead
-      ? 'allow'
-      : decidePermission({
+    const verdict = decidePermission({
       tool: described.projectedName,
       capability,
       key: described.projectedName,
@@ -268,7 +262,7 @@ export class McpToolCaller {
       policy: ctx.policy,
       rules: ctx.rules,
       ...(ctx.mode !== undefined ? { mode: ctx.mode } : {}),
-      })
+    })
     if (verdict === 'deny') {
       throw new McpServiceError(
         'PERMISSION_DENIED',

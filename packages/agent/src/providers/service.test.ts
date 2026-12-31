@@ -36,6 +36,9 @@ describe('ProviderService CRUD', () => {
       enabled: true,
       presetId: null,
       headerNames: [],
+      // R29/R52〔2026-12-26 补〕: the view always carries the effective mode;
+      // absent storage reads as `free` (E69/E60).
+      billingMode: 'free',
       hasApiKey: true,
       effectiveModels: {}, // R43〔2026-12-04 补〕: derived summary, empty without overrides.
     })
@@ -110,6 +113,7 @@ describe('ProviderService CRUD', () => {
       enabled: true, // R48〔2026-12-04 补〕
       presetId: null,
       headerNames: [],
+      billingMode: 'free', // R29/R52〔2026-12-26 补〕: absent storage reads as `free` (E69)
       hasApiKey: true,
       effectiveModels: {}, // R43〔2026-12-04 补〕: derived summary, empty without overrides.
     })

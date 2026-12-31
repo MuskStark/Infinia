@@ -18,6 +18,8 @@ import { useTranslation } from 'react-i18next'
 
 import type { Effect } from '@infinia/v2-client'
 
+import { CostAmountSchema, type Model } from '@infinia/v2-protocol'
+
 import {
   AlertTriangleIcon,
   ChatBubbleIcon,
@@ -31,6 +33,8 @@ import {
   WrenchIcon,
 } from '../messages/icons.js'
 import { AppCard } from '../mcp-apps/AppCard.js'
+import { formatCost, modelOf } from '../messages/turnCost.js'
+import { useModelPricing } from '../messages/useModelPricing.js'
 import { appBindingOf } from '../mcp-apps/binding.js'
 import { useMcpApps } from '../mcp-apps/context.js'
 import { backgroundTaskId, callTarget, diffCounts, stepState, verbOf, type StepState } from './steps.js'
@@ -101,6 +105,26 @@ function ToolGlyph({ tool, effect }: { tool: string; effect: Effect }): ReactNod
   return <FileIcon className={CLASS} />
 }
 
+/**
+ * The `model · cost` text of a completed `task` call (R169 ⑧); null for any
+ * other tool, a call that did not complete, or an output carrying neither
+ * field. The output is subagents R17's `{text, sessionId, model?, cost?}`:
+ * a `null` cost shows the model alone, a malformed figure is ignored.
+ */
+function taskResultOf(call: ActivityCall, models: readonly Model[]): string | null {
+  const { step } = call
+  if (step.tool !== 'task' || step.status !== 'completed') return null
+  if (typeof step.output !== 'object' || step.output === null || Array.isArray(step.output)) return null
+  const record = step.output as Record<string, unknown>
+  const modelId = typeof record.model === 'string' && record.model !== '' ? record.model : null
+  const parsed = CostAmountSchema.safeParse(record.cost)
+  const cost = parsed.success ? parsed.data : null
+  if (modelId === null && cost === null) return null
+  const label = modelId === null ? null : (modelOf(models, modelId)?.label ?? modelId)
+  const costText = cost === null ? null : formatCost(cost)
+  return [label, costText].filter((part): part is string => part !== null).join(' · ')
+}
+
 interface CardProps {
   readonly call: ActivityCall
   readonly expanded: boolean
@@ -123,6 +147,7 @@ function ToolCard({
 }: CardProps): ReactNode {
   const { t } = useTranslation()
   const apps = useMcpApps()
+  const { models } = useModelPricing()
   const { step } = call
   const state = stepState(call)
   const counts = diffCounts(call)
@@ -130,6 +155,10 @@ function ToolCard({
   // specs/web R23 (card W3): the call that started a background task carries
   // `{taskId, …}` in its output; the card annotates itself accordingly.
   const taskId = backgroundTaskId(call)
+  // R169 ⑧〔2026-12-26 补〕: a completed `task` call names the child's
+  // effective model and what the child turn cost (subagents R17) — an
+  // annotation on the row it already has, like the background summary.
+  const taskResult = taskResultOf(call, models)
   // S-07 R24 (card R6.7): a completed call whose meta binds a `ui://` App
   // carries its App card right under the row — outside the expand/collapse
   // toggle, mounted as long as the row is.
@@ -161,6 +190,14 @@ function ToolCard({
             className="flex-none whitespace-nowrap text-[length:var(--fs-12)] text-[color:var(--text-3)]"
           >
             {t('app.chat.activity.backgroundTask', { taskId })}
+          </span>
+        ) : null}
+        {taskResult !== null ? (
+          <span
+            data-part="tool-cost"
+            className="flex-none whitespace-nowrap text-[length:var(--fs-12)] tabular-nums text-[color:var(--text-3)]"
+          >
+            {taskResult}
           </span>
         ) : null}
         {counts !== null ? (

@@ -78,7 +78,9 @@ describe('E15 账号中心', () => {
     mount()
     fireEvent.click(await screen.findByRole('button', { name: '退出登录' }))
     await waitFor(() => expect(window.location.pathname).toBe('/'))
-    expect(screen.getByRole('link', { name: '登录' })).toBeTruthy()
+    // R53's header carries the sign-in entry twice — the desktop text link
+    // and the mobile nav panel's — both back after signing out.
+    expect(screen.getAllByRole('link', { name: '登录' }).length).toBeGreaterThan(0)
     const call = fetchMock.mock.calls.find(([u]) => u === '/api/v1/auth/sign-out')
     expect(call?.[1]?.method).toBe('POST')
     expect((call?.[1]?.headers as Record<string, string>)['X-Infinia-Request']).toBe('1')

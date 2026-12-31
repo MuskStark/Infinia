@@ -140,6 +140,17 @@ async function mentionPart(
 }
 
 /**
+ * 〔2026-12-30 补 · 安全审查, specs/turn R42 补〕the provenance marker on the
+ * appended user message: written ONLY for a notification-origin turn (the
+ * background-task completion wake); a user turn's message stays byte-identical
+ * to before. Request assembly strips the marker — providers never see it.
+ */
+export function withTurnOrigin(message: ChatMessage, input: TurnInput): ChatMessage {
+  if (input.origin !== 'notification' || message.role !== 'user') return message
+  return { ...message, origin: 'notification' }
+}
+
+/**
  * The turn's first user message (S-01 R2/R24/R25): the input text first,
  * then one block per attachment and per `@` mention, in input order. With no
  * loader wired the message is the plain text bubble (the historical shape).
@@ -153,7 +164,7 @@ export async function buildUserMessage(
   sessionId?: string,
 ): Promise<ChatMessage> {
   const content: (TextPart | ImagePart)[] = [{ type: 'text', text: input.text }]
-  if (loader === undefined) return { role: 'user', content }
+  if (loader === undefined) return withTurnOrigin({ role: 'user', content }, input)
   for (const attachment of input.attachments ?? []) {
     content.push(...(await attachmentParts(attachment, loader, maxBytes)))
   }
@@ -161,5 +172,5 @@ export async function buildUserMessage(
     const part = await mentionPart(mention, loader, maxBytes, sessionId)
     if (part !== null) content.push(part)
   }
-  return { role: 'user', content }
+  return withTurnOrigin({ role: 'user', content }, input)
 }

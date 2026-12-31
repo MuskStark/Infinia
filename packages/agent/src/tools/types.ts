@@ -1,6 +1,6 @@
 import type { ZodType } from 'zod'
 
-import type { ExecPort, FsPort, HttpPort, Logger, StorePort } from '@infinia/v2-protocol'
+import type { ExecPort, FsPort, HttpPort, Logger, SandboxLevel, StorePort } from '@infinia/v2-protocol'
 
 import type { Capability } from '../permission/index.js'
 import type { AskQuestionSpec, QuestionAskResult } from '../questions/broker.js'
@@ -34,6 +34,17 @@ export interface ToolContext {
    * sandbox level (plan §3.5: "工具拿到的 FsPort 已按沙箱级别裁剪").
    */
   ports: { fs: FsPort; exec: ExecPort; http: HttpPort; store: StorePort }
+  /**
+   * 〔2026-12-29 补 · 安全审查 / specs/workflow R29〕the owning session's
+   * effective sandbox level, re-read per call by the session runner (the same
+   * level the ports above are pruned at). Sandbox-bound tools — the
+   * `workflow` tool — hand it to their `trigger:"tool"` run, so a
+   * model-started run is judged and port-pruned at the session's level and
+   * never exceeds its authority. Absent (fakes, direct-tool tests) → tools
+   * behave as before; the run falls back to `chat.defaultSandbox`
+   * (specs/workflow R19).
+   */
+  sandboxLevel?: SandboxLevel
   /**
    * The session's question broker (builtin.md §ask-user 〔2026-12-03 补〕),
    * bound by the runner to this call's session/turn ids, frame channel and

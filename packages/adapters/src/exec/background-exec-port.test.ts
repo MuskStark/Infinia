@@ -56,6 +56,39 @@ describe('createNodeBackgroundExecPort (card C33)', () => {
     expect(readFileSync(outputPath, 'utf8')).toContain('err line')
   })
 
+  it('caps the log and marks the truncation (〔2026-12-29 补 · 安全审查〕)', async () => {
+    const dir = makeWorkdir()
+    const port = createNodeBackgroundExecPort({ root: dir })
+    const taskId = 'task_cap'
+    const outputPath = port.outputPathFor('s_cap', taskId)
+    const exits: number[] = []
+    const big = 'x'.repeat(1024)
+    // ~24 MiB of output in 1 KiB lines: past the cap, the rest is dropped.
+    port.spawn({ taskId, command: `${NODE} -e "const b='${big}\\n';for(let i=0;i<24000;i++)process.stdout.write(b)"`, cwd: dir, env: {}, outputPath }, (exit) => exits.push(exit.exitCode))
+    await new Promise((resolve) => setTimeout(resolve, 4000))
+    expect(exits).toEqual([0])
+    const size = statSync(outputPath).size
+    expect(size).toBeLessThanOrEqual(16 * 1024 * 1024 + 256)
+    expect(readFileSync(outputPath, 'utf8').endsWith('the task log reached its size limit\n')).toBe(true)
+  }, 15_000)
+
+  it('removeSession deletes the session log directory and only that one', async () => {
+    const dir = makeWorkdir()
+    const port = createNodeBackgroundExecPort({ root: dir })
+    const keep = port.outputPathFor('s_keep', 'task_1')
+    const gone = port.outputPathFor('s_gone', 'task_1')
+    for (const [taskId, outputPath] of [['task_1', keep], ['task_1', gone]] as const) {
+      port.spawn({ taskId, command: `${NODE} -e "process.stdout.write('hi')"`, cwd: dir, env: {}, outputPath }, () => {})
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    port.removeSession('s_gone')
+    expect(statSync(keep).isFile()).toBe(true)
+    expect(() => statSync(gone)).toThrow()
+    // An unsafe session id never resolves to a path.
+    expect(() => port.removeSession('../')).not.toThrow()
+    expect(statSync(keep).isFile()).toBe(true)
+  })
+
   it('kill terminates a long-running process and reports a signal exit', async () => {
     const dir = makeWorkdir()
     const port = createNodeBackgroundExecPort({ root: dir })

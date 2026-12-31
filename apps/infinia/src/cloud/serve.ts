@@ -4,6 +4,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 
 import { createCloudApp, registerCloudRoutes } from '@infinia/v2-server'
+import { PRIVATE_TRUSTED_PROXIES, parseTrustedProxies } from '@infinia/v2-server'
 import { createLogMailer, createSmtpMailer } from '@infinia/v2-adapters'
 import { SiteConfigSchema, SiteReleaseSchema } from '@infinia/v2-protocol'
 import type { SiteConfig, SiteRelease } from '@infinia/v2-protocol'
@@ -48,7 +49,11 @@ interface CloudServeArgs {
   repositoryUrl: string | null
   supportEmail: string | null
   businessEmail: string | null
-  trustProxy: boolean
+  /**
+   * The trusted-proxy list handed to the host (specs/account R4 补 〔2026-12-30
+   * 补 · 安全审查〕); `undefined` = the host's loopback-only default.
+   */
+  trustedProxies: string | undefined
   /** `--allow-unverified`: confirms a remote bind without mail (R13 补). */
   allowUnverified: boolean
 }
@@ -75,6 +80,7 @@ function parseServeArgs(argv: readonly string[], env: NodeJS.ProcessEnv): CloudS
       'repository-url': { type: 'string' },
       'support-email': { type: 'string' },
       'business-email': { type: 'string' },
+      'trusted-proxies': { type: 'string' },
       'trust-proxy': { type: 'boolean' },
       'allow-unverified': { type: 'boolean' },
     },
@@ -96,9 +102,31 @@ function parseServeArgs(argv: readonly string[], env: NodeJS.ProcessEnv): CloudS
       httpsUrlOption(parsed.values['repository-url'], env.INFINIA_CLOUD_REPOSITORY_URL, 'repository-url') ?? null,
     supportEmail: emailOption(parsed.values['support-email'], env.INFINIA_CLOUD_SUPPORT_EMAIL, 'support-email'),
     businessEmail: emailOption(parsed.values['business-email'], env.INFINIA_CLOUD_BUSINESS_EMAIL, 'business-email'),
-    trustProxy: trustProxyOption(parsed.values['trust-proxy'], env),
+    trustedProxies: trustedProxiesArg(parsed.values, env),
     allowUnverified: parsed.values['allow-unverified'] === true,
   }
+}
+
+/**
+ * The trusted-proxy configuration (specs/account R4 补 〔2026-12-30 补 ·
+ * 安全审查〕): the explicit `--trusted-proxies` flag or its
+ * `INFINIA_CLOUD_TRUSTED_PROXIES` environment default — a comma-separated
+ * IP/CIDR list, validated here so an invalid entry is a usage error (exit 1)
+ * — else the legacy `--trust-proxy` / `INFINIA_CLOUD_TRUST_PROXY=1` shorthand
+ * (the loopback and private-network ranges), else `undefined` for the host's
+ * loopback-only default.
+ */
+function trustedProxiesArg(values: Record<string, string | boolean | undefined>, env: NodeJS.ProcessEnv): string | undefined {
+  const raw = stringOption(values['trusted-proxies'], 'trusted-proxies') ?? envOrUndefined(env.INFINIA_CLOUD_TRUSTED_PROXIES)
+  if (raw !== undefined) {
+    try {
+      parseTrustedProxies(raw)
+    } catch (error) {
+      throw new CloudUsageError(error instanceof Error ? error.message : String(error))
+    }
+    return raw
+  }
+  return trustProxyOption(values['trust-proxy'], env) ? PRIVATE_TRUSTED_PROXIES.ranges.join(',') : undefined
 }
 
 function envOrUndefined(value: string | undefined): string | undefined {
@@ -239,7 +267,7 @@ export async function runCloudServe(argv: readonly string[], env: NodeJS.Process
     publicUrl: args.origin,
     secure: args.origin.startsWith('https://'),
     registerRoutes: registerCloudRoutes,
-    trustProxy: args.trustProxy,
+    ...(args.trustedProxies === undefined ? {} : { trustedProxies: args.trustedProxies }),
     version: readVersion(),
     ...(args.webDir === undefined ? {} : { staticDir: args.webDir }),
   })

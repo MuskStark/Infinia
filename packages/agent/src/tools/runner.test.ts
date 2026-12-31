@@ -389,6 +389,26 @@ describe('runToolCall', () => {
     expect(payloadOf(outcome.events[0]).target).toBe('Notes')
     expect(recorder.calls).toEqual(['Notes'])
   })
+
+  // specs/workflow R29〔2026-12-29 补 · 安全审查〕: the session's sandbox level
+  // rides the ToolContext, so sandbox-bound tools (the `workflow` tool) can
+  // start runs that never exceed the session.
+  it('R29: the tool context carries the session sandbox level', async () => {
+    const levels: unknown[] = []
+    const probe: Tool = {
+      name: 'ctx-probe',
+      description: 'Records the sandbox level of its context.',
+      inputSchema: z.object({}),
+      capability: { effect: 'read', scope: 'workspace' },
+      async execute(_input, ctx) {
+        levels.push(ctx.sandboxLevel)
+        return { ok: true, output: null }
+      },
+    }
+    const h = makeHarness({ sandbox: 'read-only', register: (r) => r.register(probe) })
+    await h.run({ callId: 'c1', tool: 'ctx-probe', argumentsText: '{}' })
+    expect(levels).toEqual(['read-only'])
+  })
 })
 
 /** A minimal read tool whose ok result carries the given `meta` (S-07 R23). */

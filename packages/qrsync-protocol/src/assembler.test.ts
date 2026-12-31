@@ -288,6 +288,63 @@ describe('pre-M stash (E7) and capacities', () => {
   })
 })
 
+describe('bounded dedupe set (E20〔2026-12-29 补 · 安全审查〕)', () => {
+  it('E20: 200k distinct pre-meta frames never grow seen past the stash cap', () => {
+    const raw = new Uint8Array(3000 * 300).map((_, index) => index % 256)
+    const prepared = preparePayload(raw, 'seen.bin', 300, '444444444444')
+    const a = createAssembler()
+    for (let i = 0; i < 200_000; i += 1) {
+      a.ingest(frameAt(prepared, positionFor(prepared.totalChunks + i)))
+    }
+    expect(a.seenCount('444444444444')).toBeLessThanOrEqual(512)
+  }, 120_000)
+
+  it('pre-meta dedupe follows the stash window: in-window repeats are duplicates, evicted ones re-stash', () => {
+    const prepared = preparePayload(utf8('window dedupe'), 'w.bin', 600, '555555555555')
+    const a = createAssembler()
+    expect(a.ingest(frameAt(prepared, positionFor(7))).type).toBe('chunk')
+    expect(a.ingest(frameAt(prepared, positionFor(7))).type).toBe('duplicate')
+    for (let i = 0; i < 512; i += 1) {
+      a.ingest(frameAt(prepared, positionFor(prepared.totalChunks + 1000 + i)))
+    }
+    expect(a.seenCount('555555555555')).toBe(512)
+    // Index 7 left the window long since: it stashes again instead of deduping.
+    expect(a.ingest(frameAt(prepared, positionFor(7))).type).toBe('chunk')
+    expect(a.seenCount('555555555555')).toBe(512)
+  })
+
+  it('post-meta: in-window repeats stay duplicates; coding indices are not tracked', () => {
+    // Pseudo-random bytes so the payload spans at least two chunks.
+    const random = new XorShift(313)
+    const raw = new Uint8Array(1500).map(() => random.int(256))
+    const prepared = preparePayload(raw, 'pm.bin', 600, '666666666666')
+    expect(prepared.totalChunks).toBeGreaterThan(1)
+    const a = createAssembler()
+    expect(a.ingest(frameAt(prepared, 0)).type).toBe('meta')
+    expect(a.ingest(frameAt(prepared, 1)).type).toBe('chunk')
+    expect(a.ingest(frameAt(prepared, 1)).type).toBe('duplicate')
+    expect(a.ingest(frameAt(prepared, positionFor(prepared.totalChunks + 10_000))).type).toBe('chunk')
+    expect(a.seenCount('666666666666')).toBe(1)
+  })
+
+  it('a bucket fed frames but no meta past the ingest bound is dropped and rebuilt', () => {
+    const prepared = preparePayload(utf8('no meta for me'), 'x.bin', 600, '777777777777')
+    const a = createAssembler()
+    for (let i = 0; i < 4096; i += 1) {
+      a.ingest(frameAt(prepared, positionFor(prepared.totalChunks + i)))
+    }
+    expect(a.seenCount('777777777777')).toBe(512)
+    // The 4097th frame expires the bucket; a fresh one starts from this frame.
+    a.ingest(frameAt(prepared, positionFor(prepared.totalChunks + 4096)))
+    expect(a.seenCount('777777777777')).toBe(1)
+    expect(a.sids()).toEqual(['777777777777'])
+    // A later M still opens the rebuilt session — and with K=1 the one
+    // stashed coding block replays straight through to completion.
+    const meta = a.ingest(frameAt(prepared, 0))
+    expect(meta.type).toBe('complete')
+  })
+})
+
 describe('snapshot / hydrate (R16 persistence)', () => {
   it('a partial session restored into a fresh assembler completes with the missing frames', () => {
     const raw = new Uint8Array(2400).map((_, index) => (index * 17 + 9) % 256)

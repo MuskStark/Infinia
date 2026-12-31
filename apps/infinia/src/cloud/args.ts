@@ -15,7 +15,7 @@ import type { ParseArgsConfig } from 'node:util'
 
 /** The cloud family's own usage text (the main USAGE only covers serve…dev). */
 export const CLOUD_USAGE = [
-  'usage: infinia cloud serve [--port <n>] [--host <addr>] [--data-dir <dir>] [--origin <url>] [--web <dir>] [--mail <url|log>] [--releases <file>] [--docs-url <url>] [--repository-url <url>] [--support-email <addr>] [--business-email <addr>] [--trust-proxy]',
+  'usage: infinia cloud serve [--port <n>] [--host <addr>] [--data-dir <dir>] [--origin <url>] [--web <dir>] [--mail <url|log>] [--releases <file>] [--docs-url <url>] [--repository-url <url>] [--support-email <addr>] [--business-email <addr>] [--trusted-proxies <ip/cidr,...>]',
   'usage: infinia cloud keys show --data-dir <dir>',
   'usage: infinia cloud seed --data-dir <dir> [--packages <dir>] [--email <addr>] [--password <secret>]',
   'usage: infinia cloud admin list --data-dir <dir>',
@@ -149,7 +149,13 @@ export function mailOption(
   return { kind: 'smtp', url: raw }
 }
 
-/** `--trust-proxy`: a boolean flag, defaulted by `INFINIA_CLOUD_TRUST_PROXY=1`. */
+/**
+ * `--trust-proxy`: the boolean flag of the earlier revisions, defaulted by
+ * `INFINIA_CLOUD_TRUST_PROXY=1`. It is the shorthand for trusting the
+ * loopback and the private-network proxies (specs/account R4 补 〔2026-12-30
+ * 补 · 安全审查〕); the explicit `--trusted-proxies` / `INFINIA_CLOUD_TRUSTED_PROXIES`
+ * list replaces it and wins when both are given.
+ */
 export function trustProxyOption(value: string | boolean | undefined, env: NodeJS.ProcessEnv): boolean {
   if (value === true) return true
   if (value === undefined) return env.INFINIA_CLOUD_TRUST_PROXY === '1'

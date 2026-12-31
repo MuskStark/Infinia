@@ -101,6 +101,11 @@ export class WorkflowEngine {
     }
   }
 
+  /** Live runs (executing or suspended) — the start gate's number (S-10 R31〔2026-12-29 补〕). */
+  liveCount(): number {
+    return this.live.size
+  }
+
   /**
    * Runs the plan to a terminal state, or resolves early when the run
    * suspends awaiting approval. `seeded` (resume, S-11 R13) names steps that

@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 
 import type { CloudRouteDeps } from '../app.js'
 import { bearerTokenOf, clientIpOf, requirePortal } from '../guards.js'
-import { invalidCloudBody } from './helpers.js'
+import { AUTH_BODY_LIMIT_BYTES, invalidCloudBody } from './helpers.js'
 
 /**
  * App authorization routes (specs/account「云端：应用授权」): the consent
@@ -19,7 +19,7 @@ export function registerOAuthRoutes(app: FastifyInstance, deps: CloudRouteDeps):
   // service before the body schema (E11).
   app.post('/api/v1/oauth/authorize', async (request) => {
     const session = await requirePortal(request, deps, deps.publicUrl)
-    const redirectTo = await deps.oauth.authorize({ accountId: session.account.id, ip: clientIpOf(request), body: request.body })
+    const redirectTo = await deps.oauth.authorize({ accountId: session.account.id, ip: clientIpOf(request, deps.trustedProxies), body: request.body })
     return { redirectTo }
   })
 
@@ -27,13 +27,19 @@ export function registerOAuthRoutes(app: FastifyInstance, deps: CloudRouteDeps):
   // `error=access_denied`; no code is minted.
   app.post('/api/v1/oauth/authorize/deny', async (request) => {
     const session = await requirePortal(request, deps, deps.publicUrl)
-    const redirectTo = await deps.oauth.deny({ accountId: session.account.id, ip: clientIpOf(request), body: request.body })
+    const redirectTo = await deps.oauth.deny({ accountId: session.account.id, ip: clientIpOf(request, deps.trustedProxies), body: request.body })
     return { redirectTo }
   })
 
   // POST /api/v1/oauth/token — 200 TokenSet; both grants dispatch in the
-  // service behind the R4 per-address throttle (E10, E12, E13).
-  app.post('/api/v1/oauth/token', async (request) => deps.oauth.token({ body: request.body, ip: clientIpOf(request) }))
+  // service behind the R4 per-address throttle (E10, E12, E13). The route
+  // body cap is the pre-auth 64 KiB (specs/account R4 补), not the 20 MiB
+  // upload limit the instance default carries.
+  app.post(
+    '/api/v1/oauth/token',
+    { bodyLimit: AUTH_BODY_LIMIT_BYTES },
+    async (request) => deps.oauth.token({ body: request.body, ip: clientIpOf(request, deps.trustedProxies) }),
+  )
 
   // POST /api/v1/oauth/revoke — 204, idempotent (E14); the service treats an
   // unknown token as done, the route only validates the body's shape.

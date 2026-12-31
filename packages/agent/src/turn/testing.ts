@@ -203,6 +203,7 @@ export interface TestRigOptions {
   chatFacts?: ChatFactsResolver | undefined
   /** R41 plan-prompt tests: the live session-mode reader. */
   sessionMode?: (() => SessionMode | null | undefined) | undefined
+  sessionEconomy?: (() => boolean | undefined) | undefined
   /** R24/R25 expansion seam for the input tests. */
   attachmentLoader?: AttachmentLoader | undefined
   mentionMaxBytes?: number | undefined
@@ -240,6 +241,7 @@ export function createTestMachine(options?: TestRigOptions): TestRig {
     ...(options?.reasoningEffort !== undefined ? { reasoningEffort: options.reasoningEffort } : {}),
     ...(options?.chatFacts !== undefined ? { chatFacts: options.chatFacts } : {}),
     ...(options?.sessionMode !== undefined ? { sessionMode: options.sessionMode } : {}),
+    ...(options?.sessionEconomy !== undefined ? { sessionEconomy: options.sessionEconomy } : {}),
     ...(options?.initialHistory !== undefined ? { initialHistory: [...options.initialHistory] } : {}),
     ...(options?.attachmentLoader !== undefined ? { attachmentLoader: options.attachmentLoader } : {}),
     ...(options?.mentionMaxBytes !== undefined ? { mentionMaxBytes: options.mentionMaxBytes } : {}),

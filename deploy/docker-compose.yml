@@ -5,10 +5,15 @@
 #
 #   tunnel     the cloud port binds to the HOST'S LOOPBACK only and cloudflared
 #              reaches it through the compose network (http://cloud:24180) —
-#              invisible from the LAN and the internet alike. Default.
+#              invisible from the LAN and the internet alike. Default. The
+#              compose network is pinned to 172.28.0.0/24 below, and the
+#              service trusts exactly that range with the client's real
+#              address arriving in the forwarded headers.
 #   reverse    a reverse proxy / WAF on the LAN forwards to the host port:
 #              set CLOUD_BIND_ADDRESS to the host's LAN address (never
-#              0.0.0.0) and leave the tunnel profile off.
+#              0.0.0.0), leave the tunnel profile off, and set
+#              CLOUD_TRUSTED_PROXIES to the proxy's own address/range — the
+#              kit refuses to deploy that mode without it.
 #
 # Every value comes from the .env file beside this one (see .env.example);
 # `node scripts/deploy-cloud.mjs deploy` writes that file on the VM. Validate
@@ -42,8 +47,11 @@ services:
     environment:
       # The flags' env defaults (see the Dockerfile header): the public origin
       # cookies and mail links are built from, the mail service, the release
-      # list the download page reads, and the trust-proxy switch for the
-      # addresses behind the tunnel (rate limiting is per source address).
+      # list the download page reads, and the trusted proxies whose forwarded
+      # headers may name the client (rate limiting is per source address —
+      # specs/account R4 补). The pinned compose network below covers the
+      # tunnel connector; behind a LAN reverse proxy the .env sets the proxy's
+      # address instead.
       INFINIA_CLOUD_ORIGIN: ${CLOUD_ORIGIN:-}
       INFINIA_CLOUD_MAIL: ${CLOUD_MAIL:-}
       # The sender address; unset reads as noreply@<smtp host>. Most mail
@@ -57,7 +65,7 @@ services:
       INFINIA_CLOUD_REPOSITORY_URL: ${CLOUD_REPOSITORY_URL:-}
       INFINIA_CLOUD_SUPPORT_EMAIL: ${CLOUD_SUPPORT_EMAIL:-}
       INFINIA_CLOUD_BUSINESS_EMAIL: ${CLOUD_BUSINESS_EMAIL:-}
-      INFINIA_CLOUD_TRUST_PROXY: ${CLOUD_TRUST_PROXY:-1}
+      INFINIA_CLOUD_TRUSTED_PROXIES: ${CLOUD_TRUSTED_PROXIES:-172.28.0.0/24}
     healthcheck:
       # Debian slim ships no curl/wget; node (the image's runtime) has fetch.
       test:
@@ -88,3 +96,12 @@ services:
 volumes:
   data:
     name: ${CLOUD_DATA_VOLUME:-infinia-data}
+
+# The compose network is pinned so the tunnel connector's address is a
+# predictable member of CLOUD_TRUSTED_PROXIES's default (172.28.0.0/24).
+# Change CLOUD_NETWORK_SUBNET and CLOUD_TRUSTED_PROXIES together.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${CLOUD_NETWORK_SUBNET:-172.28.0.0/24}

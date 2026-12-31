@@ -140,7 +140,7 @@ tar xzf runner.tar.gz
    self-hosted,infinia-cloud
    ```
 
-   The jobs in `store-official.yml` select
+   The jobs in `store-publish.yml` select
    `runs-on: [self-hosted, infinia-cloud]` — those two labels exactly.
 3. **A second runner for the public release repository.** A runner belongs to
    one repository, and `mirror-downloads.yml` runs in the PUBLIC one: install
@@ -214,16 +214,35 @@ Two supported ways to put the cloud on the internet; pick one.
 * **Tunnel (default).** A Cloudflare Tunnel connects out to Cloudflare; the
   cloud port binds to the VM's loopback (`CLOUD_BIND_ADDRESS=127.0.0.1`) and
   nothing is open on the LAN. Needs a tunnel token (section 3). Start the
-  tunnel service with `docker compose --profile tunnel up -d`.
+  tunnel service with `docker compose --profile tunnel up -d`. The compose
+  network is pinned to `172.28.0.0/24` (`CLOUD_NETWORK_SUBNET`) and the cloud
+  trusts exactly that range (`CLOUD_TRUSTED_PROXIES`, default in the compose
+  file): only the tunnel connector's forwarded headers can name the client,
+  and it carries the visitor address Cloudflare saw. Change
+  `CLOUD_NETWORK_SUBNET` and `CLOUD_TRUSTED_PROXIES` together.
 * **Reverse proxy / WAF on the LAN** (e.g. SafeLine behind a Cloudflare-proxied
   hostname). Set `CLOUD_BIND_ADDRESS` to the VM's own LAN address, leave the
   tunnel profile off, and point the proxy at `http://<VM LAN address>:24180`.
-  The proxy must forward `X-Forwarded-For` and `X-Forwarded-Proto` (the cloud
-  already trusts them: `CLOUD_TRUST_PROXY=1`), and `CLOUD_ORIGIN` must be the
-  public origin the proxy serves. The health-check path is `/`. Only the
-  proxy's address should be able to reach the host port — restrict it in the
-  VM firewall if the LAN is not trusted. This is how the official deployment
-  runs (`www.infinia.fyi` → SafeLine → `10.5.30.100:24180`).
+  Set `CLOUD_TRUSTED_PROXIES` to the proxy's own address/range (e.g.
+  `10.5.30.5/32`) — the deploy kit refuses a reverse-mode deploy without it,
+  because with no trusted range every visitor would be throttled and audited
+  as one address (the proxy's). `CLOUD_ORIGIN` must be the public origin the
+  proxy serves, and the proxy must overwrite or append `X-Forwarded-For` (a
+  client-supplied entry must never survive as the rightmost one it forwards).
+  When there is no Cloudflare edge in front of the proxy, the proxy must also
+  strip `CF-Connecting-IP` from client requests — only the edge can set that
+  header honestly. The health-check path is `/`. The kit CANNOT restrict the
+  host port to the proxy alone: only the proxy's address should be able to
+  reach it, so restrict it in the VM firewall (the bind address must never be
+  `0.0.0.0`). This is how the official deployment runs (`www.infinia.fyi` →
+  SafeLine → `10.5.30.100:24180`, `CLOUD_TRUSTED_PROXIES=10.5.30.5/32`).
+
+The former `CLOUD_TRUST_PROXY=1` switch is gone: trusting forwarded headers
+without a trusted peer list let any requester rotate its identity per request
+(security audit record `packages/server:client-ip-header-rate-limit-key`,
+〔2026-12-30 补 · 安全审查〕). A leftover `CLOUD_TRUST_PROXY` in an old `.env`
+is ignored by the compose file; `infinia cloud serve --trust-proxy` still
+works as the shorthand for the loopback + private-network ranges.
 
 ## 3. Create the Cloudflare Tunnel (for someone who has never used Cloudflare)
 
@@ -282,6 +301,9 @@ On the VM, create `/opt/infinia/.env` (copy from `.env.example`) and fill in:
   address for the reverse-proxy setup. The deploy workflow passes
   `--bind-address` (from `DEPLOY_BIND_ADDRESS`) on top of this file; this
   file's value wins when the variable is empty.
+* `CLOUD_TRUSTED_PROXIES` — the proxy ranges forwarded headers may come from
+  (section 2b): the default `172.28.0.0/24` covers the pinned tunnel network;
+  behind a LAN reverse proxy set that proxy's address (e.g. `10.5.30.5/32`).
 * `CLOUDFLARE_TUNNEL_TOKEN=eyJ...` — REQUIRED for the tunnel service.
 * Everything else can stay as the example has it.
 
@@ -326,6 +348,7 @@ Settings → Secrets and variables → Actions:
 | `RELEASE_REPO` | the public release repository `promote-release` pushes to | `MuskStark/Infinia` |
 | `DEPLOY_BIND_ADDRESS` | the VM LAN address the cloud port binds (empty = let `/opt/infinia/.env` decide). Also set on the public repository, for `mirror-downloads.yml` | `10.5.30.100` |
 | `STORE_PUBLISH_ENABLED` | `true` ONLY here: this repository publishes official store packages to the production cloud | `true` |
+| Workflow `store-publish.yml` | 〔2026-12-29 补 · 安全审查〕 the self-hosted `dry-run`/`publish` jobs moved out of `store-official.yml` into this workflow, which has **no `pull_request` trigger** (push to main + manual dispatch only). A PR runs its own copy of a workflow file, so an `if:` inside a PR-triggered workflow cannot keep PR code off the production runner; this split can. (GitHub environment required reviewers would be the other gate, but that rule needs a paid plan.) | — |
 
 On the PUBLIC release repository (`MuskStark/Infinia`), for
 `mirror-downloads.yml`:
@@ -394,6 +417,16 @@ triggers `rollback` itself, and `deploy-cloud.mjs rollback --host …` puts
 the previous tag back by hand (the old image stays on the VM). Mirroring the
 release installers is not part of a deploy: it runs in the public repository
 (section 9).
+
+〔2026-12-29 补 · 安全审查〕**Secret files are private.** The host `.env`
+(and its rollback copy) carries the mail credentials and the tunnel token:
+the kit writes both with mode `0600` (also tightening a file an older kit
+created world-readable), and the local-mode temp env files are deleted when
+a deploy turns healthy — secrets do not linger in the OS temp directory.
+The `backup` command creates the backup directory `0700` and each data
+tarball `0600`, since the volume dump contains account rows and sessions.
+Remote mode keeps the equivalent on the VM (`chmod 600 /opt/infinia/.env`
+is part of the operator's one-time setup there).
 
 Rehearse the identical steps locally (no VM needed):
 
@@ -465,7 +498,8 @@ the values come from that deployment), fill in
 
 `store/official/` is the single source of the official packages
 (specs/store R28). `store-official.yml` verifies them on a GitHub-hosted
-runner (no network), then plans (`--dry-run`) and publishes ON the VM's
+runner (no network; pull requests too). `store-publish.yml` — push to main or
+manual dispatch only, never a pull request — then plans (`--dry-run`) and publishes ON the VM's
 runner, inside the RUNNING production image — its `/repo` already carries
 the built CLI and the production dependency closure; only `store/` and
 `scripts/` are mounted from the checkout. The publish goes through the same

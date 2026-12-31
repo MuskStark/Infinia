@@ -1,5 +1,5 @@
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:net'
 
 // Backend supervisor (spec S-20 状态机节, R1–R4): spawns the `infinia serve`
@@ -52,14 +52,54 @@ export function generateBackendToken(): string {
 }
 
 /**
+ * A fresh 16-byte random hex nonce per launch (R1〔2026-12-30 补 · 安全审查〕:
+ * 概念「启动 nonce」) — the second secret ingredient of the health proof, so
+ * the exempt health answer can be anchored to THIS child (R2 补).
+ */
+export function generateLaunchNonce(): string {
+  return randomBytes(16).toString('hex')
+}
+
+/**
+ * The health answer's proof of identity (R2〔2026-12-30 补 · 安全审查〕, the
+ * server-side twin lives in `packages/server/src/launch-proof.ts`, pinned to
+ * the same fixed test vector on both sides): HMAC-SHA256 over the launch
+ * nonce keyed by the launch token, lowercase hex. A port-bound impostor knows
+ * neither input, and the answer reveals nothing reusable.
+ */
+export function launchHealthProof(launchToken: string, launchNonce: string): string {
+  return createHmac('sha256', launchToken).update(launchNonce).digest('hex')
+}
+
+/** Constant-time equality for the presented proof (length leaks, content does not). */
+function launchProofMatches(presented: string, expected: string): boolean {
+  const left = Buffer.from(presented, 'utf8')
+  const right = Buffer.from(expected, 'utf8')
+  if (left.length !== right.length) {
+    timingSafeEqual(right, right)
+    return false
+  }
+  return timingSafeEqual(left, right)
+}
+
+/** The `launchProof` string of a parsed JSON body, or null when absent/foreign. */
+function presentedLaunchProof(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null) return null
+  const launchProof = (body as { launchProof?: unknown }).launchProof
+  return typeof launchProof === 'string' ? launchProof : null
+}
+
+/**
  * Pure argument/env assembly for one launch: the host runs as a plain Node
  * process (the Electron binary plus `ELECTRON_RUN_AS_NODE=1`), on the command
  * line it receives `serve --port <p> [--data-dir <dir>] --web` and via env the
- * bootstrap token and the port. No `--workspace` is ever passed (R1).
+ * bootstrap token, the launch nonce and the port. No `--workspace` is ever
+ * passed (R1).
  */
 export function buildBackendCommand(
   options: BackendLaunchOptions,
   token: string,
+  nonce: string,
   port: number,
   baseEnv: NodeJS.ProcessEnv = process.env,
 ): BackendCommand {
@@ -76,6 +116,7 @@ export function buildBackendCommand(
   const env: NodeJS.ProcessEnv = {
     ...baseEnv,
     INFINIA_TOKEN: token,
+    INFINIA_LAUNCH_NONCE: nonce,
     INFINIA_PORT: String(port),
     ELECTRON_RUN_AS_NODE: '1',
     ...(options.desktopPipe === undefined ? {} : { INFINIA_DESKTOP_PIPE: options.desktopPipe }),
@@ -116,14 +157,30 @@ export const nodeSpawnFn: SpawnFn = (command, args, env) =>
 
 export interface HealthResponse {
   status: number
+  /**
+   * The parsed JSON body when the answer carried one (R2〔2026-12-30 补 ·
+   * 安全审查〕: the supervisor reads `launchProof` from it). Absent for
+   * non-JSON or empty bodies — a fake fetcher may omit it.
+   */
+  body?: unknown
 }
 
 export type HealthFetcher = (url: string) => Promise<HealthResponse>
 
-/** Default health fetch: plain `fetch`, one attempt per poll tick (R2). */
+/**
+ * Default health fetch: plain `fetch`, one attempt per poll tick (R2). The
+ * body is parsed best-effort — an impostor serving non-JSON simply yields no
+ * proof, which the supervisor treats as "not our child".
+ */
 export const globalFetchHealth: HealthFetcher = async (url) => {
   const response = await fetch(url)
-  return { status: response.status }
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    body = undefined
+  }
+  return { status: response.status, ...(body === undefined ? {} : { body }) }
 }
 
 /**
@@ -169,6 +226,8 @@ export interface SupervisorOptions {
   spawn?: SpawnFn
   fetchHealth?: HealthFetcher
   generateToken?: () => string
+  /** Per-launch health-proof nonce (R1/R2〔2026-12-30 补 · 安全审查〕). */
+  generateNonce?: () => string
   probePort?: (preferred: number) => Promise<number>
   healthIntervalMs?: number
   healthTimeoutMs?: number
@@ -184,7 +243,8 @@ const delay = (ms: number): Promise<void> => {
 /**
  * Runs the backend child process and owns its state machine. `start()` (and
  * `restart()`, which is stop + fresh launch) resolve only once health answered
- * 200; every transition is also pushed to listeners so the main process can
+ * 200 with the launch proof of THIS child (R2 〔2026-12-30 补 · 安全审查〕);
+ * every transition is also pushed to listeners so the main process can
  * forward `platform:backendState` (spec 状态机表).
  */
 export class BackendSupervisor {
@@ -192,6 +252,7 @@ export class BackendSupervisor {
   private readonly spawnFn: SpawnFn
   private readonly fetchHealth: HealthFetcher
   private readonly generateToken: () => string
+  private readonly generateNonce: () => string
   private readonly probePort: (preferred: number) => Promise<number>
   private readonly healthIntervalMs: number
   private readonly healthTimeoutMs: number
@@ -203,6 +264,7 @@ export class BackendSupervisor {
   private stopping = false
   private exitMessage: BackendStateEvent | null = null
   private currentToken: string | null = null
+  private currentNonce: string | null = null
   private currentPort: number | null = null
   private currentPid: number | null = null
 
@@ -211,6 +273,7 @@ export class BackendSupervisor {
     this.spawnFn = options.spawn ?? nodeSpawnFn
     this.fetchHealth = options.fetchHealth ?? globalFetchHealth
     this.generateToken = options.generateToken ?? generateBackendToken
+    this.generateNonce = options.generateNonce ?? generateLaunchNonce
     this.probePort = options.probePort ?? probeFreePort
     this.healthIntervalMs = options.healthIntervalMs ?? HEALTH_INTERVAL_MS
     this.healthTimeoutMs = options.healthTimeoutMs ?? HEALTH_TIMEOUT_MS
@@ -223,6 +286,11 @@ export class BackendSupervisor {
 
   get token(): string | null {
     return this.currentToken
+  }
+
+  /** The launch nonce of the current (or last) launch (R1 〔2026-12-30 补〕). */
+  get nonce(): string | null {
+    return this.currentNonce
   }
 
   get port(): number | null {
@@ -298,6 +366,7 @@ export class BackendSupervisor {
     this.stopping = false
     this.exitMessage = null
     const token = this.generateToken()
+    const nonce = this.generateNonce()
     const preferred = this.launchOptions.port ?? DEFAULT_BACKEND_PORT
     this.setState({ state: 'starting' })
     let port: number
@@ -308,10 +377,11 @@ export class BackendSupervisor {
       this.fail(message)
       throw new Error(message)
     }
-    const command = buildBackendCommand(this.launchOptions, token, port)
+    const command = buildBackendCommand(this.launchOptions, token, nonce, port)
     const child = this.spawnFn(command.command, command.args, command.env)
     this.child = child
     this.currentToken = token
+    this.currentNonce = nonce
     this.currentPort = port
     this.currentPid = child.pid
     void child.exited.then((code) => {
@@ -319,7 +389,7 @@ export class BackendSupervisor {
       this.handleChildExit(code)
     })
     try {
-      await this.waitUntilHealthy(port)
+      await this.waitUntilHealthy(port, token, nonce)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       if (this.stateValue === 'starting') this.fail(message)
@@ -334,17 +404,42 @@ export class BackendSupervisor {
     this.setState({ state: 'ready' })
   }
 
-  /** Polls health every 250 ms, up to 30 s; a child exit during startup short-circuits (R2). */
-  private async waitUntilHealthy(port: number): Promise<void> {
+  /**
+   * Polls health every 250 ms, up to 30 s; a child exit during startup
+   * short-circuits (R2). 〔2026-12-30 补 · 安全审查〕 a 200 only declares ready
+   * when the answer carries the launch proof of THIS launch — anything else on
+   * 200 is "not our child" (an impostor that grabbed the port in the probe
+   * window) and fails the launch immediately; non-200 answers keep polling.
+   */
+  private async waitUntilHealthy(port: number, token: string, nonce: string): Promise<void> {
     const url = `http://127.0.0.1:${port}/api/v1/health`
+    const expectedProof = launchHealthProof(token, nonce)
     const deadline = Date.now() + this.healthTimeoutMs
     for (;;) {
-      if (this.exitMessage !== null) throw new Error(this.exitMessage.message ?? 'backend failed during startup')
+      const exitBefore: BackendStateEvent | null = this.exitMessage
+      if (exitBefore !== null) throw new Error(exitBefore.message ?? 'backend failed during startup')
+      let response: HealthResponse | null = null
       try {
-        const response = await this.fetchHealth(url)
-        if (response.status === 200) return
+        response = await this.fetchHealth(url)
       } catch {
         // Not up yet — keep polling until the deadline (R2).
+      }
+      if (response !== null && response.status === 200) {
+        const presented = presentedLaunchProof(response.body)
+        if (presented === null || !launchProofMatches(presented, expectedProof)) {
+          // A 200 without our proof is a verdict, not a transient failure
+          // (R2 补): fail the launch instead of falling through to ready.
+          throw new Error(
+            `the process on port ${port} answered health without the expected launch proof; ` +
+              'another local process may have taken the port',
+          )
+        }
+        // The child may have died while this answer was in flight — an exit
+        // recorded during the wait wins over the stale answer (R2). Re-read
+        // the field: `handleChildExit` mutates it across the await above.
+        const exitAfter: BackendStateEvent | null = this.exitMessage
+        if (exitAfter !== null) throw new Error(exitAfter.message ?? 'backend failed during startup')
+        return
       }
       if (Date.now() >= deadline) {
         throw new Error(`backend did not become healthy within ${this.healthTimeoutMs} ms`)

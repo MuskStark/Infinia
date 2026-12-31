@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   WORKFLOW_GRAPH_KIND,
+  WORKFLOW_GRAPH_MAX_EDGES,
+  WORKFLOW_GRAPH_MAX_NODES,
   WORKFLOW_GRAPH_SPEC_VERSION,
   WorkflowGraphConditionOps,
   WorkflowGraphDocumentSchema,
@@ -246,6 +248,17 @@ describe('WorkflowGraphSchema', () => {
     expect(WorkflowGraphSchema.safeParse({ nodes: [] }).success).toBe(false)
     expect(WorkflowGraphSchema.safeParse({ nodes: [], edges: [], extra: true }).success).toBe(false)
     expect(WorkflowGraphSchema.safeParse('graph').success).toBe(false)
+  })
+
+  it('caps nodes at 500 and edges at 1000 (S-10 R30〔2026-12-29 补 · 安全审查〕)', () => {
+    const node = (i: number): { id: string; type: string; text: string } => ({ id: `n${i}`, type: 'note', text: '' })
+    const edge = (i: number): { from: string; to: string } => ({ from: 'start', to: `n${i}` })
+    const nodes = Array.from({ length: WORKFLOW_GRAPH_MAX_NODES }, (_, i) => node(i))
+    expect(WorkflowGraphSchema.safeParse({ nodes, edges: [] }).success).toBe(true)
+    expect(WorkflowGraphSchema.safeParse({ nodes: [...nodes, node(-1)], edges: [] }).success).toBe(false)
+    const edges = Array.from({ length: WORKFLOW_GRAPH_MAX_EDGES }, (_, i) => edge(i))
+    expect(WorkflowGraphSchema.safeParse({ nodes: [START], edges }).success).toBe(true)
+    expect(WorkflowGraphSchema.safeParse({ nodes: [START], edges: [...edges, edge(-1)] }).success).toBe(false)
   })
 })
 

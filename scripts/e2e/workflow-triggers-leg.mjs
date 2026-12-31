@@ -7,7 +7,7 @@
 // fired and renamed via the R19 partial PATCH → both delivery lists answer
 // newest first.
 
-import { createHmac } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -67,12 +67,19 @@ export async function runWorkflowTriggersLeg(ctx) {
 
   step('triggers: the signed inbound POST answers 202 and starts the run (input.event merged)')
   const body = JSON.stringify({ topic: '周报' })
-  const signature = createHmac('sha256', Buffer.from(created.secret, 'hex')).update(body, 'utf8').digest('hex')
+  // S-11 R17〔2026-12-29 补 · 安全审查〕: the signing string is
+  // `<timestamp>\n<event-id>\n` + the raw body.
+  const timestamp = new Date().toISOString()
+  const eventId = randomUUID()
+  const signingString = `${timestamp}\n${eventId}\n${body}`
+  const signature = createHmac('sha256', Buffer.from(created.secret, 'hex')).update(signingString, 'utf8').digest('hex')
   const accepted = await fetch(`${baseUrl}/hooks/${created.id}`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       'x-infinia-signature': signature,
+      'x-infinia-timestamp': timestamp,
+      'x-infinia-event-id': eventId,
       'x-infinia-event': 'e2e.event',
       origin: hostUrl,
     },
@@ -81,6 +88,23 @@ export async function runWorkflowTriggersLeg(ctx) {
   assert(accepted.status === 202, `the signed hook POST answered ${accepted.status}`)
   const hookBody = await accepted.json()
   assert(typeof hookBody?.runId === 'string' && hookBody.runId.startsWith('r_'), `hook runId ${JSON.stringify(hookBody)}`)
+
+  step('triggers: a repeat event id replays the original run instead of starting a new one')
+  const replay = await fetch(`${baseUrl}/hooks/${created.id}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-infinia-signature': signature,
+      'x-infinia-timestamp': timestamp,
+      'x-infinia-event-id': eventId,
+      'x-infinia-event': 'e2e.event',
+      origin: hostUrl,
+    },
+    body,
+  })
+  assert(replay.status === 200, `the replayed hook POST answered ${replay.status}`)
+  const replayBody = await replay.json()
+  assert(replayBody?.replayed === true && replayBody?.runId === hookBody.runId, `replay body ${JSON.stringify(replayBody)}`)
 
   step('triggers: the delivered run completes with trigger "webhook" and the merged input')
   const done = await pollRun(baseUrl, hookBody.runId, 'completed')

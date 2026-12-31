@@ -1,0 +1,135 @@
+/*
+ * The flows band's own stylesheet (specs/website R51): the branch drawing
+ * reuses the hero canvas' node, edge and label classes (styles/hero.css) and
+ * only adds its stage, its fold, and the run ledger's ruled mono table. No
+ * colour literals — the honey of the run track comes from --path /
+ * --path-ink, translucent surfaces are color-mixes over tokens (E19, E36).
+ */
+
+/* ---------- The branch drawing (R51) ---------- */
+/* The stage: 360px tall on the 720x360 system — horizontal shares of the
+   width, vertical pixels — with the dot grid at 20px and 224px nodes. */
+.flow-branch {
+  position: relative;
+  height: 360px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--text) 11%, transparent) 1px, transparent 1.5px);
+  background-size: 20px 20px;
+  --nw: 224px;
+}
+
+/* The labels cut the two edges; their chip takes the stage's ground. */
+.flow-branch .canvas-edge-label {
+  background: var(--bg-subtle);
+}
+
+/* The two right nodes: 376 of 720 across, moved to 47% on the 520px fold. */
+.flow-branch .canvas-node-branch-right {
+  left: 52.22%;
+}
+
+/* ---------- The run ledger (R51) ---------- */
+.run-ledger {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-subtle);
+}
+
+.ledger-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 12px 16px;
+  font-size: 12px;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--border);
+}
+
+/* A row: 24px number, step name, detail, status — 40px tall at least, ruled
+   apart, mono at 12.5px (the table inherits the mono family). */
+.ledger-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 6fr) minmax(0, 5fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 8px 16px;
+  min-height: 40px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.ledger-row + .ledger-row {
+  border-top: 1px solid var(--border);
+}
+
+.ledger-idx {
+  color: var(--text-3);
+}
+
+.ledger-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ledger-detail {
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ledger-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+/* The one honey row (R51): the run's pause — ground at 14% honey, a 2px
+   inset honey edge on the left, the status in the darker honey ink. */
+.ledger-row-paused {
+  background: color-mix(in srgb, var(--path) 14%, transparent);
+  box-shadow: inset 2px 0 0 var(--path);
+}
+
+.ledger-row-paused .ledger-state {
+  color: var(--path-ink);
+  font-weight: 500;
+}
+
+.ledger-pause-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--path);
+}
+
+/* ---------- The fold below 520px (R51) ---------- */
+@media (max-width: 519.98px) {
+  .flow-branch {
+    --nw: 176px;
+  }
+
+  .flow-branch .canvas-node-branch-right {
+    left: 47%;
+  }
+
+  /* Narrow stage: the node names wrap instead of clipping. */
+  .flow-branch .canvas-node-title {
+    white-space: normal;
+  }
+
+  .ledger-row {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+  }
+
+  .ledger-detail {
+    display: none;
+  }
+}

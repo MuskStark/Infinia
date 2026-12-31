@@ -24,6 +24,9 @@ describe('POST /api/v1/sessions (S-15 E2)', () => {
     expect(res.statusCode).toBe(201)
     expect(res.json()).toEqual({
       id: 's_1',
+      subagentModel: null,
+      // specs/economy R1: the fold default; the key renders like `pinned`.
+      economy: false,
       title: '周报',
       model: null,
       sandbox: 'workspace-write',
@@ -62,6 +65,15 @@ describe('POST /api/v1/sessions (S-15 E2)', () => {
     const res = await call(test.app, 'POST', '/api/v1/sessions', { model: 'm_1' })
     expect(res.statusCode).toBe(201)
     expect(res.json().model).toBe('m_1')
+  })
+
+  it('stores the economy switch on create; absent reads false (specs/economy R1, E1)', async () => {
+    const test = appWithDeps()
+    const on = await call(test.app, 'POST', '/api/v1/sessions', { economy: true })
+    expect(on.statusCode).toBe(201)
+    expect((on.json() as { economy: boolean }).economy).toBe(true)
+    expect(test.sessions.get('s_1').economy).toBe(true)
+    // The E2 exact-resource assert above already covers the absent-key case.
   })
 })
 
@@ -273,6 +285,35 @@ describe('PATCH /api/v1/sessions/:id (S-15 E4–E6, R8)', () => {
     expect(res.statusCode).toBe(400)
     expect(res.json().error.code).toBe('INVALID_BODY')
     expect(res.json().error.details).toEqual({ path: 'order' })
+    expect(test.sessions.updated).toEqual([])
+  })
+
+  // specs/economy R1 (E1): the switch rides one `session.updated` frame with
+  // `patch.economy` verbatim and folds into the session field, like `order`.
+  it('passes economy through: the resource echoes it and exactly one frame carries the patch (specs/economy R1, E1)', async () => {
+    const test = appWithDeps()
+    test.sessions.seed(sessionState())
+    const on = await call(test.app, 'PATCH', '/api/v1/sessions/s_1', { economy: true })
+    expect(on.statusCode).toBe(200)
+    expect((on.json() as { economy: boolean }).economy).toBe(true)
+    expect(test.sessions.get('s_1').economy).toBe(true)
+    expect(test.sessions.updated).toEqual([{ sessionId: 's_1', patch: { economy: true } }])
+
+    const off = await call(test.app, 'PATCH', '/api/v1/sessions/s_1', { economy: false })
+    expect((off.json() as { economy: boolean }).economy).toBe(false)
+    expect(test.sessions.get('s_1').economy).toBe(false)
+  })
+
+  it('rejects non-boolean economy values with 400 INVALID_BODY and no frame (specs/economy R1, E2)', async () => {
+    const test = appWithDeps()
+    test.sessions.seed(sessionState())
+    for (const economy of [null, 'true', 0]) {
+      const res = await call(test.app, 'PATCH', '/api/v1/sessions/s_1', { economy })
+      expect(res.statusCode).toBe(400)
+      expect(res.json().error.code).toBe('INVALID_BODY')
+      expect(res.json().error.details).toEqual({ path: 'economy' })
+      expect(test.sessions.get('s_1').economy).toBe(false)
+    }
     expect(test.sessions.updated).toEqual([])
   })
 })

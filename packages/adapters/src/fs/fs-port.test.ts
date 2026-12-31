@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -168,6 +168,74 @@ describe('read and write', () => {
     await expectCode(() => port.writeBytes(root, '../outside.bin', Buffer.from('x')), 'PATH_OUTSIDE_ROOT')
     await expectCode(() => port.writeBytes(root, '/etc/hosts', Buffer.from('x')), 'PATH_OUTSIDE_ROOT')
     await expectCode(() => port.writeBytes(root, 'sub/../../escape.bin', Buffer.from('x')), 'PATH_OUTSIDE_ROOT')
+  })
+
+  // specs/excel R27〔2026-12-29 补 · 安全审查〕: a dangling link as the final
+  // component must not let the kernel create the file at the link's outside
+  // target — writes refuse any symlink final component with
+  // PATH_OUTSIDE_ROOT, backed by an O_NOFOLLOW open.
+  it('refuses a dangling link with an absolute outside target and creates nothing outside', async () => {
+    const outside = path.join(path.dirname(root), 'dangling-abs.txt')
+    symlinkSync(outside, path.join(root, 'dangling-abs'))
+    await expectCode(() => port.writeFile(root, 'dangling-abs', 'x'), 'PATH_OUTSIDE_ROOT')
+    await expectCode(() => port.writeBytes(root, 'dangling-abs', Buffer.from('x')), 'PATH_OUTSIDE_ROOT')
+    expect(existsSync(outside)).toBe(false)
+  })
+
+  it('refuses dangling links with relative targets, nested ones included', async () => {
+    symlinkSync('dangling-target.txt', path.join(root, 'dangling-rel'))
+    mkdirSync(path.join(root, 'sub'))
+    symlinkSync('dangling-target.txt', path.join(root, 'sub', 'dangling-nested'))
+    await expectCode(() => port.writeFile(root, 'dangling-rel', 'x'), 'PATH_OUTSIDE_ROOT')
+    await expectCode(() => port.writeBytes(root, 'sub/dangling-nested', Buffer.from('x')), 'PATH_OUTSIDE_ROOT')
+    expect(existsSync(path.join(root, 'dangling-target.txt'))).toBe(false)
+    expect(existsSync(path.join(root, 'sub', 'dangling-target.txt'))).toBe(false)
+  })
+
+  it('still writes fresh and regular files; in-root links that resolve stay writable', async () => {
+    await port.writeFile(root, 'fresh.txt', 'fresh')
+    symlinkSync('gone.txt', path.join(root, 'broken'))
+    await expectCode(() => port.writeFile(root, 'broken', 'x'), 'PATH_OUTSIDE_ROOT')
+    await port.writeFile(root, 'fresh.txt', 'rewritten')
+    await port.writeBytes(root, 'fresh.txt', Buffer.from('again'))
+    expect((await port.readFile(root, 'fresh.txt')).content).toBe('again')
+
+    await port.writeFile(root, 'real.txt', 'kept')
+    symlinkSync('real.txt', path.join(root, 'alias.txt'))
+    await port.writeFile(root, 'alias.txt', 'via-link')
+    expect((await port.readFile(root, 'real.txt')).content).toBe('via-link')
+  })
+})
+
+describe('link (exclusive publish, specs/qrsync R7〔2026-12-29 补〕)', () => {
+  it('publishes a hard link and keeps the source in place', async () => {
+    await port.writeFile(root, 'source.txt', 'shared')
+    await port.link(root, 'source.txt', 'published.txt')
+    expect((await port.readFile(root, 'published.txt')).content).toBe('shared')
+    expect((await port.readFile(root, 'source.txt')).content).toBe('shared')
+  })
+
+  it('refuses an existing target — file, directory or symlink — with ALREADY_EXISTS', async () => {
+    await port.writeFile(root, 'source.txt', 'shared')
+    await port.writeFile(root, 'taken.txt', 'kept')
+    mkdirSync(path.join(root, 'folder'))
+    symlinkSync('taken.txt', path.join(root, 'link-name'))
+    await expectCode(() => port.link(root, 'source.txt', 'taken.txt'), 'ALREADY_EXISTS')
+    await expectCode(() => port.link(root, 'source.txt', 'link-name'), 'ALREADY_EXISTS')
+    expect((await port.readFile(root, 'taken.txt')).content).toBe('kept')
+  })
+
+  it('maps a missing endpoint to NOT_FOUND, a directory source to IS_DIRECTORY', async () => {
+    await port.writeFile(root, 'a.txt', 'a')
+    mkdirSync(path.join(root, 'folder'))
+    await expectCode(() => port.link(root, 'missing.txt', 'never.txt'), 'NOT_FOUND')
+    await expectCode(() => port.link(root, 'folder', 'never-dir-link'), 'IS_DIRECTORY')
+  })
+
+  it('follows the common path contract on escapes', async () => {
+    writeFileSync(path.join(path.dirname(root), 'outside.txt'), 'secret')
+    await expectCode(() => port.link(root, '../outside.txt', 'x.txt'), 'PATH_OUTSIDE_ROOT')
+    await expectCode(() => port.link(root, 'a.txt', '../outside.txt'), 'PATH_OUTSIDE_ROOT')
   })
 })
 

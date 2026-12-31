@@ -5,11 +5,13 @@ import { App } from '../../App.js'
 import { DEFAULT_SITE_CONFIG, type SiteBootstrap } from '../../lib/site.js'
 
 /*
- * The FAQ section (specs/website R39 as revised for v3, E27, carrying R12's
- * metrics): a centred title over one centred 900px column of six native
- * disclosure cards — no script, keyboard reachable. The first item ships
- * open; each summary is a 72px row whose chevron turns upside down while the
- * item is open.
+ * The FAQ section (specs/website R39's list as kept by「首页 v4」, carrying
+ * R12's metrics, titled per R52): the shared left-aligned title block above
+ * the single 900px column of six native disclosure cards — no script,
+ * keyboard reachable. The first item ships open; each summary is a 72px row
+ * whose chevron turns upside down while the item is open, and the open row's
+ * summary carries the walked-path inset line on its left edge (the v4
+ * signature, R51's honey used only on the run path).
  */
 
 const BOOTSTRAP: SiteBootstrap = { config: DEFAULT_SITE_CONFIG, account: null }
@@ -54,6 +56,23 @@ describe('E5/E27 common questions', () => {
     }
   })
 
+  it('marks the open row with the walked-path line on its summary', () => {
+    const { container } = mount()
+    const items = container.querySelectorAll('[data-part="faq"] details')
+    // jsdom computes no styles: the line is pinned as the open state's class —
+    // a `group-open:` variant, so it paints only while the item is open — and
+    // the first item (shipped open) is the one row that carries it visually.
+    for (const item of [...items]) {
+      const summary = item.querySelector('summary')
+      expect(summary?.className).toContain('group-open:shadow-[inset_2px_0_0_var(--path)]')
+    }
+    // The honey stays on the run path: no other accent or path colour in the column.
+    for (const item of [...items]) {
+      expect(item.className).not.toContain('--accent')
+      expect(item.querySelector('summary')?.className).not.toContain('text-[color:var(--path)]')
+    }
+  })
+
   it('writes the six questions and answers from the spec copy', () => {
     const { container } = mount()
     const items = container.querySelectorAll('[data-part="faq"] details')
@@ -74,14 +93,16 @@ describe('E5/E27 common questions', () => {
     )
   })
 
-  it('heads the section with a centred title and its note', () => {
+  it('heads the section with the shared left-aligned title (R52)', () => {
     const { container } = mount()
     const section = container.querySelector('[data-part="faq"]')?.closest('section')
     const heading = section?.querySelector('h2')
-    for (const token of ['text-[40px]', 'font-bold', 'text-center']) {
-      expect(heading?.className).toContain(token)
-    }
     expect(heading?.textContent).toBe('常见问题')
     expect(section?.textContent).toContain('六问六答。')
+    // R52 replaces the centred block: 28px, left-aligned, inside the column.
+    expect(heading?.className).not.toContain('text-center')
+    expect(heading?.className).not.toContain('text-[40px]')
+    expect(heading?.className).toContain('text-[28px]')
+    expect(heading?.closest('[data-part="faq"]')).not.toBeNull()
   })
 })

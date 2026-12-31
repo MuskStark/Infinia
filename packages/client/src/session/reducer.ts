@@ -133,6 +133,9 @@ function userMessageEntryOf(
     attachments: refs.map((ref) => ref.id),
     ...(input.attachments !== undefined ? { attachmentDetails: refs } : {}),
     ...(input.mentions !== undefined ? { mentions: [...input.mentions] } : {}),
+    // specs/web R171 (2026-12-30 安全审查): only a notification-origin turn
+    // (the background-task wake) is marked; user turns stay unmarked.
+    ...(input.origin === 'notification' ? { origin: 'notification' as const } : {}),
   }
 }
 

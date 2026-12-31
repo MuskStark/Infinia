@@ -36,9 +36,9 @@ import {
   commandPack,
   commandPush,
   commandRollback,
-  commandSmoke,
 } from './lib/deploy-commands.mjs'
 import { commandSite } from './lib/deploy-site.mjs'
+import { commandSmoke } from './lib/deploy-smoke.mjs'
 import { COMMANDS, printHelp } from './lib/deploy-help.mjs'
 import { parseOptions, UsageError } from './lib/deploy-lib.mjs'
 
@@ -59,7 +59,10 @@ const SPEC = {
   'repository-url': { kind: 'string' },
   'support-email': { kind: 'string' },
   'business-email': { kind: 'string' },
-  'trust-proxy': { kind: 'string', default: '1' },
+  // No default here: commandDeploy decides per mode — the pinned tunnel
+  // compose network when the bind address is loopback, a requirement
+  // (--trusted-proxies) behind a LAN reverse proxy. See mergeEnvValues.
+  'trusted-proxies': { kind: 'string' },
   'tunnel-token': { kind: 'string' },
   'local-port': { kind: 'string', default: '24180' },
   // No default: a REMOTE deploy merges into the host's .env and must keep the

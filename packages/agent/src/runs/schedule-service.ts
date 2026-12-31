@@ -415,17 +415,18 @@ export class ScheduleService {
     return audit
   }
 
+  /**
+   * The audit seq from the store's atomic counter (specs/runs
+   * 〔2026-12-29 补 · 安全审查〕: no read-modify-write across awaits). The
+   * counter's state is the kv number at `RUNS_AUDIT_SEQ_KEY` — the legacy key
+   * this method used to maintain — so an upgraded store adopts it verbatim;
+   * the lazy seed keeps the old derive-from-ledger-size fallback for a store
+   * that somehow lost the key.
+   */
   private async nextAuditSeq(): Promise<number> {
-    const raw = await this.deps.store.get(RUNS_AUDIT_SEQ_KEY)
-    if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0) {
-      const seq = raw + 1
-      await this.deps.store.set(RUNS_AUDIT_SEQ_KEY, seq)
-      return seq
-    }
-    // Restart-safe fallback: the ledger is append-only, so its size is the seq.
-    const existing = await this.deps.store.list(RUNS_AUDIT_PREFIX)
-    const seq = existing.length + 1
-    await this.deps.store.set(RUNS_AUDIT_SEQ_KEY, seq)
-    return seq
+    return this.deps.store.nextCounter(RUNS_AUDIT_SEQ_KEY, async () => {
+      const existing = await this.deps.store.list(RUNS_AUDIT_PREFIX)
+      return existing.length
+    })
   }
 }

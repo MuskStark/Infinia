@@ -51,11 +51,11 @@ jobs:
       RELEASE_REPO: ${{ vars.RELEASE_REPO }}
       TAG: ${{ inputs.tag }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '26'
 
@@ -92,7 +92,10 @@ jobs:
           set -euo pipefail
           install -m 600 /dev/null "$RUNNER_TEMP/promote_key"
           printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/promote_key"
-          ssh-keyscan -t ed25519,rsa github.com > "$RUNNER_TEMP/known_hosts" 2> /dev/null
+          # Host identity comes from the pinned, committed copy of GitHub's published
+          # keys (https://api.github.com/meta → ssh_keys; refresh it there), never
+          # from the network at run time: a keyscan would trust whoever answers.
+          install -m 644 .github/github-known-hosts "$RUNNER_TEMP/known_hosts"
           echo "GIT_SSH_COMMAND=ssh -i $RUNNER_TEMP/promote_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o BatchMode=yes" >> "$GITHUB_ENV"
           git fetch --no-tags ssh://git@github.com/${RELEASE_REPO}.git "+refs/heads/main:refs/remotes/public/main"
 

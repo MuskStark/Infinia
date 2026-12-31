@@ -280,6 +280,8 @@ describe('WebhookCard (ui-workflow R23)', () => {
     expect(screen.getByText('请立即保存密钥')).toBeTruthy()
     const curl = screen.getByTestId('webhook-curl')?.textContent ?? ''
     expect(curl).toContain("curl -X POST 'http://127.0.0.1:8787/api/v1/hooks/wh_new'")
+    expect(curl).toContain('x-infinia-timestamp: <时间戳>')
+    expect(curl).toContain('x-infinia-event-id: <事件 ID>')
     expect(curl).toContain('x-infinia-signature: <签名>')
     // 我已保存 closes and the secret never renders again.
     fireEvent.click(screen.getByRole('button', { name: '我已保存' }))

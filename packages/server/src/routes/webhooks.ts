@@ -1,6 +1,7 @@
 import {
   CreateWebhookBodySchema,
   UpdateWebhookBodySchema,
+  type Clock,
   type CreateWebhookBody,
   type DeliveryList,
   type HookAccepted,
@@ -8,6 +9,7 @@ import {
   type WebhookList,
   type WebhookTrigger,
 } from '@infinia/v2-protocol'
+import { RateLimiter, type RateLimitPolicies } from '@infinia/v2-cloud'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 
 import { ApiError, sendError } from '../errors.js'
@@ -24,11 +26,34 @@ import type { DeliveryPageQuery, PageQuery } from './helpers.js'
  * agent's `WebhookService`). Coded errors keep their string `code` — the
  * global envelope handler maps `WEBHOOK_SIGNATURE_INVALID` 401,
  * `WEBHOOK_NOT_FOUND` 404, `INVALID_BODY`/`INVALID_WORKFLOW_ID` 400,
- * `UNPROCESSABLE_WORKFLOW_INVALID` 422, `BUDGET_EXHAUSTED` 429.
+ * `UNPROCESSABLE_WORKFLOW_INVALID` 422, `BUDGET_EXHAUSTED` 429,
+ * `RATE_LIMITED` 429 (the route's own per-source throttle and the service's
+ * per-trigger budget alike).
  */
 
 /** The inbound hook's request-body cap (S-11 R17: ≤ 64 KiB). */
 export const HOOK_BODY_LIMIT_BYTES = 64 * 1024
+
+/**
+ * The hook's per-source-address fixed-window throttle
+ * (S-11 R17〔2026-12-29 补 · 安全审查〕), the cloud limiter's shape reused
+ * over the wall clock (routes inject no Clock). Unsigned floods stop here,
+ * before the service parses anything.
+ */
+export const HOOK_RATE_POLICIES: RateLimitPolicies = {
+  /** Inbound hook POSTs per source address. */
+  hook: { limit: 120, windowMs: 60 * 1000 },
+}
+
+/** The wall clock of the route layer: the limiter only reads `now()`. */
+const WALL_CLOCK: Clock = {
+  now: () => Date.now(),
+  setTimeout: (handler, ms) => {
+    const timer = setTimeout(handler, ms)
+    return { cancel: () => clearTimeout(timer) }
+  },
+  clearTimeout: (timer) => timer.cancel(),
+}
 
 /**
  * The webhook domain's service seam (S-11 R17, card W2; backed by the agent's
@@ -55,14 +80,23 @@ export interface WebhookRoutesDeps {
   /** `GET /webhooks/:id/deliveries` — newest first (S-11 R18). */
   listDeliveries(webhookId: string, query: DeliveryPageQuery): Promise<DeliveryList>
   /**
-   * `POST /hooks/:id` — the unauthenticated inbound delivery (202): verifies
-   * the `x-infinia-signature` HMAC over the raw body, writes the R18 delivery
-   * row and starts the run with `trigger:"webhook"`. Coded throws:
-   * `WEBHOOK_NOT_FOUND`, `WEBHOOK_SIGNATURE_INVALID`, `INVALID_BODY`,
-   * `WORKFLOW_NOT_FOUND` (answered 409 here, 404 on the workflow routes),
-   * `UNPROCESSABLE_WORKFLOW_INVALID`, `BUDGET_EXHAUSTED`.
+   * `POST /hooks/:id` — the unauthenticated inbound delivery (202; a repeat
+   * `x-infinia-event-id` answers 200 with the original run, S-11 R17
+   * 〔2026-12-29 补 · 安全审查〕): verifies the three signing headers over
+   * the raw body, writes the R18 delivery row and starts the run with
+   * `trigger:"webhook"`. Coded throws: `WEBHOOK_NOT_FOUND`,
+   * `WEBHOOK_SIGNATURE_INVALID`, `INVALID_BODY`, `WORKFLOW_NOT_FOUND`
+   * (answered 409 here, 404 on the workflow routes),
+   * `UNPROCESSABLE_WORKFLOW_INVALID`, `BUDGET_EXHAUSTED`, `RATE_LIMITED`.
    */
-  receive(webhookId: string, rawBody: Uint8Array, signature: string | undefined, event: string | undefined): Promise<HookAccepted>
+  receive(
+    webhookId: string,
+    rawBody: Uint8Array,
+    signature: string | undefined,
+    timestamp: string | undefined,
+    eventId: string | undefined,
+    event: string | undefined,
+  ): Promise<HookAccepted>
 }
 
 function originOf(request: FastifyRequest): string | undefined {
@@ -137,19 +171,39 @@ function registerHookScope(app: FastifyInstance, deps: WebhookRoutesDeps): void 
       }
       throw error
     })
+    // The per-source-address fixed-window limiter (S-11 R17〔2026-12-29 补 ·
+    // 安全审查〕): the cloud limiter's shape over the wall clock — the route
+    // layer injects no Clock.
+    const limiter = new RateLimiter(HOOK_RATE_POLICIES, WALL_CLOCK)
     instance.post(
       '/api/v1/hooks/:id',
       { bodyLimit: HOOK_BODY_LIMIT_BYTES },
       async (request, reply) => {
         const { id } = request.params as { id: string }
+        const verdict = limiter.hit('hook', request.ip)
+        if (!verdict.allowed) {
+          reply.header('retry-after', verdict.retryAfterSec ?? 1)
+          return sendError(
+            reply,
+            new ApiError({
+              code: 'RATE_LIMITED',
+              message: 'the inbound hook is rate limited for this source address',
+              details: { retryAfterSec: verdict.retryAfterSec ?? 1 },
+            }),
+          )
+        }
         try {
           const accepted = await deps.receive(
             id,
             rawBytesOf(request.body),
             singleHeader(request.headers['x-infinia-signature']),
+            singleHeader(request.headers['x-infinia-timestamp']),
+            singleHeader(request.headers['x-infinia-event-id']),
             singleHeader(request.headers['x-infinia-event']),
           )
-          return reply.code(202).send(accepted)
+          // A repeat event id replays the original run: 200, not 202
+          // (S-11 R17〔2026-12-29 补 · 安全审查〕).
+          return reply.code(accepted.replayed === true ? 200 : 202).send(accepted)
         } catch (error) {
           throw rethrowForHook(error)
         }

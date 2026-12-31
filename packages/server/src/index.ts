@@ -35,6 +35,7 @@ export type { ToolCatalogRouteDeps } from './routes/tools.js'
 export type { WebhookRoutesDeps } from './routes/webhooks.js'
 export type { NotificationPage, NotificationRouteDeps } from './routes/notifications.js'
 export type { ProviderRoutesDeps } from './routes/providers.js'
+export type { UsagePricingSource, UsageRouteDeps } from './routes/usage.js'
 export type { ProjectRoutesDeps } from './routes/projects.js'
 export type { SettingsRouteDeps } from './routes/settings.js'
 export type { DataRouteDeps } from './routes/data.js'
@@ -47,3 +48,10 @@ export { registerStaticHosting } from './static.js'
 export { createCloudApp } from './cloud/app.js'
 export type { CloudRouteDeps, CreateCloudAppOptions } from './cloud/app.js'
 export { registerCloudRoutes } from './cloud/routes/index.js'
+export {
+  LOOPBACK_TRUSTED_PROXIES,
+  PRIVATE_TRUSTED_PROXIES,
+  TrustedProxyConfigError,
+  parseTrustedProxies,
+} from './cloud/trusted-proxies.js'
+export type { TrustedProxies } from './cloud/trusted-proxies.js'

@@ -364,6 +364,14 @@ function applyPatch(state: SessionState, patch: Record<string, unknown>): void {
   if (patch.clearedAt !== undefined) clearDerived(state)
   if (typeof patch.title === 'string') state.title = patch.title
   if (patch.model === null || typeof patch.model === 'string') state.model = patch.model
+  // specs/session R27〔2026-12-26 补〕: a non-empty string pins the subagent
+  // model, explicit `null` writes the follow value back; anything else is
+  // ignored (same fold discipline as `sandbox`, E27).
+  if (patch.subagentModel === null || (typeof patch.subagentModel === 'string' && patch.subagentModel !== '')) {
+    state.subagentModel = patch.subagentModel
+  }
+  // specs/economy R1〔2026-12-27 补〕: only a boolean flips the switch.
+  if (typeof patch.economy === 'boolean') state.economy = patch.economy
   const sandbox = SandboxLevels.find((level) => level === patch.sandbox)
   if (sandbox !== undefined) state.sandbox = sandbox
   // R23〔2026-12-04 补〕: enum values set the effort, explicit `null` resets it;

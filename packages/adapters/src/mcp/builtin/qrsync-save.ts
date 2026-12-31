@@ -5,7 +5,10 @@
  * declared SHA-256 (mismatch → `SHA256_MISMATCH`, nothing written, session
  * kept), never overwrites (`<stem> (n)<ext>` with the smallest free n), and
  * writes through the injected `FsPort` atomically: a hidden temp file in the
- * target directory, then `rename`.
+ * target directory, then an exclusive `link` publish
+ * (〔2026-12-29 补 · 安全审查〕— `rename` would replace a file a concurrent
+ * commit had just published; `link` refuses an existing name, and the loser
+ * recomputes the free name from a fresh listing).
  */
 
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
@@ -25,6 +28,16 @@ import {
 import type { SaveEntry } from './qrsync-sessions.js'
 import type { QrsyncRuntime } from './qrsync-handlers.js'
 import { addressOf, parseArguments, rootOf, successResult } from './qrsync-answers.js'
+
+/** Publish attempts before the `(n)` search gives up with `WRITE_FAILED`. */
+const PUBLISH_ATTEMPTS = 8
+
+/** The machine-readable code of a port error, `''` when it has none. */
+function codeOf(error: unknown): string {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return ''
+  const code = (error as { code?: unknown }).code
+  return typeof code === 'string' ? code : ''
+}
 
 /** Strip path separators and NUL; an emptied name falls back to `file`. */
 function sanitizeFileName(fileName: string): string {
@@ -95,28 +108,44 @@ export async function saveCommitDone(
   const root = await rootOf(runtime, sessionId, args.directory)
   const engineDir = lexicalPath(addressPath(args.directory).path)
   const fileName = sanitizeFileName(entry.fileName)
-  let finalName: string
-  try {
-    const entries = await runtime.fs.listDir(root, engineDir === '' ? '.' : engineDir)
-    finalName = collideFreeName(new Set(entries.map((item) => item.name)), fileName)
-  } catch {
-    // A missing (or unreadable) directory cannot collide; the write creates it.
-    finalName = fileName
-  }
   const engineDirPrefix = engineDir === '' ? '' : `${engineDir}/`
-  const finalPath = `${engineDirPrefix}${finalName}`
-  try {
-    const tempPath = `${engineDirPrefix}.${finalName}.${randomBytes(4).toString('hex')}.tmp`
-    await runtime.fs.writeBytes(root, tempPath, entry.bytes)
+  /** The next free `(n)` name from a fresh listing (R7: never overwrite). */
+  const nextFreeName = async (): Promise<string> => {
     try {
-      await runtime.fs.rename(root, tempPath, finalPath)
-    } catch (renameError) {
-      await runtime.fs.remove(root, tempPath).catch(() => {})
-      throw renameError
+      const entries = await runtime.fs.listDir(root, engineDir === '' ? '.' : engineDir)
+      return collideFreeName(new Set(entries.map((item) => item.name)), fileName)
+    } catch {
+      // A missing (or unreadable) directory cannot collide; the write creates it.
+      return fileName
     }
-  } catch (error) {
-    throw new QrsyncError('WRITE_FAILED', `writing ${displayPath(address, finalPath)} failed`)
   }
+  const tempPath = `${engineDirPrefix}.${fileName}.${randomBytes(4).toString('hex')}.tmp`
+  const underDir = (name: string): string => `${engineDirPrefix}${name}`
+  let finalName = await nextFreeName()
+  try {
+    // The hidden temp is written once; a lost publish race only moves the
+    // name, so the exclusive link retries under the next `(n)` candidate.
+    await runtime.fs.writeBytes(root, tempPath, entry.bytes)
+    let published = false
+    for (let attempt = 0; attempt < PUBLISH_ATTEMPTS && !published; attempt += 1) {
+      try {
+        // Exclusive create (specs/qrsync R7〔2026-12-29 补 · 安全审查〕):
+        // a concurrent commit that took the name makes this fail
+        // ALREADY_EXISTS instead of replacing its file.
+        await runtime.fs.link(root, tempPath, underDir(finalName))
+        published = true
+      } catch (error) {
+        if (codeOf(error) !== 'ALREADY_EXISTS') throw error
+        finalName = await nextFreeName()
+      }
+    }
+    if (!published) throw new Error(`no free name for '${fileName}' after ${PUBLISH_ATTEMPTS} attempts`)
+    await runtime.fs.remove(root, tempPath).catch(() => {})
+  } catch (error) {
+    await runtime.fs.remove(root, tempPath).catch(() => {})
+    throw new QrsyncError('WRITE_FAILED', `writing ${displayPath(address, underDir(finalName))} failed`)
+  }
+  const finalPath = underDir(finalName)
   await runtime.history.record({
     direction: 'receive',
     fileName,

@@ -1,4 +1,4 @@
-import { FakeClock } from '@infinia/v2-protocol'
+import { type CloudDoc, FakeClock, type JsonValue } from '@infinia/v2-protocol'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -16,7 +16,7 @@ import { FakeCloudStore, FakeMailer, FakePasswordHasher, ScriptedBytes } from '.
 
 const IP = '203.0.113.7'
 
-function harness(): {
+function harness(store: FakeCloudStore = new FakeCloudStore()): {
   service: AccountService
   store: FakeCloudStore
   hasher: FakePasswordHasher
@@ -26,7 +26,6 @@ function harness(): {
   limiter: RateLimiter
   audit: AuditLog
 } {
-  const store = new FakeCloudStore()
   const hasher = new FakePasswordHasher()
   const mailer = new FakeMailer()
   const bytes = new ScriptedBytes()
@@ -271,5 +270,82 @@ describe('password reset (E9)', () => {
     expect(error.code).toBe('RATE_LIMITED')
     expect(error.retryAfterSec).toBeGreaterThan(0)
     expect(mailer.sent).toHaveLength(10)
+  })
+})
+
+describe('mail-token issuance serialization (〔2026-12-29 补 · 安全审查〕, specs/account R9 补)', () => {
+  /**
+   * A `FakeCloudStore` whose `find`/`insert` always wait a macrotask first,
+   * so two concurrent issuances genuinely interleave — the race the process
+   * mutex must close (a store that resolves in place would hide it).
+   */
+  class YieldingStore extends FakeCloudStore {
+    private static tick(): Promise<void> {
+      return new Promise((resolve) => setTimeout(resolve, 0))
+    }
+
+    override async find(collection: string, index: string): Promise<CloudDoc[]> {
+      await YieldingStore.tick()
+      return super.find(collection, index)
+    }
+
+    override async insert(collection: string, key: string, value: JsonValue, index?: string): Promise<boolean> {
+      await YieldingStore.tick()
+      return super.insert(collection, key, value, index)
+    }
+  }
+
+  it('two concurrent reset requests leave exactly one live reset token', async () => {
+    const { service, store } = harness(new YieldingStore())
+    await service.signUp({ body: { email: 'a@b.co', password: 'correct horse' }, ip: IP })
+    await Promise.all([
+      service.requestReset({ body: { email: 'a@b.co' }, ip: IP }),
+      service.requestReset({ body: { email: 'a@b.co' }, ip: IP }),
+    ])
+    const rows = await store.list(EMAIL_TOKENS)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.value).toMatchObject({ kind: 'reset' })
+  })
+
+  it('two concurrent verification requests leave exactly one live verify token', async () => {
+    const { service, store } = harness(new YieldingStore())
+    const up = await service.signUp({ body: { email: 'a@b.co', password: 'correct horse' }, ip: IP })
+    await Promise.all([
+      service.requestVerification(up.portalToken),
+      service.requestVerification(up.portalToken),
+    ])
+    const rows = await store.list(EMAIL_TOKENS)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.value).toMatchObject({ kind: 'verify' })
+  })
+})
+
+describe('budget before parse (〔2026-12-29 补 · 安全审查〕, specs/account R4 补)', () => {
+  const BUDGET_IP = '192.0.2.9'
+
+  it('an invalid sign-in body still charges the per-address budget', async () => {
+    const { service } = harness()
+    for (let index = 0; index < 30; index += 1) {
+      const error = await errorOf(service.signIn({ body: { email: 'not-an-email' }, ip: BUDGET_IP }))
+      expect(error.code).toBe('INVALID_BODY')
+    }
+    // The window is exhausted by the malformed bodies alone.
+    const throttled = await errorOf(
+      service.signIn({ body: { email: 'a@b.co', password: 'correct horse' }, ip: BUDGET_IP }),
+    )
+    expect(throttled.code).toBe('RATE_LIMITED')
+  })
+
+  it('reset requests charge the budget before parsing and without a configured mailer', async () => {
+    const { service, mailer } = harness()
+    mailer.configured = false
+    for (let index = 0; index < 10; index += 1) {
+      const error = await errorOf(service.requestReset({ body: { email: 'not-an-email' }, ip: BUDGET_IP }))
+      expect(error.code).toBe('INVALID_BODY')
+    }
+    // Even with the mailer back, the hour is spent: the unconfigured phase charged.
+    mailer.configured = true
+    const throttled = await errorOf(service.requestReset({ body: { email: 'a@b.co' }, ip: BUDGET_IP }))
+    expect(throttled.code).toBe('RATE_LIMITED')
   })
 })

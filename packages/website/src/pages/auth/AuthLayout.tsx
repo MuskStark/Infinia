@@ -5,24 +5,20 @@ import { useI18n, type Messages } from '../../i18n/index.js'
 import { Link, useDocumentTitle } from '../../lib/router.js'
 
 /*
- * The account portal's frame (specs/website R14): the fixed header's offset,
- * a centred column, and a 400px card holding the logo, the title, the
+ * The account portal's frame (specs/website R14): a centred column under the
+ * sticky header, and a 400px card holding the logo, the title, the
  * description and the form. The switch line lives under the card. The
  * authorize page (R19) reuses the shell with its own, wider card.
  */
 
-/** The offset column every portal page sits in (R14: 96px / 16px / 64px under the header). */
+/** The portal column (R14: 96px / 16px / 64px below the sticky header). */
 export function AuthShell({ children }: { children: ReactNode }) {
-  return (
-    <div className="pt-[72px]">
-      <div className="flex flex-col items-center px-4 pb-16 pt-24">{children}</div>
-    </div>
-  )
+  return <div className="flex flex-col items-center px-4 pb-16 pt-24">{children}</div>
 }
 
-/** An empty offset container rendered while a redirect replaces the page. */
+/** An empty spacer rendered while a redirect replaces the page. */
 export function AuthEmpty() {
-  return <div className="pt-[72px]" />
+  return <div className="pt-16" />
 }
 
 interface AuthLayoutProps {

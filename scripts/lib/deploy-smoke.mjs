@@ -80,3 +80,22 @@ export function smokeRemote(options) {
   if (result.status !== 0) throw new DeployError(`smoke failed on ${options.host} (host loopback):\n${String(result.stderr ?? result.stdout ?? '').trim()}`)
   say(`smoke: host loopback ${String(result.stdout ?? '').trim()}`)
 }
+
+/** The `smoke` command: the probes against the public URL and the host. */
+export async function commandSmoke(options) {
+  const isRemote = options.host !== undefined && options.host !== ''
+  const failures = []
+  say(`smoke: public ${options.publicUrl}`)
+  failures.push(...(await smokeFailures(options.publicUrl)).map((failure) => `public ${options.publicUrl}: ${failure}`))
+  if (isRemote) {
+    smokeRemote(options)
+  } else {
+    // The host bind address, not loopback: a self-hosted deploy binds the
+    // VM's LAN address (deploy/README.md), so the local probe must aim there.
+    const bound = `http://${options.bindAddress ?? '127.0.0.1'}:${options.localPort}`
+    say(`smoke: local ${bound}`)
+    failures.push(...(await smokeFailures(bound)).map((failure) => `local ${bound}: ${failure}`))
+  }
+  if (failures.length > 0) throw new DeployError(`smoke failed:\n  ${failures.join('\n  ')}`)
+  say('smoke: green (document, health, signed catalog on both targets)')
+}

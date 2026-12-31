@@ -23,6 +23,7 @@ import type { ModelCatalog } from '../context/index.js'
 import { SETTINGS_STORE_KEY } from '../settings/service.js'
 
 import { ProviderError, firstIssuePath } from './errors.js'
+import { assertApiCurrency } from './billing.js'
 import { addCustomModel, removeCustomModel } from './custom-models.js'
 import {
   catalogForType,
@@ -50,14 +51,15 @@ import {
   PROVIDER_ITEM_PREFIX,
   PROVIDER_SEQ_KEY,
   StoredProviderSchema,
-  StoredSecretSchema,
   idOfKey,
   itemKey,
   modelsKey,
   modelsSourceKey,
+  readSecretOf,
   readStored,
   secretKey,
   toStoredJson,
+  writeSecretOf,
 } from './keys.js'
 import type { StoredModel, StoredProvider, StoredSecret } from './keys.js'
 import {
@@ -146,9 +148,10 @@ export class ProviderService {
       throw new ProviderError('INVALID_BODY', 'provider body failed schema validation', firstIssuePath(parsed.error))
     }
     const data: CreateProviderBody = parsed.data
+    assertApiCurrency(data) // R52/E69: an api body without a currency is refused before anything is stored
     const id = await this.nextId()
     await this.store.set(itemKey(id), toStoredJson(providerRecordOfCreate(id, data)))
-    await this.writeSecret(id, data.apiKey)
+    await writeSecretOf(this.store, id, data.apiKey)
     if (data.model !== undefined) {
       const limits = contextOf(data.model, this.catalog())
       const seeded: StoredModel[] = [
@@ -173,8 +176,10 @@ export class ProviderService {
     }
     const data: UpdateProviderBody = parsed.data
     const record = await this.requireRecord(providerId)
-    await this.store.set(itemKey(providerId), toStoredJson(providerRecordOfPatch(record, data)))
-    await this.writeSecret(providerId, data.apiKey)
+    const next = providerRecordOfPatch(record, data)
+    assertApiCurrency(next) // R52/E69: merged api without a currency fails; the store stays untouched
+    await this.store.set(itemKey(providerId), toStoredJson(next))
+    await writeSecretOf(this.store, providerId, data.apiKey)
     return requireProviderView(this.store, this.catalog(), providerId)
   }
 
@@ -203,7 +208,7 @@ export class ProviderService {
    */
   async previewModels(providerId: string): Promise<ModelSyncPreview> {
     const record = await this.requireRecord(providerId)
-    const upstream = await requireUpstreamListings(this.chatFactory, record, await this.readSecret(providerId))
+    const upstream = await requireUpstreamListings(this.chatFactory, record, await readSecretOf(this.store, providerId))
     const stored = await storedModelsOf(this.store, providerId)
     return buildSyncPreview({ catalog: this.catalog(), providerId, stored, upstream, overrides: record.models })
   }
@@ -225,7 +230,7 @@ export class ProviderService {
   ): Promise<ProviderPage<Model>> {
     const record = await this.requireRecord(providerId)
     const selection = parseSyncSelection(body)
-    const secret = await this.readSecret(providerId)
+    const secret = await readSecretOf(this.store, providerId)
     if (selection === undefined) return this.wholesaleSync(record, secret, query)
     const upstream = await requireUpstreamListings(this.chatFactory, record, secret)
     const stored = await storedModelsOf(this.store, providerId)
@@ -291,7 +296,7 @@ export class ProviderService {
     for (const id of await this.providerIds()) {
       const record = await this.requireRecord(id)
       if (record.enabled === false) continue
-      if ((await this.readSecret(id)) !== null) {
+      if ((await readSecretOf(this.store, id)) !== null) {
         hasProvider = true
         break
       }
@@ -318,7 +323,7 @@ export class ProviderService {
     // connection test answers `PROVIDER_DISABLED` without contacting the
     // upstream (and without reading the key slot).
     if (record.enabled === false) return disabledResult(providerId)
-    const secret = await this.readSecret(providerId)
+    const secret = await readSecretOf(this.store, providerId)
     if (secret === null) return noKeyResult(providerId)
     const factory = this.chatFactory
     if (factory === undefined) return noFactoryResult()
@@ -356,7 +361,7 @@ export class ProviderService {
     for (const id of await this.providerIds()) {
       const record = await this.requireRecord(id)
       if (record.enabled === false) continue
-      const secret = await this.readSecret(id)
+      const secret = await readSecretOf(this.store, id)
       if (secret !== null) configured.push({ id, apiKey: secret.apiKey })
     }
     let chosen = configured[0]
@@ -457,16 +462,6 @@ export class ProviderService {
 
   private catalog(): ModelCatalog {
     return this.chatFactory?.catalog ?? []
-  }
-
-  /** Empty-string keys count as "no key" — they are never stored (R23). */
-  private async writeSecret(providerId: string, apiKey: string | undefined): Promise<void> {
-    if (apiKey === undefined || apiKey === '') return
-    await this.store.set(secretKey(providerId), toStoredJson(StoredSecretSchema.parse({ apiKey })))
-  }
-
-  private readSecret(providerId: string): Promise<StoredSecret | null> {
-    return readStored(this.store, secretKey(providerId), StoredSecretSchema)
   }
 
   private async requireRecord(providerId: string): Promise<StoredProvider> {

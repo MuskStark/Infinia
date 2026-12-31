@@ -1,24 +1,32 @@
 import { Download, Menu, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-import { useI18n } from '../i18n/index.js'
+import { LANGUAGES, useI18n } from '../i18n/index.js'
 import { Link, useRoute } from '../lib/router.js'
 import { useSite } from '../lib/site.js'
-import { LanguageSwitch, ThemeSwitch } from './SiteSwitches.js'
+import { InkMark } from './InkMark.js'
+import { LANGUAGE_LABELS, LanguageSwitch, ThemeSwitch } from './SiteSwitches.js'
 
 /*
- * The fixed header (specs/website R4): logo and product name on the left,
- * the four primary links in the middle, the language and theme controls, the
- * account entry and the download button on the right. Below 768px the middle
- * collapses into a menu button that opens a full-width panel.
+ * The sticky header (specs/website R53): the ink-line brand on the left with
+ * the primary links beside it, and on the right — in order — the menu
+ * button, the theme control, the language switch, the account entry and the
+ * ink download button. The chrome keeps no accent: current page, hover and
+ * focus paint from the ramp and --focus (R47, R28). Below 720px the links
+ * and the language control fold into the menu button's panel under the 64px
+ * bar — the row keeps only menu, theme and download, which even the widest
+ * labels fit inside 390px (R55, E38).
  */
 
-const LINK_CLASS = 'flex h-9 items-center rounded-lg px-3 text-[15px] font-medium transition-colors'
-const IDLE_CLASS = 'text-[color:var(--text-2)] hover:text-[color:var(--text)]'
-const ACTIVE_CLASS = 'text-[color:var(--accent)]'
+const LINK_CLASS =
+  'flex items-center whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[14px] transition-colors focus-visible:shadow-[var(--focus)] focus-visible:outline-none'
+const IDLE_CLASS = 'text-[color:var(--text-2)] hover:bg-[color:var(--bg-hover)] hover:text-[color:var(--text)]'
+const ACTIVE_CLASS = 'text-[color:var(--text)]'
+
+const FOCUS_CLASS = 'focus-visible:shadow-[var(--focus)] focus-visible:outline-none'
 
 export function SiteHeader() {
-  const { t } = useI18n()
+  const { t, language, changeLanguage } = useI18n()
   const { config, account } = useSite()
   const { path } = useRoute()
   const [open, setOpen] = useState(false)
@@ -34,41 +42,76 @@ export function SiteHeader() {
   const docs = config.docsUrl
 
   return (
-    <header className="site-header fixed inset-x-0 top-0 z-50 h-[72px] backdrop-blur-[12px]">
-      <div className="mx-auto flex h-full max-w-[1552px] items-center justify-between gap-4 px-4">
-        {/* Cherry's header keeps the links right after the brand, not centred. */}
-        <div className="flex min-w-0 items-center gap-8">
-          <Link to="/" className="flex shrink-0 items-center gap-2" aria-label={t('site.name')}>
-            <img src="/infinia-logo.svg" alt="" className="h-6 w-6" />
-            <span className="text-[18px] font-semibold text-[color:var(--text)]">{t('site.name')}</span>
-          </Link>
+    <header className={`site-header${open ? ' nav-open' : ''}`}>
+      <div className="site-container flex h-16 items-center gap-3 min-[720px]:gap-8">
+        <Link
+          to="/"
+          className={`flex shrink-0 items-center gap-2 text-[color:var(--text)] ${FOCUS_CLASS}`}
+          aria-label={t('site.name')}
+        >
+          <InkMark className="h-[22px] w-[22px]" />
+          <span className="text-[17px] font-semibold">{t('site.name')}</span>
+        </Link>
 
-          <nav className="hidden items-center gap-1 md:flex" aria-label={t('site.name')}>
-            {links.map(link => (
-              <Link
-                key={link.to}
-                to={link.to}
-                aria-current={link.active ? 'page' : undefined}
-                className={`${LINK_CLASS} ${link.active ? ACTIVE_CLASS : IDLE_CLASS}`}
+        <nav className="site-nav" aria-label={t('site.name')}>
+          {links.map(link => (
+            <Link
+              key={link.to}
+              to={link.to}
+              aria-current={link.active ? 'page' : undefined}
+              className={`${LINK_CLASS} ${link.active ? ACTIVE_CLASS : IDLE_CLASS}`}
+            >
+              {link.label}
+            </Link>
+          ))}
+          {docs !== null && (
+            <a href={docs} target="_blank" rel="noopener noreferrer" className={`${LINK_CLASS} ${IDLE_CLASS}`}>
+              {t('nav.docs')}
+            </a>
+          )}
+          {account !== null && (
+            <Link to="/account" className={`${LINK_CLASS} ${IDLE_CLASS} min-[720px]:hidden`}>
+              {t('nav.account')}
+            </Link>
+          )}
+          {account === null && (
+            <Link to="/auth/sign-in" className={`${LINK_CLASS} ${IDLE_CLASS} min-[720px]:hidden`}>
+              {t('nav.signIn')}
+            </Link>
+          )}
+          {/* The language control of the panel: below 720px the header row
+              keeps only menu, theme and download (R53, E38's 390px budget). */}
+          <div className="mt-2 flex items-center gap-1 border-t border-[color:var(--border)] px-1 pt-2 min-[720px]:hidden">
+            {LANGUAGES.map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={option === language}
+                onClick={() => changeLanguage(option)}
+                className={`${LINK_CLASS} ${option === language ? ACTIVE_CLASS : IDLE_CLASS}`}
               >
-                {link.label}
-              </Link>
+                {t(LANGUAGE_LABELS[option])}
+              </button>
             ))}
-            {docs !== null && (
-              <a href={docs} target="_blank" rel="noopener noreferrer" className={`${LINK_CLASS} ${IDLE_CLASS}`}>
-                {t('nav.docs')}
-              </a>
-            )}
-          </nav>
-        </div>
+          </div>
+        </nav>
 
-        <div className="flex items-center gap-2">
-          <LanguageSwitch />
-          <ThemeSwitch className="hidden sm:flex" />
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            aria-label={open ? t('nav.closeMenu') : t('nav.menu')}
+            aria-expanded={open}
+            onClick={() => setOpen(value => !value)}
+            className={`site-menu-btn h-[34px] w-[34px] items-center justify-center rounded-lg text-[color:var(--text)] transition-colors hover:bg-[color:var(--bg-hover)] ${FOCUS_CLASS}`}
+          >
+            {open ? <X size={18} aria-hidden /> : <Menu size={18} aria-hidden />}
+          </button>
+          <ThemeSwitch variant="compact" />
+          <LanguageSwitch compact className="max-[719.98px]:hidden" />
           {account === null ? (
             <Link
               to="/auth/sign-in"
-              className={`hidden h-9 items-center px-3 text-[15px] font-medium sm:flex ${IDLE_CLASS}`}
+              className={`hidden h-[34px] items-center px-2 text-sm text-[color:var(--text-2)] transition-colors hover:text-[color:var(--text)] min-[720px]:flex ${FOCUS_CLASS}`}
             >
               {t('nav.signIn')}
             </Link>
@@ -76,10 +119,10 @@ export function SiteHeader() {
             <Link
               to="/account"
               aria-label={t('nav.account')}
-              className="hidden h-8 w-8 overflow-hidden rounded-full border border-[color:var(--border)] sm:block"
+              className={`hidden h-8 w-8 shrink-0 overflow-hidden rounded-full border border-[color:var(--border)] min-[720px]:block ${FOCUS_CLASS}`}
             >
               {account.avatarUrl === null ? (
-                <span className="flex h-full w-full items-center justify-center bg-[color:var(--accent-soft)] text-sm font-semibold text-[color:var(--accent)]">
+                <span className="flex h-full w-full items-center justify-center bg-[color:var(--bg-muted)] text-sm font-semibold text-[color:var(--text)]">
                   {account.displayName.slice(0, 1).toUpperCase()}
                 </span>
               ) : (
@@ -89,44 +132,13 @@ export function SiteHeader() {
           )}
           <Link
             to="/download"
-            className="flex h-9 items-center gap-1.5 rounded-xl bg-[color:var(--accent)] px-3 text-sm font-medium text-[color:var(--text-on-accent)] transition-colors hover:bg-[color:var(--accent-line)]"
+            className={`flex h-[34px] items-center gap-1.5 rounded-lg bg-[color:var(--text)] px-2.5 text-[13px] font-medium text-[color:var(--bg)] transition-[opacity] duration-150 hover:opacity-[0.88] active:scale-[0.98] min-[720px]:px-3.5 ${FOCUS_CLASS}`}
           >
             <Download size={16} aria-hidden />
             {t('nav.download')}
           </Link>
-          <button
-            type="button"
-            aria-label={open ? t('nav.closeMenu') : t('nav.menu')}
-            aria-expanded={open}
-            onClick={() => setOpen(value => !value)}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-[color:var(--text)] hover:bg-[color:var(--bg-hover)] md:hidden"
-          >
-            {open ? <X size={20} aria-hidden /> : <Menu size={20} aria-hidden />}
-          </button>
         </div>
       </div>
-
-      {open && (
-        <div className="border-t border-[color:var(--border)] bg-[color:var(--bg)] md:hidden">
-          <nav className="site-container flex flex-col gap-1 py-3" aria-label={t('nav.menu')}>
-            {links.map(link => (
-              <Link key={link.to} to={link.to} className={`${LINK_CLASS} ${link.active ? ACTIVE_CLASS : IDLE_CLASS}`}>
-                {link.label}
-              </Link>
-            ))}
-            {docs !== null && (
-              <a href={docs} target="_blank" rel="noopener noreferrer" className={`${LINK_CLASS} ${IDLE_CLASS}`}>
-                {t('nav.docs')}
-              </a>
-            )}
-            {account === null && (
-              <Link to="/auth/sign-in" className={`${LINK_CLASS} ${IDLE_CLASS}`}>
-                {t('nav.signIn')}
-              </Link>
-            )}
-          </nav>
-        </div>
-      )}
     </header>
   )
 }

@@ -1,4 +1,4 @@
-import type { UsageBreakdown, UsageSummary } from '@infinia/v2-protocol'
+import type { PriceOf, UsageBreakdown, UsageSummary } from '@infinia/v2-protocol'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 
 import { ApiError } from '../errors.js'
@@ -14,8 +14,20 @@ import { ApiError } from '../errors.js'
 
 /** What the usage domain needs from the service. */
 export interface UsageRouteDeps {
-  summary(query: { from?: string | undefined; to?: string | undefined }): Promise<UsageSummary>  /** S-15 R41b: the analysis breakdown over the same window. */
-  breakdown(query: { from?: string | undefined; to?: string | undefined }): Promise<UsageBreakdown>
+  /**
+   * S-15 R52〔2026-12-26 补〕: the read accepts an optional price lookup —
+   * the agent's `UsageService.summary(query, priceOf)` lays the current
+   * prices over the folded tokens (cost rows + the unpriced count).
+   */
+  summary(query: { from?: string | undefined; to?: string | undefined }, priceOf?: PriceOf): Promise<UsageSummary>
+  /** S-15 R41b: the analysis breakdown over the same window (same `priceOf`). */
+  breakdown(query: { from?: string | undefined; to?: string | undefined }, priceOf?: PriceOf): Promise<UsageBreakdown>
+}
+
+/** S-15 R52: builds the current price lookup (the composition root reads the providers). */
+export interface UsagePricingSource {
+  /** Resolves the price of every model as of now; one call per usage read. */
+  priceOf(): Promise<PriceOf>
 }
 
 interface QueryShape {
@@ -37,8 +49,8 @@ function invalidQuery(name: 'from' | 'to'): ApiError {
   })
 }
 
-export function registerUsageRoutes(app: FastifyInstance, service: UsageRouteDeps): void {
-  const handler = (read: (query: { from?: string | undefined; to?: string | undefined }) => Promise<unknown>) => async (request: FastifyRequest) => {
+export function registerUsageRoutes(app: FastifyInstance, service: UsageRouteDeps, pricing?: UsagePricingSource): void {
+  const handler = (read: (query: { from?: string | undefined; to?: string | undefined }, priceOf: PriceOf | undefined) => Promise<unknown>) => async (request: FastifyRequest) => {
     const query = request.query as QueryShape
     const rawFrom = firstValue(query.from)
     const rawTo = firstValue(query.to)
@@ -52,13 +64,17 @@ export function registerUsageRoutes(app: FastifyInstance, service: UsageRouteDep
       if (!DAY_PATTERN.test(rawTo)) throw invalidQuery('to')
       to = rawTo
     }
-    return read({
+    const bounds = {
       ...(from === undefined ? {} : { from }),
       ...(to === undefined ? {} : { to }),
-    })
+    }
+    // S-15 R52: no pricing source (an unwired host) keeps the tokens-only
+    // response byte for byte; with one, every read is costed at its own time.
+    const priceOf = pricing === undefined ? undefined : await pricing.priceOf()
+    return read(bounds, priceOf)
   }
-  app.get('/api/v1/usage', handler((query) => service.summary(query)))
+  app.get('/api/v1/usage', handler((query, priceOf) => service.summary(query, priceOf)))
   // S-15 R41b〔2026-12-13 补〕: the same window split by day × model and by
   // session — the analysis and 本地智能体观测 cards.
-  app.get('/api/v1/usage/breakdown', handler((query) => service.breakdown(query)))
+  app.get('/api/v1/usage/breakdown', handler((query, priceOf) => service.breakdown(query, priceOf)))
 }

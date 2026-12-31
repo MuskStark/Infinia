@@ -37,6 +37,14 @@ export interface UserMessageProps {
   /** The message text the user sent. */
   text: string
   /**
+   * R171〔2026-12-30 补 · 安全审查〕: the turn began with no user input — a
+   * background-task completion wake (`turn.started` input
+   * `origin:"notification"`, specs/turn R42). Renders the entry as a
+   * notification (`data-notification="true"` plus the i18n label row above
+   * the bubble) instead of an ordinary typed message.
+   */
+  notification?: boolean | undefined
+  /**
    * Slot above the bubble for attachment and reference chips (card F2.11).
    * Left empty until that card lands.
    */
@@ -90,6 +98,7 @@ const EDIT_BUTTON_CLASS =
 
 export function UserMessage({
   text,
+  notification = false,
   firstInList = false,
   attachments,
   editable = false,
@@ -162,12 +171,23 @@ export function UserMessage({
       data-part="user-message"
       data-editable={editable ? 'true' : 'false'}
       data-style={messageStyle}
+      // R171: a notification-origin entry (the background-task wake) carries
+      // the marker; typed user messages keep the attribute absent.
+      {...(notification ? { 'data-notification': 'true' } : {})}
       className={
         'group/message flex w-full flex-col items-end' + (firstInList ? '' : ' pt-2.5 pb-0')
       }
     >
       <div className="flex w-full items-start justify-end gap-2.5">
         <div className="flex min-w-0 flex-1 flex-col items-end">
+          {notification ? (
+            <div
+              data-part="user-message-origin"
+              className="mb-1.5 text-[length:var(--fs-12)] leading-none text-[color:var(--text-3)]"
+            >
+              {t('app.chat.notification.label')}
+            </div>
+          ) : null}
           {attachments !== undefined && attachments !== null ? (
             <div data-part="user-attachments" className="mb-1.5">
               {attachments}

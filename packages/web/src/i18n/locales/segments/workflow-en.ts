@@ -245,6 +245,8 @@ const workflowEn = {
   'app.workflow.webhook.secret.url': 'Trigger URL',
   'app.workflow.webhook.secret.secretLabel': 'Secret',
   'app.workflow.webhook.secret.curlLabel': 'curl example',
+  'app.workflow.webhook.secret.timestamp': '<timestamp>',
+  'app.workflow.webhook.secret.eventId': '<event id>',
   'app.workflow.webhook.secret.signature': '<signature>',
   'app.workflow.webhook.secret.saved': 'Saved',
 

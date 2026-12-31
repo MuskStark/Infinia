@@ -1,0 +1,477 @@
+/*
+ * The first screen's own stylesheet (specs/website R48, R49, R54): the
+ * dot-grid sheet, the framed compact canvas, every node, edge, label, note
+ * and copilot style, and the page's single entrance. Colour literals stay
+ * out — the honey of the run track comes from --path / --path-ink and every
+ * translucent surface is a color-mix over a token (E19). Numbers here are
+ * the spec's numbers (R48/R49), not the reference mock's.
+ */
+/* ---------- Motion (R54) ---------- */
+/* The first screen's text enters once — 480ms fade plus a 10px rise, the
+   subtitle and the CTA row 60ms each behind the headline (R54). The hidden
+   pre-animation state lives inside the no-preference query so the reduced-
+   motion block below never leaves text invisible. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-rise {
+    opacity: 0;
+    transform: translateY(10px);
+    animation: hero-rise 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .hero-rise-1 {
+    animation-delay: 60ms;
+  }
+
+  .hero-rise-2 {
+    animation-delay: 120ms;
+  }
+}
+
+@keyframes hero-rise {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- First screen: the canvas is the page (R48, R49) ---------- */
+/* One sheet filling the viewport under the header: the warm dot grid at
+   24px (20px below 1180px), the dots drawn from the ink token itself. */
+.hero-sheet {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  min-height: max(calc(100vh - var(--header-h)), 836px);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--text) 11%, transparent) 1px, transparent 1.5px);
+  background-size: 24px 24px;
+}
+
+/* The bottom 96px dissolves into the page background (R48). */
+.hero-sheet::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 96px;
+  background: linear-gradient(var(--bg), transparent);
+  pointer-events: none;
+}
+
+.hero-canvas {
+  position: relative;
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+}
+
+/* The wide stage: horizontal shares of its width, vertical pixels (R49). */
+.hero-stage {
+  position: relative;
+  height: 836px;
+  --nw: 200px;
+}
+
+@media (max-width: 1439.98px) {
+  .hero-stage {
+    --nw: 176px;
+  }
+}
+
+.hero-compact {
+  display: none;
+}
+
+.canvas-edges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  overflow: visible;
+}
+
+/* The run track (R49): the page's only honey — walked edges solid, the
+   branch not taken dashed. */
+.canvas-edge-walked {
+  fill: none;
+  stroke: var(--path);
+  stroke-width: 2;
+}
+
+.canvas-edge-pending {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 2;
+  stroke-dasharray: 4 6;
+  stroke-linecap: round;
+}
+
+.canvas-edge-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-3);
+  background: var(--bg);
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+/* A node (R49): 200px wide (176px below 1440px), card surface, strong
+   border, the icon column and the two text lines. */
+.canvas-node {
+  position: absolute;
+  z-index: 1;
+  width: var(--nw);
+  padding: 10px 14px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 2px 10px;
+  align-items: center;
+}
+
+.canvas-node-icon {
+  grid-row: span 2;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--bg-muted);
+  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.canvas-node-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.canvas-node-status {
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.canvas-node-tick {
+  flex: none;
+}
+
+/* Ports are 8px dots drawn on the node (R49): left and right on every
+   node, top and bottom on the condition. */
+.canvas-node::before,
+.canvas-node::after,
+.canvas-port {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bg-muted);
+  border: 1.5px solid var(--border-strong);
+}
+
+.canvas-node::before {
+  content: "";
+  left: -5px;
+  top: 50%;
+  margin-top: -4px;
+}
+
+.canvas-node::after {
+  content: "";
+  right: -5px;
+  top: 50%;
+  margin-top: -4px;
+}
+
+.canvas-port-top {
+  left: 50%;
+  top: -5px;
+  margin-left: -4px;
+}
+
+.canvas-port-bottom {
+  left: 50%;
+  bottom: -5px;
+  margin-left: -4px;
+}
+
+/* The paused node ends the honey track (R49): honey border and left port,
+   the icon base honey at 14%, the status in the darker honey ink. */
+.canvas-node-paused {
+  border-color: var(--path);
+}
+
+.canvas-node-paused::before {
+  background: var(--path);
+  border-color: var(--path);
+}
+
+.canvas-node-paused .canvas-node-icon {
+  background: color-mix(in srgb, var(--path) 14%, transparent);
+  color: var(--path-ink);
+}
+
+.canvas-node-paused .canvas-node-status {
+  color: var(--path-ink);
+  font-weight: 500;
+}
+
+.canvas-pause-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--path);
+  flex: none;
+}
+
+/* The queued node has not started: dashed border, faded content (R49). */
+.canvas-node-queued {
+  border-style: dashed;
+}
+
+.canvas-node-queued .canvas-node-icon,
+.canvas-node-queued .canvas-node-title,
+.canvas-node-queued .canvas-node-status {
+  opacity: 0.6;
+}
+
+/* The note card (R49): 248px wide, dashed border on the sheet itself. */
+.canvas-note {
+  position: absolute;
+  z-index: 1;
+  width: 248px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+.canvas-note b {
+  display: block;
+  color: var(--text);
+  font-weight: 500;
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+
+/* The copilot bar at the bottom centre — an illustration of one (R49):
+   no input, no button, nothing focusable. */
+.canvas-copilot {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  width: min(520px, calc(100% - 48px));
+  height: 48px;
+  z-index: 1;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: 24px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px 0 16px;
+}
+
+.canvas-copilot-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.canvas-copilot-placeholder {
+  font-size: 13.5px;
+  color: var(--text-3);
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.canvas-copilot-send {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+/* The framed canvas below 1180px (R49): the window bar, then the 740x700
+   stage scaled as a whole. Node status lines and edge labels bump to 12.5px
+   so no text renders below 11px after the 0.88 scale. */
+.canvas-window {
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  background: var(--bg-subtle);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.canvas-window-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding-inline: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.canvas-lights {
+  display: flex;
+  gap: 8px;
+}
+
+.canvas-lights i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.canvas-window-title {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.canvas-window-sub {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.canvas-window-links {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.canvas-window-links span {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.canvas-window-test {
+  color: var(--text);
+}
+
+.canvas-stage {
+  position: relative;
+  overflow: hidden;
+  height: 616px;
+}
+
+.canvas-scale {
+  position: relative;
+  width: 740px;
+  height: 700px;
+  --nw: 176px;
+  transform: scale(0.88);
+  transform-origin: top left;
+}
+
+@media (max-width: 719.98px) {
+  .canvas-window-sub,
+  .canvas-window-links span:not(.canvas-window-test) {
+    display: none;
+  }
+}
+
+/* Below 700px the window right-anchors and crops its left half; the paused
+   node (x 546..722 on the 740 stage) stays fully visible (R49). */
+@media (max-width: 699.98px) {
+  .canvas-scale {
+    position: absolute;
+    right: 0;
+    transform-origin: top right;
+  }
+}
+
+/* The copy rides above the sheet; the text block takes the container's left
+   edge, 168px down, 44% wide (R48). */
+@media (min-width: 1180px) {
+  .hero-copy-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .hero-copy-layer > .site-container {
+    position: relative;
+    height: 100%;
+  }
+
+  .hero-copy {
+    position: absolute;
+    top: 168px;
+    width: 44%;
+    pointer-events: auto;
+  }
+}
+
+/* Below 1180px the sheet stacks: text first, the framed canvas under it. */
+@media (max-width: 1179.98px) {
+  .hero-sheet {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background-size: 20px 20px;
+  }
+
+  .hero-sheet::after {
+    display: none;
+  }
+
+  .hero-copy-layer {
+    order: -1;
+  }
+
+  .hero-copy {
+    /* The sticky header sits above the sheet in flow; the copy keeps 48px
+       more air than the bar (R48; --header-h tracks the header rule, R53). */
+    padding-top: calc(var(--header-h) + 48px);
+  }
+
+  .hero-canvas {
+    max-width: none;
+  }
+
+  .hero-stage {
+    display: none;
+  }
+
+  .hero-compact {
+    display: block;
+    margin-top: 40px;
+    padding-bottom: 64px;
+  }
+
+  .hero-compact .canvas-node-status { font-size: 12.5px; }
+  .hero-compact .canvas-edge-label { font-size: 12.5px; }
+}

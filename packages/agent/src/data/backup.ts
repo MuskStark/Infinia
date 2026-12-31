@@ -1,20 +1,22 @@
-import { DataExportSchema, type Clock, type FsPort, type JsonValue, type StorePort } from '@infinia/v2-protocol'
+import { DataExportSchema, type ByteSource, type Clock, type FsPort, type JsonValue, type StorePort } from '@infinia/v2-protocol'
 
 import { USAGE_CACHE_KEY } from '../usage/service.js'
 import type { SessionState } from '../session/state.js'
 import { exportMarkdown } from '../session/export.js'
 import { DataError } from './errors.js'
 import type { ArchiveCodec, ArchiveEntry } from './ports.js'
+import { SECRET_KEY_PREFIXES, exportedValueOf, prepareImportKeys } from './transfer.js'
 
 /**
  * The data-maintenance service (specs/settings R41, specs/http 路由表
  * 「数据」rows): local backup/restore over the injected archive codec and
- * `FsPort`, KV export/import over the injected `StorePort`, cache clearing,
- * the factory reset, and the session markdown exports. No I/O here — the
- * adapters provide the fs, the store and the zip codec. Restore never
- * replaces a live database: archives are staged under
- * `<dataDir>/restore-staged/` and applied at the next boot, before the store
- * opens (specs/settings R41).
+ * `FsPort`, KV export/import over the injected `StorePort` (the per-record
+ * export projection and import gate live in `./transfer.js`, RULES R53
+ * 〔2026-12-29 补 · 安全审查〕), cache clearing, the factory reset, and the
+ * session markdown exports. No I/O here — the adapters provide the fs, the
+ * store and the zip codec. Restore never replaces a live database: archives
+ * are staged under `<dataDir>/restore-staged/` and applied at the next boot,
+ * before the store opens (specs/settings R41).
  */
 
 /** The staging directory a restore parks the archive's entries in. */
@@ -22,9 +24,6 @@ export const RESTORE_STAGING_DIR = 'restore-staged'
 
 /** Fixed cloud-object name of a target backup (overwritten on each backup). */
 export const TARGET_BACKUP_FILE = 'infinia-backup.zip'
-
-/** Store-key prefixes never exported or imported (RULES R23 policy). */
-const SECRET_KEY_PREFIXES = ['providers/secret/', 'data/secret/'] as const
 
 /** Regenerable subtrees the lean backup (精简备份) skips (specs/settings R41). */
 const LEAN_SKIP_DIRS = ['logs', 'snapshots'] as const
@@ -60,6 +59,11 @@ export interface DataBackupServiceOptions {
   clock: Clock
   /** Sessions for the reset teardown and the markdown exports. */
   sessions: { list(): SessionState[]; remove(sessionId: string): Promise<void> }
+  /**
+   * Random bytes for the signing secret an import mints per webhook trigger
+   * (RULES R53〔2026-12-29 补 · 安全审查〕); injected — the core does no I/O.
+   */
+  random: ByteSource
 }
 
 export class DataBackupService {
@@ -69,6 +73,7 @@ export class DataBackupService {
   private readonly codec: ArchiveCodec
   private readonly clock: Clock
   private readonly sessions: DataBackupServiceOptions['sessions']
+  private readonly random: ByteSource
 
   constructor(options: DataBackupServiceOptions) {
     this.store = options.store
@@ -77,6 +82,7 @@ export class DataBackupService {
     this.codec = options.codec
     this.clock = options.clock
     this.sessions = options.sessions
+    this.random = options.random
   }
 
   // --- local backup / restore -------------------------------------------------
@@ -151,14 +157,18 @@ export class DataBackupService {
 
   /**
    * The KV configuration export (specs/http DataExport): every store key
-   * except the secret-prefixed ones (RULES R23 policy).
+   * except the secret-prefixed ones (RULES R23 policy), with the write-only
+   * record values projected off (RULES R53〔2026-12-29 补 · 安全审查〕— the
+   * webhook signing secret, provider/MCP-server `headers` values).
    */
   async exportDocument(): Promise<{ format: 'infinia-data-export'; version: 1; exportedAt: string; keys: Record<string, JsonValue> }> {
     const keys: Record<string, JsonValue> = {}
     for (const key of await this.store.list('')) {
       if (SECRET_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))) continue
       const value = await this.store.get(key)
-      if (value !== null) keys[key] = value
+      if (value === null) continue
+      const projected = exportedValueOf(key, value)
+      if (projected !== null) keys[key] = projected
     }
     return { format: 'infinia-data-export', version: 1, exportedAt: new Date(this.clock.now()).toISOString(), keys }
   }
@@ -166,24 +176,24 @@ export class DataBackupService {
   /**
    * Imports an export document (specs/http): `merge` sets every key;
    * `replace` first deletes every existing key (a full swap, including the
-   * settings document). Secret-prefixed keys are refused.
+   * settings document). Secret-prefixed keys are refused, every key is
+   * validated against its domain's stored shape and the authority-bearing
+   * namespaces move only on the explicit opt-in — all checked before the
+   * first write, so one bad record leaves the store untouched (RULES R53
+   * 〔2026-12-29 补 · 安全审查〕).
    */
-  async importDocument(data: unknown, mode: 'merge' | 'replace'): Promise<{ imported: number }> {
+  async importDocument(data: unknown, mode: 'merge' | 'replace', allowAuthorityChanges = false): Promise<{ imported: number }> {
     const parsed = DataExportSchema.safeParse(data)
     if (!parsed.success) {
       throw new DataError('INVALID_BODY', 'the import payload is not a data export document')
     }
-    for (const key of Object.keys(parsed.data.keys)) {
-      if (SECRET_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))) {
-        throw new DataError('INVALID_BODY', `'${key}' is a secret key and cannot be imported`)
-      }
-    }
+    const prepared = prepareImportKeys(parsed.data.keys, allowAuthorityChanges, this.random)
     // Replace writes the imported keys first and deletes only afterwards, so
     // a failure on the way leaves the new data beside the old — never a
     // store that was wiped and only partly refilled.
     const importedKeys = new Set<string>()
     let imported = 0
-    for (const [key, value] of Object.entries(parsed.data.keys)) {
+    for (const { key, value } of prepared) {
       await this.store.set(key, value)
       importedKeys.add(key)
       imported += 1

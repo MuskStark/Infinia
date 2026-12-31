@@ -41,9 +41,14 @@ export function createDataApi(ctx: ApiContext) {
       return fetchResource(ctx, DataExportSchema, 'GET', '/api/v1/data/export', {}, options.signal)
     },
 
-    /** POST /data/import — merge or replace from an export document. */
+    /**
+     * POST /data/import — merge or replace from an export document.
+     * `allowAuthorityChanges`〔2026-12-29 补 · 安全审查, RULES R53〕 opts in to
+     * applying provider / MCP-server / webhook records; callers surface that
+     * in a confirmation before sending `true`.
+     */
     importData(
-      body: { data: DataExport; mode: 'merge' | 'replace' },
+      body: { data: DataExport; mode: 'merge' | 'replace'; allowAuthorityChanges?: boolean },
       options: RequestOptions = {},
     ): Promise<{ imported: number }> {
       return fetchResource(ctx, ImportResultSchema, 'POST', '/api/v1/data/import', { body }, options.signal)

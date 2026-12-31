@@ -23,12 +23,18 @@ export class FakeBackgroundExecPort implements BackgroundExecPort {
   readonly handles: BackgroundExecHandle[] = []
   /** Ids passed to `kill()` (registry killAll assertions). */
   readonly killedIds: string[] = []
+  /** Sessions passed to `removeSession()` (teardown assertions). */
+  readonly removedSessions: string[] = []
 
   private readonly callbacks: Array<(exit: BackgroundExecExit) => void> = []
   private readonly settled = new Set<string>()
 
   outputPathFor(sessionId: string, taskId: string): string {
     return `/data/tasks/${sessionId}/${taskId}.log`
+  }
+
+  removeSession(sessionId: string): void {
+    this.removedSessions.push(sessionId)
   }
 
   spawn(input: BackgroundExecInput, onExit: (exit: BackgroundExecExit) => void): BackgroundExecHandle {

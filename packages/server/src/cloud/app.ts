@@ -7,6 +7,7 @@ import { addSecurityHeaders } from './security.js'
 import { isAllowedCloudOrigin } from './guards.js'
 import { installCloudErrorHandler } from './errors.js'
 import { answerWithDocument, registerStaticSite } from './static-site.js'
+import { parseTrustedProxies, type TrustedProxies } from './trusted-proxies.js'
 
 /**
  * The cloud host (card R10.14; specs/account, specs/store, specs/website):
@@ -37,6 +38,11 @@ export interface CloudRouteDeps {
   publicUrl: string
   /** https deployment: Secure cookies and HSTS. */
   secure: boolean
+  /**
+   * The validated trusted-proxy set (specs/account R4 补 〔2026-12-30 补 ·
+   * 安全审查〕): the peers whose forwarded headers may name the client.
+   */
+  trustedProxies: TrustedProxies
 }
 
 export interface CreateCloudAppOptions {
@@ -57,8 +63,15 @@ export interface CreateCloudAppOptions {
   registerRoutes: (app: FastifyInstance, deps: CloudRouteDeps) => void
   /** The built website; omitted = the API alone. */
   staticDir?: string
-  /** Honor `X-Forwarded-For` / `X-Forwarded-Proto` (behind a reverse proxy). */
-  trustProxy?: boolean
+  /**
+   * The trusted proxies (specs/account R4 补 〔2026-12-30 补 · 安全审查〕): a
+   * comma-separated IP/CIDR list — the peers whose forwarded headers
+   * (`CF-Connecting-IP`, `X-Forwarded-For`) may name the client. Omitted
+   * reads as the loopback only. Fastify's `trustProxy` derives from this same
+   * list, so `request.ip` (the resolved forwarded chain) and the guards'
+   * identity follow one rule. An invalid entry throws at creation.
+   */
+  trustedProxies?: string
   /** Service version reported by `GET /api/v1/health`; `0.0.0` by default. */
   version?: string
 }
@@ -86,9 +99,12 @@ function addCloudCors(app: FastifyInstance, publicUrl: string): void {
 
 export function createCloudApp(options: CreateCloudAppOptions): FastifyInstance {
   const siteConfig = SiteConfigSchema.parse(options.siteConfig)
+  const trustedProxies = parseTrustedProxies(options.trustedProxies)
   const app = Fastify({
     logger: false,
-    trustProxy: options.trustProxy === true,
+    // The resolved client address (`request.ip`) follows the same trust rule
+    // the guards apply to the CDN header: one configured list, two readers.
+    trustProxy: [...trustedProxies.ranges],
     // Package uploads are the largest bodies (specs/store R21); anything
     // past the cap is Fastify's too-large error, mapped to PAYLOAD_TOO_LARGE.
     bodyLimit: PACKAGE_MAX_BYTES,
@@ -116,6 +132,7 @@ export function createCloudApp(options: CreateCloudAppOptions): FastifyInstance 
     ...(options.downloadsDir === undefined ? {} : { downloadsDir: options.downloadsDir }),
     publicUrl: options.publicUrl,
     secure: options.secure,
+    trustedProxies,
   })
 
   const siteHosted = options.staticDir !== undefined

@@ -32,13 +32,14 @@ curl http://127.0.0.1:24180/api/v1/health
 - `--mail <target>` —— 邮件投递方式，见[邮件](#邮件)。
 - `--releases <file>` —— 描述当前版本的 JSON 文件（`version`、`publishedAt` 与下载 `assets`），供官网下载页使用。
 - `--docs-url <url>`、`--repository-url <url>`、`--support-email <addr>`、`--business-email <addr>` —— 官网展示的站点信息：文档、仓库与两个联系邮箱。
-- `--trust-proxy` —— 反向代理之后必须打开，见下一节。
+- `--trusted-proxies <list>` —— 允许以转发头指明客户端的代理清单，见下一节。
+- `--trust-proxy` —— 旧版本留下的简写：信任回环与私网段的代理；与 `--trusted-proxies` 同时给出时后者优先。
 
-每个旗标都有对应的环境变量缺省值：`INFINIA_CLOUD_PORT`、`INFINIA_CLOUD_DATA_DIR`、`INFINIA_CLOUD_ORIGIN`、`INFINIA_CLOUD_MAIL`、`INFINIA_CLOUD_RELEASES`、`INFINIA_CLOUD_DOCS_URL`、`INFINIA_CLOUD_REPOSITORY_URL`、`INFINIA_CLOUD_SUPPORT_EMAIL`、`INFINIA_CLOUD_BUSINESS_EMAIL` 与 `INFINIA_CLOUD_TRUST_PROXY=1`。旗标优先于环境变量。
+每个旗标都有对应的环境变量缺省值：`INFINIA_CLOUD_PORT`、`INFINIA_CLOUD_DATA_DIR`、`INFINIA_CLOUD_ORIGIN`、`INFINIA_CLOUD_MAIL`、`INFINIA_CLOUD_RELEASES`、`INFINIA_CLOUD_DOCS_URL`、`INFINIA_CLOUD_REPOSITORY_URL`、`INFINIA_CLOUD_SUPPORT_EMAIL`、`INFINIA_CLOUD_BUSINESS_EMAIL` 与 `INFINIA_CLOUD_TRUSTED_PROXIES`。旗标优先于环境变量。
 
 ## 反向代理之后
 
-在代理上终结 TLS，把 `--origin` 设为公网 https 地址，并传 `--trust-proxy`（或设 `INFINIA_CLOUD_TRUST_PROXY=1`）。不开它时，每个请求的来源地址都是代理自己的，登录与目录的限流会把所有用户算作同一个地址。这个旗标只改变请求来源的读取方式——取自 `X-Forwarded-For` / `X-Forwarded-Proto`——Cookie 的安全属性仍然跟随 `--origin` 的协议。
+在代理上终结 TLS，把 `--origin` 设为公网 https 地址，并传 `--trusted-proxies` 与代理自身的地址或网段，例如 `--trusted-proxies 10.5.30.5/32`。限流与审计记录的来源地址恒为套接字对端，除非对端命中这份清单——此时 `CF-Connecting-IP` 与 `X-Forwarded-For` 才能指明客户端（取受信代理追加的最右一项；客户端自带的左一项永远赢不了，其他对端伪造的 CDN 头一律忽略）。不给清单时，每个请求的来源地址都是代理自己的，登录与目录的限流会把所有用户算作同一个地址。清单条目不是合法 IP/CIDR 时按用法错误处理（退出码 1）。这份清单只改变请求来源的判读——Cookie 的安全属性仍然跟随 `--origin` 的协议。
 
 ## 邮件
 

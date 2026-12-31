@@ -13,7 +13,7 @@ import type {
 
 import { installErrorHandler } from '../errors.js'
 import type { DeliveryPageQuery, PageQuery } from './helpers.js'
-import { registerWebhookRoutes } from './webhooks.js'
+import { HOOK_RATE_POLICIES, registerWebhookRoutes } from './webhooks.js'
 import type { WebhookRoutesDeps } from './webhooks.js'
 
 /**
@@ -43,6 +43,8 @@ interface Recorded {
   /** The raw body bytes the hook route handed over. */
   rawBody: Uint8Array | null
   signature: string | undefined
+  timestamp: string | undefined
+  eventId: string | undefined
   event: string | undefined
   lastBody: unknown
   lastOrigin: string | undefined
@@ -81,13 +83,16 @@ function fakeDeps(recorded: Recorded, overrides: Partial<WebhookRoutesDeps> = {}
       ]
       return { items: rows.slice(0, query.limit ?? 20), nextCursor: null }
     },
-    receive: async (id, rawBody, signature, event): Promise<HookAccepted> => {
+    receive: async (id, rawBody, signature, timestamp, eventId, event): Promise<HookAccepted> => {
       recorded.rawBody = rawBody
       recorded.signature = signature
+      recorded.timestamp = timestamp
+      recorded.eventId = eventId
       recorded.event = event
       if (id === 'wh_missing') throw Object.assign(new Error('no trigger'), { code: 'WEBHOOK_NOT_FOUND' })
       if (signature === undefined) throw Object.assign(new Error('bad signature'), { code: 'WEBHOOK_SIGNATURE_INVALID' })
       if (id === 'wh_gone') throw Object.assign(new Error('workflow deleted'), { code: 'WORKFLOW_NOT_FOUND' })
+      if (eventId === 'evt-replay') return { runId: 'r_hook', replayed: true }
       return { runId: 'r_hook' }
     },
     ...overrides,
@@ -102,7 +107,15 @@ function appWith(deps: WebhookRoutesDeps): ReturnType<typeof Fastify> {
 }
 
 function seed(): Recorded {
-  return { rawBody: null, signature: undefined, event: undefined, lastBody: undefined, lastOrigin: undefined }
+  return {
+    rawBody: null,
+    signature: undefined,
+    timestamp: undefined,
+    eventId: undefined,
+    event: undefined,
+    lastBody: undefined,
+    lastOrigin: undefined,
+  }
 }
 
 describe('webhook routes (S-11 R17 CRUD)', () => {
@@ -185,21 +198,40 @@ describe('webhook routes (S-11 R17 CRUD)', () => {
 })
 
 describe('inbound hook POST /api/v1/hooks/:id (S-11 R17 入站)', () => {
-  it('202 with the run id; the exact raw body bytes and headers reach the service', async () => {
+  it('202 with the run id; the exact raw body bytes and signing headers reach the service', async () => {
     const recorded = seed()
     const app = appWith(fakeDeps(recorded))
     const payload = JSON.stringify({ topic: '周报' })
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/hooks/wh_1',
-      headers: { 'x-infinia-signature': 'a'.repeat(64), 'x-infinia-event': 'deploy.finished' },
+      headers: {
+        'x-infinia-signature': 'a'.repeat(64),
+        'x-infinia-timestamp': '2026-12-03T08:00:00Z',
+        'x-infinia-event-id': 'evt-1',
+        'x-infinia-event': 'deploy.finished',
+      },
       payload,
     })
     expect(res.statusCode).toBe(202)
     expect(res.json()).toEqual({ runId: 'r_hook' })
     expect(new TextDecoder().decode(recorded.rawBody!)).toBe(payload)
     expect(recorded.signature).toBe('a'.repeat(64))
+    expect(recorded.timestamp).toBe('2026-12-03T08:00:00Z')
+    expect(recorded.eventId).toBe('evt-1')
     expect(recorded.event).toBe('deploy.finished')
+  })
+
+  it('a repeat event id answers 200 {runId, replayed:true} (S-11 R17〔2026-12-29 补〕)', async () => {
+    const app = appWith(fakeDeps(seed()))
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/hooks/wh_1',
+      headers: { 'x-infinia-signature': 'a'.repeat(64), 'x-infinia-event-id': 'evt-replay' },
+      payload: '{}',
+    })
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({ runId: 'r_hook', replayed: true })
   })
 
   it('coded service errors keep their statuses: 404 unknown, 401 signature, 409 deleted workflow', async () => {
@@ -245,5 +277,17 @@ describe('inbound hook POST /api/v1/hooks/:id (S-11 R17 入站)', () => {
     // The fake accepts the delivery; the point is the raw bytes arrived.
     expect(res.statusCode).toBe(202)
     expect(new TextDecoder().decode(recorded.rawBody!)).toBe('not json')
+  })
+
+  it('past the per-source fixed window, the hook answers 429 RATE_LIMITED with Retry-After (S-11 R17〔2026-12-29 补〕)', async () => {
+    const app = appWith(fakeDeps(seed()))
+    const headers = { 'x-infinia-signature': 'a'.repeat(64), 'x-infinia-timestamp': '2026-12-03T08:00:00Z' }
+    let last = null
+    for (let index = 0; index < (HOOK_RATE_POLICIES.hook?.limit ?? 0) + 1; index += 1) {
+      last = await app.inject({ method: 'POST', url: '/api/v1/hooks/wh_1', headers, payload: '{}' })
+    }
+    expect(last!.statusCode).toBe(429)
+    expect(last!.json()).toMatchObject({ error: { code: 'RATE_LIMITED' } })
+    expect(Number(last!.headers['retry-after'])).toBeGreaterThan(0)
   })
 })

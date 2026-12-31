@@ -1,4 +1,5 @@
-import type { SqliteStore } from '@infinia/v2-adapters'
+import type { StorePort } from '@infinia/v2-protocol'
+
 import type {
   AccountService,
   CatalogFetcher,
@@ -26,7 +27,7 @@ import type {
   StoreConfig,
   Workspace,
 } from '@infinia/v2-protocol'
-import type { FastifyInstance, InMemoryEventBus } from '@infinia/v2-server'
+import type { FastifyInstance, InMemoryEventBus, UsagePricingSource } from '@infinia/v2-server'
 
 import type { LogsUpdatesWired } from './logs-updates.js'
 import type { ProviderSeedOutcome } from './provider.js'
@@ -72,8 +73,11 @@ export interface ComposedApp {
   workspace: string | null
   /** Live event fan-out; SSE routes subscribe through the app. */
   bus: InMemoryEventBus
-  /** The session-log store; `close()` releases the SQLite handle. */
-  store: SqliteStore
+  /** The session-log store; `close()` releases the SQLite handle. The
+   * composition root wraps the SQLite adapter with the atomic-counter store
+   * (specs/workflow R31〔2026-12-29 补 · 安全审查〕), so the contract is the
+   * port plus the handle release. */
+  store: StorePort & { close(): void }
   /** The agent session orchestrator (create/start/steer/approve/…). */
   sessions: SessionService
   /** The project service (specs/projects, card P1) behind the /projects routes. */
@@ -129,6 +133,8 @@ export interface ComposedApp {
   logsUpdates: LogsUpdatesWired
   /** The token-usage aggregator behind `GET /api/v1/usage` (收尾卡 item 1). */
   usage: UsageService
+  /** 〔2026-12-26 补〕S-15 R52: the usage reads' current-price source (compose/usage-pricing.ts). */
+  usagePricing: UsagePricingSource
   /** The plugin-package installer over the composed MCP directory (R10.19). */
   installer: PackageInstaller
   /** R12 startup cleanup of leftover install directories; never rejects. */

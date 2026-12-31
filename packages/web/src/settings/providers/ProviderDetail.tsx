@@ -16,7 +16,9 @@
  * block with the 同步默认模型 entry that opens the same sync drawer
  * (R78). 〔2026-12-05 补，R66 card C9〕the 同步模型 button opens the
  * sync-preview drawer (detail/sync) — the direct sync and its old inline
- * failure line are gone. The R14/R20 模型高级设置 collapsible is gone —
+ * failure line are gone. 〔2026-12-26 补，R169 ③〕the 计费 card (detail/billing)
+ * sits between the connection block and the model section. The R14/R20
+ * 模型高级设置 collapsible is gone —
  * its fields re-home in the C8 edit drawer. The old actions row, the type/
  * key subtitle line and the divider are gone (R78); the detail header's
  * 「…」 menu moved to the list rows (R55) and renaming to the editor
@@ -31,6 +33,7 @@ import { useToast } from '@infinia/v2-ui'
 
 import { useOptionalApi } from '../../chat/session/api.js'
 import { ApiHostField } from './detail/api-host.js'
+import { ProviderBillingCard } from './detail/billing.js'
 import { ProviderHeader } from './detail/header.js'
 import { ApiKeyField } from './detail/api-key.js'
 import { HeadersDrawer } from './detail/headers.js'
@@ -302,6 +305,14 @@ export function ProviderDetail({ provider, onSaved, onRemoved }: ProviderDetailP
               setHeadersOpen(true)
             }}
           />
+        </div>
+
+        {/* R169 ③〔2026-12-26 补〕: the 计费 card sits between the connection
+            block and the model section — the billing-mode segments, the
+            api-only currency row and the api-only spend note, saved with the
+            header switch's optimistic PATCH discipline. */}
+        <div className="mt-5">
+          <ProviderBillingCard provider={provider} api={api} onSaved={onSaved} />
         </div>
 
         {/* R60: the custom headers drawer portals over the pane; its save

@@ -1,31 +1,36 @@
 /*
- * Website-only layout primitives (specs/website R27). Everything else is a
- * Tailwind utility over the semantic tokens of @infinia/v2-ui/styles.css;
- * no colour literal lives in this file.
+ * Website-only layout primitives (specs/website R53, R27 as replaced).
+ * Everything else is a Tailwind utility over the semantic tokens of
+ * @infinia/v2-ui/styles.css; no colour literal lives in this file.
  */
 
+/* The @font-face declarations of R46 live in their own stylesheet; the
+   imports must stay the file's first rules. The first screen (R48/R49/R54)
+   has its own stylesheet, the flows band (R51) its own. */
+@import "./fonts.css";
+@import "./hero.css";
+@import "./flows.css";
+
 /*
- * The page container: 1336px of content centred in the viewport, with the
- * measured Cherry Studio side inset (44px at full width, 24px below 1280px,
- * 16px below 640px).
+ * The page container: 1256px of content centred in the viewport, a 32px
+ * side inset that narrows to 20px below 720px (R53).
  */
 .site-container {
   margin-inline: auto;
   width: 100%;
-  max-width: 1424px;
-  padding-inline: 44px;
+  max-width: 1320px;
+  padding-inline: 32px;
 }
 
-@media (max-width: 1279.98px) {
+@media (max-width: 719.98px) {
   .site-container {
-    padding-inline: 24px;
+    padding-inline: 20px;
   }
 }
 
-@media (max-width: 639.98px) {
-  .site-container {
-    padding-inline: 16px;
-  }
+/* Anchored targets clear the sticky bar when scrolled or jumped to. */
+[id] {
+  scroll-margin-top: var(--header-h);
 }
 
 /* Native disclosure markers are replaced by the page's own chevron. */
@@ -33,7 +38,7 @@ summary::-webkit-details-marker {
   display: none;
 }
 
-/* ---------- Base (specs/website R1, R2) ---------- */
+/* ---------- Base (specs/website R1, R46) ---------- */
 body {
   font-family: var(--font);
   background: var(--bg);
@@ -42,37 +47,80 @@ body {
 }
 
 /* Tailwind's `font-mono` utility resolves through its `--font-mono` theme
-   variable; point it at the site's mono token so only the two system stacks
-   of R2 exist (R41/R42's scene signposts and R38's mono list). This file is
-   unlayered, so it wins over the theme layer of the ui stylesheet. */
+   variable; point it at the site's mono token so only the two stacks of R46
+   exist (the signposts, sequence numbers and run ledger are mono). This
+   file is unlayered, so it wins over the theme layer of the ui stylesheet.
+   The stacks front the self-hosted families of R46 (fonts.css) with the
+   original system stacks of R1 kept behind them. */
 :root {
+  --font: "IBM Plex Sans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --font-mono: var(--mono);
+  /* The sticky header's height (R53); the first screen's sheet subtracts it (R48). */
+  --header-h: 64px;
 }
 
-/* ---------- Fixed header (R4) ---------- */
+/* ---------- Sticky header (specs/website R53) ---------- */
 .site-header {
-  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  height: 64px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
 }
 
-/* ---------- Motion (R28, R44) ---------- */
-@keyframes hero-enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
+/* The menu button only exists below 720px (R53). */
+.site-menu-btn {
+  display: none;
+}
+
+/* The nav sits beside the brand from 720px up. */
+.site-nav {
+  display: none;
+}
+
+@media (min-width: 720px) {
+  .site-nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
-  to {
-    opacity: 1;
-    transform: none;
+}
+
+/* Below 720px the nav folds into the menu button's panel: a card under the
+   64px bar, the same links listed (R53; the reference's mobile nav). */
+@media (max-width: 719.98px) {
+  .site-menu-btn {
+    display: inline-flex;
+  }
+
+  .site-nav {
+    display: none;
+  }
+
+  .site-header.nav-open .site-nav {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    top: 64px;
+    padding: 8px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    box-shadow: var(--shadow-md);
+  }
+
+  .site-header.nav-open .site-nav a {
+    padding: 8px 10px;
   }
 }
 
-/* The first screen enters once, 400ms (R28): the page's only animation —
-   the home page has no other motion (R44). The reduced-motion block below
-   switches it off too. */
-.hero-enter {
-  animation: hero-enter 400ms ease-out both;
-}
-
+/* Reduced motion shuts every animation and transition on the site, hero.css
+   included (R54). */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

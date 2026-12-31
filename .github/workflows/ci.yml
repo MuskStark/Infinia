@@ -22,7 +22,7 @@ jobs:
     steps:
       # 完整历史：提交信息门禁（check-commits）按 PR 的 base..merge 或推送区间
       # 取提交；浅克隆里取不到区间端点。
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
@@ -36,7 +36,7 @@ jobs:
       # Node 26 是当前 LTS 主版本（2026-10 起），与开发机一致（本机 Node 26.1.0）。
       # 写死主版本号：仓库没有 .nvmrc，根 package.json 也没有 engines 字段，
       # node-version-file 无从读取。
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '26'
           cache: yarn
@@ -60,6 +60,12 @@ jobs:
       - name: File size gate
         run: node scripts/check-file-size.mjs --root packages --root apps/infinia --root scripts
 
+      # 〔2026-12-30 补 · 安全审查，specs/computer R16〕yarn.lock 供应链门禁：
+      # 无 conditions 的 npm 条目必须带合法 checksum；带 conditions 的平台二进制
+      # 必须被 scripts/lockfile-platform-integrity.json 覆盖。
+      - name: Lockfile integrity gate
+        run: node scripts/check-lockfile-integrity.mjs
+
       # 门禁脚本自身的测试（§9.1 的 node --test 串，另含 R0.6 的
       # third-party-inventory；fixture 自足，不触真实 lockfile）。
       - name: Gate script tests
@@ -69,6 +75,7 @@ jobs:
           scripts/check-boundaries.test.mjs
           scripts/audit-similarity.test.mjs
           scripts/check-file-size.test.mjs
+          scripts/check-lockfile-integrity.test.mjs
           scripts/third-party-inventory.test.mjs
           scripts/check-window-chrome.test.mjs
           scripts/check-commits.test.mjs
@@ -80,6 +87,7 @@ jobs:
           scripts/deploy-version.test.mjs
           scripts/deploy-fetch.test.mjs
           scripts/deploy-site.test.mjs
+          scripts/deploy-env.test.mjs
 
       # 提交信息门禁（发布卡）：每条提交必须是英文 Conventional Commits，
       # 主题与正文不得出现 CJK 字符；merge 提交跳过；空区间通过。

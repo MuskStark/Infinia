@@ -62,9 +62,10 @@ describe('TurnMachine input expansion (S-01 R24/R25, E19/E20)', () => {
     }
     const outcome = await rig.machine.start(input)
     expect(outcome.status).toBe('completed')
-    // R2: turn.started keeps the input verbatim.
+    // R2: turn.started keeps the input verbatim (R42 补〔2026-12-30 · 安全审查〕:
+    // the machine normalizes the absent origin to `user` when publishing).
     expect(rig.frames[0]?.type).toBe('turn.started')
-    expect(rig.frames[0]?.payload).toEqual({ turnId: 't_1', input })
+    expect(rig.frames[0]?.payload).toEqual({ turnId: 't_1', input: { ...input, origin: 'user' } })
     expect(firstUserContent(rig)).toEqual([
       { type: 'text', text: '总结这份文档' },
       { type: 'text', text: '[attachment: spec.md]\n# Spec' },

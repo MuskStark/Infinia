@@ -325,6 +325,8 @@ describe('qrsync built-in server: the save three-step (R7, E12–E14)', () => {
     await harness.close()
   })
 
+  // The E19 overlapping-commits race lives in qrsync-save-commit.test.ts.
+
   it('E13: a declared digest mismatch writes nothing and keeps the session', async () => {
     const harness = await connectHarness()
     const saveId = await openSave(harness, 'verified.bin', 5, HELLO_SHA)

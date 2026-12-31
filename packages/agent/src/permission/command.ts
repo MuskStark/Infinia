@@ -1,4 +1,4 @@
-import { applyPolicy, evaluate, firstRuleDecision, planDenialOf } from './service.js'
+import { applyPolicy, applyUnattended, evaluate, firstRuleDecision, planDenialOf } from './service.js'
 import type { EvaluateInput, Verdict } from './service.js'
 
 /**
@@ -47,8 +47,13 @@ export function evaluateCommand(input: EvaluateInput): Verdict {
   // R23: a plan session denies write and execute before any rule can loosen it.
   if (planDenialOf(input)) return 'deny'
   const wholeString = firstRuleDecision(input.rules, input.tool, input.key)
-  if (wholeString !== undefined) return applyPolicy(wholeString, input.policy)
+  // R26〔2026-12-30 补 · 安全审查〕: the whole-string hit passes the same
+  // unattended gate as `evaluate` — a rule allow on an unattended turn asks.
+  if (wholeString !== undefined) return applyPolicy(applyUnattended(wholeString, input), input.policy)
   const subcommands = splitCommand(input.key)
+  // No non-empty segments → single command through the full R1 flow (whose
+  // `evaluate` already applies the R26 gate); otherwise the strictest
+  // per-subcommand verdict (each subcommand's `evaluate` applies it too).
   if (subcommands.length === 0) return evaluate(input)
   let strictest: Verdict = 'allow'
   for (const subcommand of subcommands) {

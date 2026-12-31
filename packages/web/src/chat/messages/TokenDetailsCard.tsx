@@ -9,7 +9,12 @@
  * EXACTLY the fields the turn's usage carries — 输入/输出, 缓存 only when
  * the usage carries `cachedInputTokens`, 总计 = input+output (cached is its
  * own line, never folded into the total), 模型, 时长, 速度 — and a field the
- * turn lacks is omitted (no dashes, no zeros of honour). Cherry's trigger
+ * turn lacks is omitted (no dashes, no zeros of honour). R169 ⑦ adds the
+ * money layer: a settled turn whose model prices (API-billing provider,
+ * saved pricing, currency set) appends the formatted total to the trigger
+ * line and a 「花费」 row (total + muted 输入/输出 split) to the card,
+ * computed through the protocol's `costOf` — any missing fact means NEITHER
+ * appears, never a ¥0. Cherry's trigger
  * click calls its `locateMessage`; this product has no such action, so the
  * trigger only opens the card. Without a usage there is nothing to detail:
  * the readout renders as today's plain spans (the settled branch of a
@@ -18,6 +23,9 @@
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@infinia/v2-ui'
+
+import { formatCost, turnCostLegs, turnPricingOf, type TurnCostLegs } from './turnCost.js'
+import { useModelPricing } from './useModelPricing.js'
 
 /** The settled turn's usage as folded by the client view (`turnUsage`). */
 export interface TokenUsage {
@@ -50,7 +58,15 @@ const TRIGGER_CLASS =
   'focus-visible:outline-none'
 
 /** The readout spans; inside the trigger button when the usage is known. */
-function Readout({ tokensText, speedText }: { tokensText: string; speedText?: string | undefined }): ReactNode {
+function Readout({
+  tokensText,
+  speedText,
+  costText,
+}: {
+  tokensText: string
+  speedText?: string | undefined
+  costText?: string | undefined
+}): ReactNode {
   return (
     <>
       <span data-part="assistant-meta-tokens-value">{tokensText}</span>
@@ -60,6 +76,16 @@ function Readout({ tokensText, speedText }: { tokensText: string; speedText?: st
             ·
           </span>
           <span data-part="assistant-meta-speed">{speedText}</span>
+        </>
+      ) : null}
+      {/* R169 ⑦: the settled cost rides after the speed — only when the
+          turn actually has one (never a ¥0 placeholder). */}
+      {costText !== undefined ? (
+        <>
+          <span aria-hidden="true" className="px-1">
+            ·
+          </span>
+          <span data-part="assistant-meta-cost">{costText}</span>
         </>
       ) : null}
     </>
@@ -82,11 +108,20 @@ export function TokenDetailsCard({
   model,
   durationMs,
 }: TokenDetailsCardProps): ReactNode {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const contentId = useId()
   // Radix's hover/focus open sequence is mirrored into state so the trigger
   // can carry Cherry's `aria-describedby` wiring while the card is open.
   const [open, setOpen] = useState(false)
+  // R169 ⑦: the turn's cost prices its usage at the turn model's saved
+  // price in the holding provider's currency — through the protocol's own
+  // `costOf` (turnCost.ts). Without a usage, a model id or resolvable
+  // price facts there is no cost and neither readout appears.
+  const { models, providers } = useModelPricing()
+  const pricing = turnPricingOf(model, models, providers)
+  const legs: TurnCostLegs | null =
+    usage !== undefined && pricing !== null ? turnCostLegs(usage, pricing.model, pricing.provider) : null
+  const costText = legs === null ? undefined : formatCost(legs.total, i18n.language)
   if (usage === undefined) {
     // No usage: today's plain readout (no trigger, no card) — the value and
     // speed spans are siblings, exactly the pre-card DOM.
@@ -108,7 +143,7 @@ export function TokenDetailsCard({
     <HoverCard openDelay={200} closeDelay={100} open={open} onOpenChange={setOpen}>
       <HoverCardTrigger asChild>
         <button type="button" data-part="assistant-meta-tokens" aria-describedby={open ? contentId : undefined} className={TRIGGER_CLASS}>
-          <Readout tokensText={tokensText} speedText={speedText} />
+          <Readout tokensText={tokensText} speedText={speedText} costText={costText} />
         </button>
       </HoverCardTrigger>
       <HoverCardContent
@@ -130,6 +165,25 @@ export function TokenDetailsCard({
           ) : null}
           {/* Cherry prints the breakdowns as their own lines; the total is input+output only. */}
           <Row label={t('app.chat.tokens.total')} value={String(usage.inputTokens + usage.outputTokens)} />
+          {/* R169 ⑦: the 「花费」 row — the total, and beneath it in muted
+              text the 输入/输出 legs at the same prices. Present only when
+              the turn actually prices (see turnCost.ts). */}
+          {legs !== null ? (
+            <div data-part="token-details-row" className="flex items-baseline justify-between gap-4">
+              <span className="text-[color:var(--text-3)]">{t('app.chat.cost.total')}</span>
+              <div className="flex flex-col items-end gap-0.5">
+                <span data-part="token-details-cost-total" className="tabular-nums text-[color:var(--text)]">
+                  {costText}
+                </span>
+                <span data-part="token-details-cost-split" className="text-[color:var(--text-3)]">
+                  {t('app.chat.cost.split', {
+                    input: formatCost(legs.input, i18n.language),
+                    output: formatCost(legs.output, i18n.language),
+                  })}
+                </span>
+              </div>
+            </div>
+          ) : null}
           {model !== undefined && model !== '' ? <Row label={t('app.chat.tokens.model')} value={model} /> : null}
           {durationMs !== undefined ? (
             <Row

@@ -67,7 +67,7 @@ export function StoreDirectoryPage() {
   }, [query, category])
 
   return (
-    <div className="site-container pt-[72px]">
+    <div className="site-container">
       <div className="pb-6 pt-10">
         <h1 className="text-[40px] font-bold leading-none text-[color:var(--text)]">{t('page.title.store')}</h1>
         <p className="mt-3 text-base text-[color:var(--text-2)]">{t('store.subtitle')}</p>

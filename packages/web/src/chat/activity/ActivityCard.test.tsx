@@ -342,6 +342,49 @@ describe('ActivityCard tool cards (specs/web R97)', () => {
     expect(pillOf(container, 'c_bg').getAttribute('data-state')).toBe('succeeded')
   })
 
+  // specs/web R169 ⑧〔2026-12-26 补〕E293: a completed `task` call annotates
+  // its row with the child's model and cost; a null cost shows the model
+  // alone, a failed call shows neither.
+  it('annotates a completed task call with the child model and its cost (E293)', () => {
+    const view = fold(
+      toolCreated({ callId: 'c_task', tool: 'task', effect: 'read', target: '调研' }),
+      toolCompleted({
+        callId: 'c_task',
+        tool: 'task',
+        effect: 'read',
+        target: '调研',
+        durationMs: 5,
+        summary: 'delegated',
+        output: { text: 'done\nchild session: s_c', sessionId: 's_c', model: 'm-b', cost: { amount: 5, currency: 'CNY' } },
+      }),
+    )
+    const { container } = renderCard([callAt(view, 'c_task')])
+    expect(container.querySelector('[data-part="tool-cost"]')?.textContent).toBe('m-b · ¥5')
+    // The row is still the ordinary expandable tool card.
+    expect(cardOf(container, 'c_task').textContent).toContain('调研')
+    expect(pillOf(container, 'c_task').getAttribute('data-state')).toBe('succeeded')
+  })
+
+  it('shows the model alone for a null cost and nothing for a failed task call (E293)', () => {
+    const priced = fold(
+      toolCreated({ callId: 'c_free', tool: 'task', effect: 'read', target: 'a' }),
+      toolCompleted({
+        callId: 'c_free',
+        tool: 'task',
+        effect: 'read',
+        target: 'a',
+        durationMs: 5,
+        summary: 'delegated',
+        output: { text: 'done', sessionId: 's_c', model: 'm-b', cost: null },
+      }),
+      toolCreated({ callId: 'c_fail', tool: 'task', effect: 'read', target: 'b' }),
+      toolFailed({ callId: 'c_fail', tool: 'task', effect: 'read', target: 'b', durationMs: 1, code: 'SUBAGENT_FAILED', message: 'failed' }),
+    )
+    const { container } = renderCard([callAt(priced, 'c_free'), callAt(priced, 'c_fail')])
+    expect(cardOf(container, 'c_free').querySelector('[data-part="tool-cost"]')?.textContent).toBe('m-b')
+    expect(cardOf(container, 'c_fail').querySelector('[data-part="tool-cost"]')).toBeNull()
+  })
+
   it('leaves cards whose output has no taskId untouched (E31)', () => {
     const { container } = renderCard([succeededCall()])
     expect(container.querySelector('[data-part="tool-background"]')).toBeNull()

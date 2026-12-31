@@ -4,6 +4,9 @@
  * the SHA-256 port. Every refusal throws
  * `PackageError('PACKAGE_INVALID', …, reason)` in the R1–R7/R11 judgement
  * order, and content is inflated only after the central-directory caps pass.
+ * Both of its extractions (manifest, SKILL.md) are bound to the validated
+ * central directory by name and, since 〔2026-12-30 补 · 安全审查〕, by byte
+ * length and inflater-reported entry metadata as well.
  */
 import { strFromU8, unzipSync } from 'fflate'
 import {
@@ -17,7 +20,7 @@ import {
 import { SKILL_ID_PATTERN, parseSkillManifest } from '../skills/frontmatter.js'
 import { PackageError } from './errors.js'
 import { packageServerId, packageSkillId, permissionsOf } from './ids.js'
-import { readZipDirectory, type ZipDirectoryEntry } from './zip-directory.js'
+import { assertValidatedExtraction, captureInflater, readZipDirectory, type ZipDirectoryEntry } from './zip-directory.js'
 
 /** R1 caps: package ≤ 20 MiB, ≤ 2000 entries, entry ≤ 10 MiB, total ≤ 50 MiB. */
 const MAX_PACKAGE_BYTES = 20 * 1024 * 1024
@@ -56,6 +59,20 @@ function lastSegment(path: string): string {
   return segments[segments.length - 1] ?? ''
 }
 
+/**
+ * The MCP record layer's R18 `url` predicate (mcp/launch-defaults.ts), kept
+ * identical so nothing inspection passes can fail mid-install 〔2026-12-29 补 ·
+ * 安全审查〕. Local on purpose: packages/ takes no runtime import from mcp/.
+ */
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'http:' || url.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
 /** Structural R1/R2 half: central directory caps and per-entry refusals. */
 function validateEntries(bytes: Uint8Array): ZipDirectoryEntry[] {
   if (bytes.byteLength > MAX_PACKAGE_BYTES) {
@@ -84,10 +101,25 @@ function validateEntries(bytes: Uint8Array): ZipDirectoryEntry[] {
 }
 
 /** Reads and validates `plugin.json` (R3): SPEC_UNSUPPORTED before the schema. */
-function parseManifest(bytes: Uint8Array): PluginManifest {
+function parseManifest(bytes: Uint8Array, validated: ReadonlyMap<string, ZipDirectoryEntry>): PluginManifest {
+  const wanted = (name: string): boolean => name === MANIFEST_ENTRY
+  const bound = captureInflater(validated, wanted)
+  let parts: Record<string, Uint8Array>
+  try {
+    parts = unzipSync(bytes, { filter: bound.filter })
+  } catch (error) {
+    // The extraction binding's refusal is specific already; anything else is
+    // a plain inflation failure.
+    if (error instanceof PackageError) throw error
+    throw invalid('ARCHIVE', 'plugin.json cannot be inflated')
+  }
+  // The inflater must not see a second central directory the validator never
+  // read (R2, 〔2026-12-29 补 · 安全审查〕) — and, since 〔2026-12-30 补 · 安全
+  // 审查〕, not hand out same-name entries with other bytes either.
+  assertValidatedExtraction(parts, validated, wanted, bound.infos)
   let text: string
   try {
-    text = strFromU8(unzipSync(bytes, { filter: (file) => file.name === MANIFEST_ENTRY })[MANIFEST_ENTRY] ?? new Uint8Array())
+    text = strFromU8(parts[MANIFEST_ENTRY] ?? new Uint8Array())
   } catch {
     throw invalid('ARCHIVE', 'plugin.json cannot be inflated')
   }
@@ -115,19 +147,32 @@ function parseManifest(bytes: Uint8Array): PluginManifest {
   return parsed.data
 }
 
+/** Inspection plus the validated central directory every extraction must match. */
+export interface ValidatedIpk {
+  inspection: PackageInspection
+  /** The file entries of the validated central directory, by name (R2). */
+  entries: ReadonlyMap<string, ZipDirectoryEntry>
+}
+
 /**
  * Inspects one package's bytes (E1–E9): caps, entry grammar, manifest
- * grammar, env, skill ids, referenced entries, SKILL.md manifests — then the
- * derived permissions, server ids and the whole-bytes hash. Throws
- * `PackageError` on any refusal; never touches the disk.
+ * grammar, env, http/sse url, skill ids, referenced entries, SKILL.md
+ * manifests — then the derived permissions, server ids and the whole-bytes
+ * hash. Throws `PackageError` on any refusal; never touches the disk.
  */
-export async function inspectIpk(bytes: Uint8Array, deps: { sha256: Sha256 }): Promise<PackageInspection> {
+export async function inspectIpkValidated(bytes: Uint8Array, deps: { sha256: Sha256 }): Promise<ValidatedIpk> {
   const entries = validateEntries(bytes)
-  const names = new Set(entries.map((entry) => entry.name))
-  const manifest = parseManifest(bytes)
+  const validated = new Map(entries.map((entry) => [entry.name, entry]))
+  const manifest = parseManifest(bytes, validated)
   for (const server of manifest.mcpServers ?? []) {
     if (server.env !== undefined && Object.keys(server.env).length > 0) {
       throw invalid('ENV_UNSUPPORTED', `server '${server.name}' declares env, which this host does not install`)
+    }
+    // S-21 V9's url half, judged exactly as the MCP record layer will (R3,
+    // 〔2026-12-29 补 · 安全审查〕): refusing here keeps the install from
+    // failing halfway through its mutations.
+    if (server.transport !== 'stdio' && (server.url === undefined || !isHttpUrl(server.url))) {
+      throw invalid('MANIFEST', `server '${server.name}' must declare an http(s) url`, `mcpServers.${server.name}.url`)
     }
   }
   const skills: string[] = []
@@ -139,16 +184,19 @@ export async function inspectIpk(bytes: Uint8Array, deps: { sha256: Sha256 }): P
     }
     skills.push(id)
     skillPaths.push(skill.path)
-    if (!names.has(`${skill.path}/SKILL.md`)) {
+    if (!validated.has(`${skill.path}/SKILL.md`)) {
       throw invalid('ENTRY_MISSING', `skill '${skill.path}' has no SKILL.md in the package`, skill.path)
     }
   }
   for (const server of manifest.mcpServers ?? []) {
-    if (server.transport === 'stdio' && !names.has(server.command ?? '')) {
+    if (server.transport === 'stdio' && !validated.has(server.command ?? '')) {
       throw invalid('ENTRY_MISSING', `server '${server.name}' entry '${String(server.command)}' is not in the package`, server.command)
     }
   }
-  const skillBytes = unzipSync(bytes, { filter: (file) => skillPaths.some((path) => file.name === `${path}/SKILL.md`) })
+  const wantedSkill = (name: string): boolean => skillPaths.some((path) => name === `${path}/SKILL.md`)
+  const boundSkill = captureInflater(validated, wantedSkill)
+  const skillBytes = unzipSync(bytes, { filter: boundSkill.filter })
+  assertValidatedExtraction(skillBytes, validated, wantedSkill, boundSkill.infos)
   for (const path of skillPaths) {
     const text = strFromU8(skillBytes[`${path}/SKILL.md`] ?? new Uint8Array())
     if (!parseSkillManifest(text).ok) {
@@ -159,7 +207,7 @@ export async function inspectIpk(bytes: Uint8Array, deps: { sha256: Sha256 }): P
   for (const server of manifest.mcpServers ?? []) {
     servers.push({ id: await packageServerId(manifest.id, server.name, deps.sha256), name: server.name, transport: server.transport })
   }
-  return {
+  const inspection: PackageInspection = {
     manifest,
     sha256: await deps.sha256(bytes),
     size: bytes.byteLength,
@@ -167,6 +215,15 @@ export async function inspectIpk(bytes: Uint8Array, deps: { sha256: Sha256 }): P
     servers,
     skills,
   }
+  return { inspection, entries: validated }
+}
+
+/**
+ * The plain inspection of specs/packages: callers that do not extract bytes
+ * themselves get the `PackageInspection` only 〔2026-12-29 补 · 安全审查〕.
+ */
+export async function inspectIpk(bytes: Uint8Array, deps: { sha256: Sha256 }): Promise<PackageInspection> {
+  return (await inspectIpkValidated(bytes, deps)).inspection
 }
 
 /** The protocol `PackageInspector` bound to one SHA-256 port. */

@@ -76,7 +76,8 @@ describe('UserPromptSubmit (R12, E15–E17)', () => {
     expect(rig.chat.requests).toHaveLength(1)
     expect(firstUserContent(rig)).toEqual(['改写后的问题'])
     expect(rig.frames[0]?.type).toBe('turn.started')
-    expect(rig.frames[0]?.payload).toEqual({ turnId: 't_1', input: { text: '原始问题' } })
+    // R42 补〔2026-12-30 · 安全审查〕: the input normalizes to origin user.
+    expect(rig.frames[0]?.payload).toEqual({ turnId: 't_1', input: { text: '原始问题', origin: 'user' } })
     // R12 输入映射: the stdin carries the original input text.
     expect(record.inputs[0]).toEqual({
       event: 'UserPromptSubmit',

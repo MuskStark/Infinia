@@ -58,6 +58,9 @@ export function customModelView(
       : {}),
     enabled: override.enabled !== false,
     kind: effectiveKind(catalog, modelId, override),
+    // R29〔2026-12-26 补〕: the saved price rides the view; absent = unpriced
+    // (the key stays away entirely — never null, never 0, E70).
+    ...(override.pricing !== undefined ? { pricing: override.pricing } : {}),
     custom: true,
   }
 }

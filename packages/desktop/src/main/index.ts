@@ -22,7 +22,7 @@ import { createManualUpdateAvailability } from './update-availability.js'
 import { darwinBuildIsSigned } from './update-signing.js'
 import { UpdateMonitor } from './update.js'
 import { attachZoomReapply, createFileZoomStore, createZoomControl, type ZoomControl } from './zoom.js'
-import { asPickerOverlay, createMainWindow, createRegionOverlay, loadAppUrl } from './window.js'
+import { asPickerOverlay, attachCloseToTray, createMainWindow, createRegionOverlay, loadAppUrl } from './window.js'
 
 // Application entry (R3.1 + R3.3): single instance → update control server →
 // backend supervisor → main window → tray → typed IPC. All Electron/OS access
@@ -456,28 +456,27 @@ async function boot(): Promise<void> {
   // window of the session stays hidden until the tray's 打开 Infinia shows it.
   const startToTray =
     desktopRuntime.readInitial().trayEnabled && desktopRuntime.readInitial().launchToTray
-  mainWindow = createMainWindow({
-    url: backendUrl(supervisor.port ?? DEFAULT_BACKEND_PORT),
-    zoomFactor: zoom.current(),
-    startHidden: startToTray,
-  })
-  attachZoomReapply(mainWindow, () => zoom?.current() ?? 1, { linux: process.platform === 'linux' })
-  // R6 〔2026-12-13 补〕: close-to-tray — the window hides instead of quitting
-  // while the tray is enabled and the user has trayOnClose on; any quit path
-  // (`before-quit` sets the flag) closes for real.
-  mainWindow.on('close', (event) => {
-    if (isQuitting) return
-    const group = desktopRuntime.readInitial()
-    if (group.trayEnabled && group.trayOnClose && !mainWindow?.isDestroyed()) {
-      event.preventDefault()
-      mainWindow?.hide()
-    }
-  })
+  // R2 〔2026-12-30 补 · 安全审查〕: the window URL and the IPC origin anchor
+  // come from the VERIFIED supervisor state only — a launch that never proved
+  // our child opens no window and registers no IPC, so whatever holds the
+  // port never receives the preload bridge; the tray keeps the quit path.
+  if (supervisor.state === 'ready') {
+    mainWindow = createMainWindow({
+      url: backendUrl(supervisor.port ?? DEFAULT_BACKEND_PORT),
+      zoomFactor: zoom.current(),
+      startHidden: startToTray,
+    })
+    attachZoomReapply(mainWindow, () => zoom?.current() ?? 1, { linux: process.platform === 'linux' })
+    attachCloseToTray(mainWindow, () => desktopRuntime.readInitial(), () => isQuitting)
+  }
   // R29 ①: boot-time application of the mirror (tray presence, login item,
   // session proxy, global shortcut) — the renderer push re-applies and heals.
+  // Applied on the failure path too, so the tray's 退出 stays reachable.
   desktopRuntime.apply(desktopRuntime.readInitial())
   tray = desktopRuntime.tray
-  registerIpcHandlers(ipcMain, createChannelRegistry(buildChannelDeps()), allowedOrigin)
+  if (supervisor.state === 'ready') {
+    registerIpcHandlers(ipcMain, createChannelRegistry(buildChannelDeps()), allowedOrigin)
+  }
 }
 
 const gotLock = acquireSingleInstanceLock(() => focusMainWindow())

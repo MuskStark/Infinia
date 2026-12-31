@@ -36,7 +36,7 @@ import {
   resolveRules,
   runnerContext,
 } from './session-wiring.js'
-import type { OutboxEntry, PublishEvent, SessionPatch, SessionRuntime, SessionServiceOptions, StartedTurn } from './session-wiring.js'
+import type { OutboxEntry, PublishEvent, SessionCreateFields, SessionPatch, SessionRuntime, SessionServiceOptions, StartedTurn } from './session-wiring.js'
 import { defaultPermissionContext, sessionPermissionContext } from './permission-context.js'
 import type { SessionPermissionContext } from './permission-context.js'
 import { answerSessionQuestion, answerSessionQuestionBatch } from './question-batch.js'
@@ -89,14 +89,15 @@ export class SessionService {
    * `session.created` frame; session fields the caller wants set follow via
    * `update` (`session.updated`). specs/projects R3 (card P1): a `projectId`
    * rides the additive `session.project.set` frame right after creation —
-   * immutable from then on. */
-  async createSession(projectId?: string): Promise<SessionState> {
+   * immutable from then on. specs/session R27〔2026-12-26 补〕: the optional
+   * `fields` ride one final creation `session.updated` frame (E27). */
+  async createSession(projectId?: string, fields?: SessionCreateFields): Promise<SessionState> {
     const sessionId = this.generateId()
     const existing = await this.store.read(sessionId)
     if (existing.length > 0) {
       throw new SessionOrchestrationError('SESSION_EXISTS', `session '${sessionId}' already exists`)
     }
-    const { state, events } = await appendCreationFrames(this.logs, sessionId, this.nowIso(), projectId)
+    const { state, events } = await appendCreationFrames(this.logs, sessionId, this.nowIso(), projectId, fields)
     const runtime = await this.register(state)
     for (const event of events) this.publishEvent(event)
     return runtime.state
@@ -159,6 +160,12 @@ export class SessionService {
     if (patch.pinned !== undefined) accepted.pinned = patch.pinned
     if (patch.archived !== undefined) accepted.archived = patch.archived
     if (patch.model !== undefined) accepted.model = patch.model
+    // specs/session R27〔2026-12-26 补〕: the subagent-model leg rides the
+    // frame verbatim — an explicit `null` writes the follow value back (E27);
+    // the fold ignores anything else.
+    if (patch.subagentModel !== undefined) accepted.subagentModel = patch.subagentModel
+    // specs/economy R1〔2026-12-27 补〕: the economy switch rides the frame verbatim.
+    if (patch.economy !== undefined) accepted.economy = patch.economy
     if (patch.sandbox !== undefined) accepted.sandbox = patch.sandbox
     if (patch.reasoningEffort !== undefined) accepted.reasoningEffort = patch.reasoningEffort
     if (patch.mode !== undefined) accepted.mode = patch.mode

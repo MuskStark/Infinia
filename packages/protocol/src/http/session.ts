@@ -50,6 +50,15 @@ export const SessionSchema = z.strictObject({
   title: z.string(),
   /** Model id; `null` = follow the default model. */
   model: z.string().nullable(),
+  /**
+   * specs/session R27〔2026-12-26 补〕: the model `task` child sessions
+   * created from this session use; `null`/absent = follow the global
+   * `ext.models.subagentModelId` role, then the session's own model
+   * (specs/subagents R16). Never read by the session's own turns.
+   */
+  subagentModel: z.string().min(1).nullable().optional(),
+  /** specs/economy R1: economy mode; absent/`false` = off. */
+  economy: z.boolean().optional(),
   sandbox: SandboxLevelSchema,
   /** S-04 R23: the session's reasoning effort; `null`/absent = provider default. */
   reasoningEffort: ReasoningEffortField.optional(),
@@ -86,6 +95,10 @@ export type SessionList = ListEnvelope<Session>
 export const CreateSessionBodySchema = z.strictObject({
   title: z.string().optional(),
   model: z.string().nullable().optional(),
+  /** specs/session R27: non-empty string pins, `null` follows. */
+  subagentModel: z.string().min(1).nullable().optional(),
+  /** specs/economy R1: boolean only — anything else is a 400. */
+  economy: z.boolean().optional(),
   sandbox: SandboxLevelSchema.optional(),
   reasoningEffort: ReasoningEffortField.optional(),
   approvalPolicy: ApprovalPolicySchema.optional(),
@@ -106,6 +119,10 @@ export const UpdateSessionBodySchema = z.strictObject({
   pinned: z.boolean().optional(),
   archived: z.boolean().optional(),
   model: z.string().nullable().optional(),
+  /** specs/session R27 (E27): non-empty string pins, explicit `null` follows. */
+  subagentModel: z.string().min(1).nullable().optional(),
+  /** specs/economy R1: boolean only — anything else is a 400. */
+  economy: z.boolean().optional(),
   sandbox: SandboxLevelSchema.optional(),
   /** S-04 R23: enum value sets the effort, explicit `null` back to the default. */
   reasoningEffort: ReasoningEffortField.optional(),

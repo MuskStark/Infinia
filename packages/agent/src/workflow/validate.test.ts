@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { ToolSchemaInfo } from './model.js'
 import { validateRunInput } from './model.js'
 import { validateWorkflow } from './validate.js'
-import type { WorkflowGraphFieldDef } from '@infinia/v2-protocol'
+import { WORKFLOW_GRAPH_MAX_NODES, type WorkflowGraphFieldDef } from '@infinia/v2-protocol'
 
 // S-10 §编译 (diagnostic catalogue) + R1–R7 + E14/E15. One case per code at
 // the minimum; E14 and E15 assert the spec's expected `errors[0].code` order.
@@ -169,6 +169,28 @@ describe('validateWorkflow — structure (R1–R3)', () => {
     const result = validateWorkflow(g, CATALOG)
     expect(result.errors[0]?.code).toBe('CYCLE')
     expect(codes(result.errors)).not.toContain('UNKNOWN_TOOL')
+  })
+
+  it('GRAPH_TOO_LARGE: an oversized stored graph short-circuits the analysis (R30〔2026-12-29 补 · 安全审查〕)', () => {
+    // 501 nodes: one start plus 500 read-file steps (unreachable nodes are
+    // moot — the size gate returns before the walk).
+    const nodes = [start(), ...Array.from({ length: 500 }, (_, i) => toolNode(`n${i}`, 'read-file', { path: 'x' }))]
+    const oversized = graph(nodes, [])
+    const result = validateWorkflow(oversized, CATALOG)
+    expect(codes(result.errors)).toEqual(['GRAPH_TOO_LARGE'])
+    // 1001 edges over a small graph trip the same gate.
+    const edges = Array.from({ length: 1001 }, () => ({ from: 'start', to: 'start' }))
+    const wide = validateWorkflow(graph([start(), toolNode('a', 'read-file', { path: 'x' })], edges), CATALOG)
+    expect(codes(wide.errors)).toEqual(['GRAPH_TOO_LARGE'])
+    // A graph at the caps is analyzed normally (its real diagnostics surface).
+    const atCap = graph(
+      [
+        start(),
+        ...Array.from({ length: WORKFLOW_GRAPH_MAX_NODES - 1 }, (_, i) => toolNode(`n${i}`, 'read-file', { path: 'x' })),
+      ],
+      [{ from: 'start', to: 'n0' }],
+    )
+    expect(codes(validateWorkflow(atCap, CATALOG).errors)).not.toContain('GRAPH_TOO_LARGE')
   })
 })
 

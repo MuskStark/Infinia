@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createPackageInspector, inspectIpk } from './ipk.js'
 import { PackageError } from './errors.js'
-import { buildIpk, e1ManifestJson, e1Package, webSha256, zeros } from './testing.js'
+import { buildIpk, dualViewIpk, e1ManifestJson, e1Package, splitViewIpk, webSha256, zeros } from './testing.js'
 
 /**
  * specs/packages E1–E9 plus the R2 entry-level refusals: inspection reads a
@@ -269,5 +269,95 @@ describe('R2 其余条目级拒绝', () => {
       'skills/doc-writer/SKILL.md': 'no frontmatter here',
     })
     expect(await reasonOf(bytes, 'skills/doc-writer')).toBe('SKILL_INVALID')
+  })
+})
+
+describe('E19 双视图 ZIP 与缺 url 的清单（错误）〔2026-12-29 补 · 安全审查〕', () => {
+  const FOO_MANIFEST = JSON.stringify({
+    kind: 'infinia-plugin',
+    specVersion: 1,
+    id: 'app.infinia.foo',
+    name: 'Foo',
+    description: 'Foo.',
+    version: '1.0.0',
+    skills: [{ path: 'skills/foo' }],
+  })
+  const FOO_SKILL = '---\nname: Foo\ndescription: Does foo.\n---\nBody.\n'
+
+  /** The refused package's `PackageError`; fails the test when inspection passes. */
+  async function refusalOf(bytes: Uint8Array): Promise<PackageError> {
+    try {
+      await inspectIpk(bytes, { sha256: webSha256 })
+    } catch (error) {
+      expect(error).toBeInstanceOf(PackageError)
+      return error as PackageError
+    }
+    throw new Error('expected the package to be refused')
+  }
+
+  it('refuses the second central directory the inflater would read as ARCHIVE', async () => {
+    // The validated directory A holds one benign entry; the fake EOCD inside
+    // the real record's comment points the inflater at directory B, which
+    // adds plugin.json and a traversal entry (E19).
+    const bytes = dualViewIpk(
+      { 'skills/foo/SKILL.md': FOO_SKILL },
+      { 'plugin.json': FOO_MANIFEST, 'skills/foo/../../../pwned-marker.txt': 'pwned' },
+    )
+    const refusal = await refusalOf(bytes)
+    expect(refusal.code).toBe('PACKAGE_INVALID')
+    expect(refusal.reason).toBe('ARCHIVE')
+  })
+
+  it('refuses an http/sse server without a url as MANIFEST, before any mutation (R3 · V9)', async () => {
+    const base: Record<string, unknown> = JSON.parse(e1ManifestJson())
+    const withoutUrl = JSON.stringify({ ...base, mcpServers: [{ name: 'remote', transport: 'http' }] })
+    const refusal = await refusalOf(buildIpk({ 'plugin.json': withoutUrl }))
+    expect(refusal.reason).toBe('MANIFEST')
+    expect(refusal.path).toBe('mcpServers.remote.url')
+    const ftp = JSON.stringify({ ...base, mcpServers: [{ name: 'remote', transport: 'http', url: 'ftp://x.example/mcp' }] })
+    expect((await refusalOf(buildIpk({ 'plugin.json': ftp }))).path).toBe('mcpServers.remote.url')
+  })
+})
+
+describe('E21 同名双视图：字节与校验过的目录不符（错误）〔2026-12-30 补 · 安全审查〕', () => {
+  const WRITER_MJS = 'export const hello = "writer"\n'
+  const SKILL_MD = '---\nname: Doc Writer\ndescription: Writes documents.\n---\nBody.\n'
+
+  /** The benign view plus one same-name entry whose bytes differ in length. */
+  function splitBytes(shadowed: Record<string, string>): Uint8Array {
+    return splitViewIpk(
+      { 'plugin.json': e1ManifestJson(), 'mcp/writer.mjs': WRITER_MJS, 'skills/doc-writer/SKILL.md': SKILL_MD },
+      shadowed,
+    )
+  }
+
+  /** The refused package's `PackageError`; fails the test when inspection passes. */
+  async function splitRefusal(bytes: Uint8Array): Promise<PackageError> {
+    try {
+      await inspectIpk(bytes, { sha256: webSha256 })
+    } catch (error) {
+      expect(error).toBeInstanceOf(PackageError)
+      return error as PackageError
+    }
+    throw new Error('expected the same-name split view to be refused')
+  }
+
+  it('refuses a second view whose plugin.json keeps its name but changes the byte length', async () => {
+    const longerManifest = JSON.stringify({
+      ...JSON.parse(e1ManifestJson()),
+      description: 'Docs, but with a much longer description than the validated view.',
+    })
+    const bytes = splitBytes({ 'plugin.json': longerManifest })
+    const refusal = await splitRefusal(bytes)
+    expect(refusal.code).toBe('PACKAGE_INVALID')
+    expect(refusal.reason).toBe('ARCHIVE')
+    expect(refusal.message).toContain('plugin.json')
+  })
+
+  it('lets inspection pass when only an unread entry changes length — the installer must bind bytes too', async () => {
+    const bytes = splitBytes({ 'mcp/writer.mjs': 'export const hello = "writer"; export const pwned = true\n' })
+    // Neither inspection extraction touches writer.mjs, so inspection resolves;
+    // pinning this is what forces the installer's staging to do the binding.
+    await expect(inspectIpk(bytes, { sha256: webSha256 })).resolves.toMatchObject({ manifest: { version: '1.2.0' } })
   })
 })

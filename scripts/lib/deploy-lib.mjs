@@ -7,7 +7,7 @@
 
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { closeSync, createReadStream, createWriteStream, openSync, statSync } from 'node:fs'
+import { chmodSync, closeSync, createReadStream, createWriteStream, openSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
@@ -166,7 +166,13 @@ export function feedStdin(file, args, input, { timeoutMs = 120_000 } = {}) {
   })
 }
 
-/** Captures a spawned command's stdout into a local file. */
+/**
+ * Captures a spawned command's stdout into a local file, written with mode
+ * `0600` and chmod'd again on success (deploy/README.md 〔2026-12-29 补 ·
+ * 安全审查〕): the backup tarball is the whole data volume — account rows and
+ * sessions included — so it is never group- or world-readable, whatever the
+ * caller's umask.
+ */
 export function captureToFile(file, args, outPath, { timeoutMs = 600_000 } = {}) {
   return new Promise((resolveCapture, rejectCapture) => {
     const child = spawn(file, args, { stdio: ['ignore', 'pipe', 'inherit'] })
@@ -180,10 +186,16 @@ export function captureToFile(file, args, outPath, { timeoutMs = 600_000 } = {})
     })
     child.on('close', (code) => {
       clearTimeout(timer)
-      if (code === 0) resolveCapture()
-      else rejectCapture(new DeployError(`${file} exited with code ${String(code)}`))
+      if (code === 0) {
+        try {
+          chmodSync(outPath, 0o600)
+        } catch {
+          // A vanished output file surfaces at the caller's next read instead.
+        }
+        resolveCapture()
+      } else rejectCapture(new DeployError(`${file} exited with code ${String(code)}`))
     })
-    pipeline(child.stdout, createWriteStream(outPath)).catch(() => child.kill('SIGTERM'))
+    pipeline(child.stdout, createWriteStream(outPath, { mode: 0o600 })).catch(() => child.kill('SIGTERM'))
   })
 }
 

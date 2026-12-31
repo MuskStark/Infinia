@@ -55,11 +55,14 @@ export function WebhookSecretReveal({ name, publicUrl, secret, onSaved }: Webhoo
     )
   }
 
-  // R23's curl example: the signature slot stays a placeholder (the HMAC is
-  // computed per request body, never derived here).
+  // R23's curl example, with the signing triple of specs/runs R17〔2026-12-29
+  // 补 · 安全审查〕: the slots stay placeholders (the HMAC covers the
+  // timestamp, the event id and the body, computed per request).
   const curl =
     `curl -X POST '${publicUrl}' ` +
     `-H 'Content-Type: application/json' ` +
+    `-H 'x-infinia-timestamp: ${t('app.workflow.webhook.secret.timestamp')}' ` +
+    `-H 'x-infinia-event-id: ${t('app.workflow.webhook.secret.eventId')}' ` +
     `-H 'x-infinia-signature: ${t('app.workflow.webhook.secret.signature')}' ` +
     `-d '{…}'`
 

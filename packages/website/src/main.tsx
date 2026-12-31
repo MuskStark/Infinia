@@ -5,6 +5,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import '@infinia/v2-ui/styles.css'
+import './styles/tokens-override.css'
 import './styles/site.css'
 
 import { App } from './App.js'

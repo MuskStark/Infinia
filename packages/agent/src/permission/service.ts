@@ -72,6 +72,15 @@ export interface EvaluateInput {
    * (plan tightens, never loosens); absent/`default` → plain R1.
    */
   mode?: SessionMode | undefined
+  /**
+   * R26〔2026-12-30 补 · 安全审查, specs/turn R42 补〕: the call runs on an
+   * unattended turn (started with no user input — the background-task
+   * completion wake). Every non-read effect whose R1 verdict is `allow`
+   * (table OR user rule) raises to `ask`; `deny` stays deny; the raised ask
+   * then maps through the policy as usual (`never` → deny). Absent (a typed
+   * user turn) → field-for-field unchanged behaviour.
+   */
+  unattended?: boolean | undefined
 }
 
 /**
@@ -132,6 +141,20 @@ export function applyPolicy(verdict: Verdict, policy: ApprovalPolicy): Verdict {
 }
 
 /**
+ * R26〔2026-12-30 补 · 安全审查〕unattended tightening (specs/turn R42 补): on
+ * a turn started with no user input, a non-read call whose R1 verdict is
+ * `allow` — from the sandbox table OR a user rule — cannot take effect
+ * silently: it raises to `ask` (the broker fails closed after the deadline;
+ * under policy `never` the ask maps to deny). `deny` stays deny — tightening,
+ * never loosening. `read` effects keep the session's own decision. Shared by
+ * `evaluate` and `evaluateCommand` (the R9 whole-string rule hit included) so
+ * the gate and its callers never drift apart.
+ */
+export function applyUnattended(verdict: Verdict, input: EvaluateInput): Verdict {
+  return input.unattended === true && input.capability.effect !== 'read' && verdict === 'allow' ? 'ask' : verdict
+}
+
+/**
  * Synchronous decision for one tool call (S-03 §接口): the R23 plan gate
  * first (a plan session denies write/execute before anything else can loosen
  * the verdict), then user rules first match, otherwise the R3 capability
@@ -142,5 +165,7 @@ export function evaluate(input: EvaluateInput): Verdict {
   if (planDenialOf(input)) return 'deny'
   const ruleVerdict = firstRuleDecision(input.rules, input.tool, input.key)
   const verdict = ruleVerdict ?? tableVerdict(input.capability, input.sandbox)
-  return applyPolicy(verdict, input.policy)
+  // R26〔2026-12-30 补 · 安全审查〕: the unattended gate sits before the
+  // policy mapping so `never` collapses the raised ask straight to deny.
+  return applyPolicy(applyUnattended(verdict, input), input.policy)
 }

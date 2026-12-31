@@ -97,6 +97,8 @@ export interface WorkflowServiceDeps {
   /** Id generators (test seam); defaults are `w_`/`r_` time+counter ids. */
   generateWorkflowId?: () => string
   generateRunId?: () => string
+  /** Live-run gate (S-10 R31〔2026-12-29 补〕): past this many live runs, a start rejects with `BUDGET_EXHAUSTED`. */
+  maxLiveRuns?: number
   /** R26: model resolution for `llm` steps; absent → llm steps fail. */
   resolveModel?: ResolveModel
 }
@@ -439,6 +441,11 @@ export class WorkflowService {
     outputs?: Record<string, JsonValue> | undefined
   }): Promise<WorkflowCompileResult<Run>> {
     const stored = await this.requireStored(request.workflowId)
+    // S-10 R31〔2026-12-29 补 · 安全审查〕: the live-run gate, before any
+    // compile or record write; concurrent starts may overshoot by one.
+    if (this.deps.maxLiveRuns !== undefined && this.engine.liveCount() >= this.deps.maxLiveRuns) {
+      throw new WorkflowError('BUDGET_EXHAUSTED', `the run capacity of ${this.deps.maxLiveRuns} live runs is exhausted`)
+    }
     // R20: the budget gate precedes any compile work or record write (E19).
     if (this.deps.checkBudget !== undefined && !(await this.deps.checkBudget())) {
       throw new WorkflowError('BUDGET_EXHAUSTED', 'the session budget is exhausted')

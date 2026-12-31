@@ -169,6 +169,42 @@ describe('cloud serve — extra behaviours', () => {
     expect(await stop()).toBe(0)
   }, 60_000)
 
+  it('--trusted-proxies 127.0.0.0/8: the explicit list drives the throttle like the shorthand', async () => {
+    const { url, stop } = await startServe(['--trusted-proxies', '127.0.0.0/8'])
+    const signedUp = await fetch(`${url}/api/v1/auth/sign-up`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: url, 'x-forwarded-for': '203.0.113.10' },
+      body: JSON.stringify({ email: 'me@example.com', password: 'correct horse' }),
+    })
+    expect(signedUp.status).toBe(201)
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const failed = await fetch(`${url}/api/v1/auth/sign-in`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.10' },
+        body: JSON.stringify({ email: 'me@example.com', password: 'wrong password' }),
+      })
+      expect(failed.status).toBe(400)
+    }
+    const throttled = await fetch(`${url}/api/v1/auth/sign-in`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.10' },
+      body: JSON.stringify({ email: 'me@example.com', password: 'correct horse' }),
+    })
+    expect(throttled.status).toBe(429)
+    expect(await stop()).toBe(0)
+  }, 60_000)
+
+  it('--trusted-proxies with an invalid entry is a usage error with the English message (specs/account E24)', async () => {
+    const dataDir = join(tmp, 'invalid-proxies')
+    const io = captureIo()
+    expect(
+      await runCloud(['cloud', 'serve', '--port', '0', '--trusted-proxies', '10.0.0.0/8, nope', '--data-dir', dataDir], {}, io),
+    ).toBe(1)
+    expect(io.errors.join('\n')).toMatch(/nope/)
+    expect(io.errors.join('\n')).toMatch(/INFINIA_CLOUD_TRUSTED_PROXIES/)
+    expect(io.lines).toEqual([])
+  })
+
   it('--mail log writes the verification mail into the log (stderr)', async () => {
     const { url, stop } = await startServe(['--mail', 'log'])
     const written: string[] = []

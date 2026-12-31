@@ -209,3 +209,50 @@ describe('ModelListItem (specs/web R64, card C7)', () => {
     expect((screen.getByRole('button', { name: '移除 m-a' }) as HTMLButtonElement).disabled).toBe(true)
   })
 })
+
+describe('ModelListItem pricing readouts (specs/web R169 ⑤, E292)', () => {
+  it('an api-mode priced row shows the saved price line under the name (numbers as saved, code currency)', () => {
+    render(
+      <ModelListItem
+        model={{ ...base, pricing: { input: 2, output: 8 } }}
+        reasoning={false}
+        enabled
+        pricingCurrency="CNY"
+        onToggle={() => {}}
+        onEdit={() => {}}
+      />,
+    )
+    const line = document.querySelector('[data-part="model-pricing-line"]') as HTMLElement
+    expect(line.textContent).toBe('输入 2 · 输出 8 CNY / 1M')
+    expect(document.querySelector('[data-part="model-unpriced"]')).toBeNull()
+  })
+
+  it('an api-mode unpriced row shows the 未设价格 warning badge (E292)', () => {
+    render(
+      <ModelListItem model={base} reasoning={false} enabled pricingCurrency="USD" onToggle={() => {}} onEdit={() => {}} />,
+    )
+    expect((document.querySelector('[data-part="model-unpriced"]') as HTMLElement).textContent).toBe('未设价格')
+    expect(document.querySelector('[data-part="model-pricing-line"]')).toBeNull()
+  })
+
+  it('other modes render neither the price line nor the badge (E292 free-mode given)', () => {
+    const { rerender } = render(
+      <ModelListItem
+        model={{ ...base, pricing: { input: 2, output: 8 } }}
+        reasoning={false}
+        enabled
+        onToggle={() => {}}
+        onEdit={() => {}}
+      />,
+    )
+    const row = () => document.querySelector('[data-part="provider-model"]') as HTMLElement
+    expect(row().querySelector('[data-part="model-pricing-line"]')).toBeNull()
+    expect(row().querySelector('[data-part="model-unpriced"]')).toBeNull()
+
+    rerender(
+      <ModelListItem model={base} reasoning={false} enabled onToggle={() => {}} onEdit={() => {}} />,
+    )
+    expect(row().querySelector('[data-part="model-pricing-line"]')).toBeNull()
+    expect(row().querySelector('[data-part="model-unpriced"]')).toBeNull()
+  })
+})

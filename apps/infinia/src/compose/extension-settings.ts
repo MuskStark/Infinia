@@ -9,6 +9,7 @@ import {
   RetrySettingsSchema,
   extensionGroup,
   mergeExtensionSettings,
+  DEFAULT_MODEL_ROLES,
   parseModelRoles,
 } from '@infinia/v2-protocol'
 import type {
@@ -38,7 +39,7 @@ export interface ExtensionSettingsRefs {
   agent: { current: AgentSettings }
   /** specs/settings R40 — the notification producers gate on it. */
   notifications: { current: NotificationPolicy }
-  /** specs/settings R43 — the 快速模型 / 翻译模型 roles. */
+  /** specs/settings R43/R44 — the 快速模型 / 翻译模型 / 子代理模型 roles. */
   models: { current: ModelRoles }
 }
 
@@ -48,7 +49,7 @@ export function createExtensionSettingsRefs(): ExtensionSettingsRefs {
     retry: { current: { ...DEFAULT_RETRY_SETTINGS } },
     agent: { current: { ...DEFAULT_AGENT_SETTINGS } },
     notifications: { current: { ...DEFAULT_NOTIFICATION_POLICY } },
-    models: { current: { quickModelId: null, translateModelId: null } },
+    models: { current: { ...DEFAULT_MODEL_ROLES } },
   }
 }
 

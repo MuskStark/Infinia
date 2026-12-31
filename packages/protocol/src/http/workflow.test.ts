@@ -408,8 +408,9 @@ describe('DeliverySchema and HookAcceptedSchema (S-11 R18)', () => {
     expect(DeliveryListSchema.safeParse({ items: [item] }).success).toBe(false)
   })
 
-  it('HookAccepted is exactly `{runId}`', () => {
+  it('HookAccepted is `{runId}` plus the optional replay flag (S-11 R17〔2026-12-29 补〕)', () => {
     expect(HookAcceptedSchema.safeParse({ runId: 'r_1' }).success).toBe(true)
+    expect(HookAcceptedSchema.safeParse({ runId: 'r_1', replayed: true }).success).toBe(true)
     expect(HookAcceptedSchema.safeParse({}).success).toBe(false)
     expect(HookAcceptedSchema.safeParse({ runId: 'r_1', status: 'ok' }).success).toBe(false)
   })

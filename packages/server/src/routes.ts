@@ -50,7 +50,7 @@ import type { PreviewRouteDeps } from './routes/preview.js'
 import { registerPreviewRoutes } from './routes/preview.js'
 import type { SuggestRouteDeps } from './routes/suggest.js'
 import { registerSuggestRoutes } from './routes/suggest.js'
-import type { UsageRouteDeps } from './routes/usage.js'
+import type { UsagePricingSource, UsageRouteDeps } from './routes/usage.js'
 import { registerUsageRoutes } from './routes/usage.js'
 import { registerWorkspaceRoutes } from './routes/workspace.js'
 
@@ -63,6 +63,12 @@ import { registerWorkspaceRoutes } from './routes/workspace.js'
 export interface RouteDeps {
   /** Service version reported by `GET /api/v1/health`. */
   version: string
+  /**
+   * 〔2026-12-30 补 · 安全审查，specs/http RULES R54〕`launchProof` carried by
+   * the 200 health answer when a desktop launch nonce is configured
+   * (`HMAC-SHA256(token, nonce)`, precomputed); absent for plain CLI `serve`.
+   */
+  launchProof?: string
   /** Log-backed replay behind `Last-Event-ID` (plan §3.3). */
   replay: EventReplay
   /** True when a replay cannot be complete (the bounded event log, R46). */
@@ -123,6 +129,8 @@ export interface RouteDeps {
   // --- added by the usage-aggregation card (GET /usage,〔2026-12-03 补〕) --------
   /** Token-usage aggregation service; routes register only when present. */
   usage?: UsageRouteDeps
+  /** 〔2026-12-26 补〕S-15 R52: current model prices for the usage reads (registered when wired). */
+  usagePricing?: UsagePricingSource
   /** 〔2026-12-13 补〕the message 翻译 action (specs/settings R43); registered when wired. */
   translate?: TranslateRouteDeps
   // --- added by card W-A (specs/http R47/R48, 2026-12-15 补) -------------------
@@ -141,7 +149,14 @@ export interface RouteDeps {
 }
 
 export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
-  app.get('/api/v1/health', async () => ({ status: 'ok', version: deps.version }))
+  // 〔2026-12-30 补 · 安全审查，specs/http RULES R54〕 the proof rides the
+  // bearer-exempt answer only when a desktop launch nonce is configured; the
+  // response never carries the nonce or the token itself.
+  app.get('/api/v1/health', async () => ({
+    status: 'ok',
+    version: deps.version,
+    ...(deps.launchProof === undefined ? {} : { launchProof: deps.launchProof }),
+  }))
 
   registerEventRoutes(app, {
     replay: deps.replay,
@@ -207,7 +222,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
 
   // Usage aggregation (GET /usage,〔2026-12-03 补〕): day/model token totals
   // folded from the session logs (registered when wired).
-  if (deps.usage !== undefined) registerUsageRoutes(app, deps.usage)
+  if (deps.usage !== undefined) registerUsageRoutes(app, deps.usage, deps.usagePricing)
   if (deps.translate !== undefined) registerTranslateRoutes(app, deps.translate)
   // Card W-A (specs/http R47/R48): the composer suggestion route and the
   // session-preview route (both registered when wired).

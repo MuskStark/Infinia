@@ -14,7 +14,7 @@ import { join } from 'node:path'
 
 import type { ArtifactPort, SnapshotStore, StorePort } from '@infinia/v2-protocol'
 import type { TaskRegistrySource } from '@infinia/v2-agent'
-import type { ChatPort, Event, Logger } from '@infinia/v2-protocol'
+import type { ChatPort, EconomyCandidate, Event, Logger, PriceOf } from '@infinia/v2-protocol'
 import type { InMemoryEventBus } from '@infinia/v2-server'
 
 import { createSystemClock } from '../ports/clock.js'
@@ -63,6 +63,25 @@ export interface ServiceWiring {
   resolveChatFacts?: SessionServiceOptions['resolveChatFacts']
   /** Sync settings default model (`chat.defaultModelId`) for the R11 precheck. */
   defaultModelId?: () => string | null
+  /**
+   * specs/subagents R16/R17〔2026-12-26 补〕: the child model chain's host
+   * facts — the global 子代理模型 role, the pre-creation resolver, the
+   * default model name and the current price lookup of the result cost.
+   */
+  subagentModeling?: {
+    subagentModel: () => string | null
+    resolveChat: (modelId: string) => Promise<{ error?: string | undefined; message?: string | undefined }>
+    pricing: { priceOf(): Promise<PriceOf> }
+    /**
+     * specs/economy R4 step ③ / R6 (E5–E7): the automatic step's live facts —
+     * the current candidate list (R5) and the R10 local-models switch, both
+     * read per delegation so price and setting changes apply next time (R11).
+     */
+    economy?: {
+      candidates: () => Promise<readonly EconomyCandidate[]>
+      economyLocalModels: () => boolean
+    }
+  }
   /**
    * Sync settings default sandbox (`chat.defaultSandbox`, S-14) backing the
    * permission decision and the tool-port pruning of sessions without an
@@ -219,6 +238,8 @@ export function wireAgentServices(wiring: ServiceWiring): WiredServices {
     registry,
     subscribe: (handler) => wiring.bus.subscribe(handler),
     logger,
+    ...(wiring.defaultModelId === undefined ? {} : { defaultModelId: wiring.defaultModelId }),
+    ...(wiring.subagentModeling ?? {}),
   })
   // 子代理 R14 (specs/subagents, card C15): the `task` tool joins the shared
   // registry only now that the session stack exists — late registration is

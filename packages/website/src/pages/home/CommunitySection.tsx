@@ -3,15 +3,17 @@ import { useSite } from '../../lib/site.js'
 import { SectionTitle } from './SectionTitle.js'
 
 /*
- * The community call (specs/website R13): a `--bg-subtle` section with the
- * heading block, an accent button to the repository's issues and a plain
+ * The community call (specs/website R13, titled per R52): a `--bg-subtle`
+ * section with the shared left-aligned title block on the container's left
+ * edge and, below it, an ink button to the repository's issues and a plain
  * button to the docs. With neither address configured the section is not
- * rendered at all.
+ * rendered at all. (R47/E36: the home page keeps no accent — the buttons
+ * take the warm ramp.)
  */
 
-/** The R10/R13 accent button; the v2 home page keeps it only here (R38's band dropped it). */
-const ACCENT_BUTTON_CLASS =
-  'inline-flex h-[54px] items-center justify-center rounded-2xl border border-[color:var(--accent-line)] bg-[color:var(--accent-soft)] px-6 py-3.5 text-base font-semibold text-[color:var(--accent)] transition-colors hover:border-[color:var(--accent)]'
+/** The ink primary of the ramp (R47); the v4 home page keeps no accent button. */
+const ISSUES_BUTTON_CLASS =
+  'inline-flex h-[54px] items-center justify-center rounded-2xl bg-[color:var(--text)] px-6 py-3.5 text-base font-semibold text-[color:var(--bg)] transition-[background-color,color,opacity] duration-150 hover:opacity-[0.88]'
 
 const PLAIN_BUTTON_CLASS =
   'inline-flex h-[54px] items-center justify-center rounded-2xl border border-[color:var(--border)] bg-[color:var(--bg)] px-6 py-3.5 text-base font-semibold text-[color:var(--text)] transition-colors hover:bg-[color:var(--bg-hover)]'
@@ -25,11 +27,11 @@ export function CommunitySection() {
     config.repositoryUrl !== null ? `${config.repositoryUrl.replace(/\/+$/, '')}/issues` : null
   return (
     <section className="border-t border-[color:var(--border)] bg-[color:var(--bg-subtle)] py-24">
-      <div className="site-container flex flex-col items-center text-center">
-        <SectionTitle title={t('community.title')} subtitle={t('community.subtitle')} className="mb-6" />
-        <div className="flex flex-wrap items-center justify-center gap-4">
+      <div className="site-container">
+        <SectionTitle title={t('community.title')} subtitle={t('community.subtitle')} />
+        <div className="flex flex-wrap items-center gap-4">
           {issuesUrl !== null && (
-            <a href={issuesUrl} target="_blank" rel="noopener noreferrer" className={ACCENT_BUTTON_CLASS}>
+            <a href={issuesUrl} target="_blank" rel="noopener noreferrer" className={ISSUES_BUTTON_CLASS}>
               {t('community.issues')}
             </a>
           )}

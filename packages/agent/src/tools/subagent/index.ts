@@ -157,6 +157,11 @@ async function executeTask(
     return toolOutput({
       text: `${truncateResultText(body)}\nchild session: ${outcome.result.sessionId}`,
       sessionId: outcome.result.sessionId,
+      // R17〔2026-12-26 补〕: the child's effective model and its cost ride
+      // the output so the task card can show both; `cost: null` is kept (a
+      // model without a price), an absent field stays absent.
+      ...(outcome.result.modelId === undefined ? {} : { model: outcome.result.modelId }),
+      ...(outcome.result.cost === undefined ? {} : { cost: outcome.result.cost }),
     })
   } finally {
     ctx.signal.removeEventListener('abort', abortChild)

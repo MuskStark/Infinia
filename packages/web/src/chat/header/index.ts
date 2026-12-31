@@ -4,6 +4,7 @@
  */
 export { ModelPicker, type ModelPickerProps } from './ModelPicker.js'
 export { SandboxPicker, type SandboxPickerProps } from './SandboxPicker.js'
+export { SubagentModelPicker, type SubagentModelPickerProps } from './SubagentModelPicker.js'
 export {
   MODELS_QUERY_KEY,
   PROVIDERS_QUERY_KEY,

@@ -69,7 +69,9 @@ export interface ApprovalCardProps {
 const DECISION_ORDER: readonly ApprovalOption[] = ['deny', 'allow-once', 'allow-always']
 
 const BUTTON_CLASS =
-  'inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[var(--r-sm)] ' +
+  // 〔2026-12-27 真机修订〕never shrink: in the run record's narrow card a shrunken button
+  // wrapped its label one character per line; the row wraps onto a second line instead.
+  'inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] ' +
   'border px-3.5 text-[length:var(--fs-13)] transition-colors ' +
   'disabled:cursor-not-allowed disabled:opacity-50'
 
@@ -273,7 +275,7 @@ export function ApprovalCard({ approval, resolved, onResolve }: ApprovalCardProp
       ) : (
         <div
           data-part="approval-actions"
-          className="flex justify-end gap-2 pt-2.5"
+          className="flex flex-wrap justify-end gap-2 pt-2.5"
         >
           {pendingDecision !== null ? (
             <span role="status" className="sr-only">

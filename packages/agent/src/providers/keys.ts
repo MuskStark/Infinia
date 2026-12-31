@@ -53,6 +53,21 @@ export type ProviderView = Provider
 /** `Model` resource as the HTTP layer renders it. */
 export type ModelView = Model
 
+/**
+ * The private key slot's two operations (R23): the value is write-only — an
+ * empty string counts as "no key" and is never stored, reads answer the
+ * parsed `StoredSecret` or `null`. Extracted from `service.ts` (500-line
+ * ceiling); the slot's shapes and key derivation live in this file anyway.
+ */
+export function writeSecretOf(store: StorePort, providerId: string, apiKey: string | undefined): Promise<void> {
+  if (apiKey === undefined || apiKey === '') return Promise.resolve()
+  return store.set(secretKey(providerId), toStoredJson(StoredSecretSchema.parse({ apiKey })))
+}
+
+export function readSecretOf(store: Pick<StorePort, 'get'>, providerId: string): Promise<StoredSecret | null> {
+  return readStored(store, secretKey(providerId), StoredSecretSchema)
+}
+
 export function itemKey(providerId: string): string {
   return `${PROVIDER_ITEM_PREFIX}${providerId}`
 }

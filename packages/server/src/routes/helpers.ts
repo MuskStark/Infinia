@@ -292,6 +292,13 @@ export function toSessionResource(state: SessionState, defaultSandbox?: SandboxL
     id: state.id,
     title: state.title,
     model: state.model,
+    // specs/session R27〔2026-12-26 补〕: the sub-agent model; `null` follows
+    // the global role, then this session's own model (specs/subagents R16).
+    subagentModel: state.subagentModel ?? null,
+    // specs/economy R1〔2026-12-27 补〕: the economy switch renders like
+    // `pinned` — the fold always carries the boolean (default false), so the
+    // key is always present on the resource.
+    economy: state.economy,
     sandbox: state.sandbox ?? defaultSandbox ?? 'workspace-write',
     // S-04 R23: the fold already carries `null` for "follow provider default".
     reasoningEffort: state.reasoningEffort,

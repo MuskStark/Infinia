@@ -5,6 +5,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify'
 import { ApiError } from '../errors.js'
 import { clearPortalCookie, portalTokenOf, setPortalCookie } from './cookies.js'
 import { isPublicOrigin, requireSameOrigin } from './csrf.js'
+import { type TrustedProxies } from './trusted-proxies.js'
 import { isIP } from 'node:net'
 
 /**
@@ -35,16 +36,19 @@ export function bearerTokenOf(request: FastifyRequest): string | null {
 }
 
 /**
- * The source address the throttles and the audit trail key on. Behind the
- * CDN every request carries the address the CDN saw (`CF-Connecting-IP`,
- * which the CDN overwrites and a client cannot forge through it);
- * `X-Forwarded-For` is not trusted, because a client may put anything at its
- * left. A request that reaches the service without the CDN keeps the socket
- * peer address Fastify resolved.
+ * The source address the throttles and the audit trail key on (specs/account
+ * R4 补 〔2026-12-30 补 · 安全审查〕): the resolved `request.ip` — the socket
+ * peer, unless the peer sits inside the trusted-proxy set, whose forwarded
+ * chain then names the client (Fastify's `trustProxy` carries the same list).
+ * `CF-Connecting-IP` is adopted only when the resolved address is itself a
+ * trusted proxy — the CDN (or tunnel connector) overwrote it, so a client
+ * cannot forge it through the chain — and a malformed header loses. A peer
+ * outside the set can rotate nothing: its forwarded headers are ignored and
+ * its own address is the identity.
  */
-export function clientIpOf(request: FastifyRequest): string {
+export function clientIpOf(request: FastifyRequest, trusted: TrustedProxies): string {
   const cdn = request.headers['cf-connecting-ip']
-  return typeof cdn === 'string' && isNet(cdn) ? cdn : request.ip
+  return typeof cdn === 'string' && isNet(cdn) && trusted.contains(request.ip) ? cdn : request.ip
 }
 
 /** True for a literal IPv4 or IPv6 address (bracketed IPv6 included). */
@@ -111,8 +115,9 @@ export function requireAdmin(row: AccountRow): void {
  * throws the `RATE_LIMITED` refusal (with `Retry-After`) when the limit is
  * gone by.
  */
-export function throttle(request: FastifyRequest, limiter: RateLimiter, policy: string, keyPart?: string): void {
-  const key = keyPart === undefined ? clientIpOf(request) : `${clientIpOf(request)}|${keyPart}`
+export function throttle(request: FastifyRequest, limiter: RateLimiter, policy: string, trusted: TrustedProxies, keyPart?: string): void {
+  const identity = clientIpOf(request, trusted)
+  const key = keyPart === undefined ? identity : `${identity}|${keyPart}`
   const refusal = throttleOf(limiter.hit(policy, key))
   if (refusal !== null) throw refusal
 }

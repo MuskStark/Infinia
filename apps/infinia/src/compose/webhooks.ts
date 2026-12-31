@@ -73,7 +73,8 @@ export function wireWebhooks(wiring: WebhookWiring): WiredWebhooks {
     deleteWebhook: (webhookId) => service.deleteWebhook(webhookId),
     rotateWebhook: (webhookId, publicBase) => service.rotateWebhook(webhookId, publicBase),
     listDeliveries: (webhookId, query) => service.listDeliveries(webhookId, query),
-    receive: (webhookId, rawBody, signature, event) => service.receive(webhookId, rawBody, signature, event),
+    receive: (webhookId, rawBody, signature, timestamp, eventId, event) =>
+      service.receive(webhookId, rawBody, signature, timestamp, eventId, event),
   }
   return { service, routeDeps }
 }

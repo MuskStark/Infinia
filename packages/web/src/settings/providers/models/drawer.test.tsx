@@ -1,4 +1,4 @@
-// Portions Copyright (c) Cherry Studio contributors — AGPL-3.0 (see third_party/port-manifest.json); MODIFIED: rewritten for the wholesale-replace models PATCH against the real detail pane (recording fake Api, zh copy) — drawer open/prefill, exactly-one-entry replacement, inherit/empty fields absent, effective helper texts, invalid drafts disabling the save, the reset entry deletion and the R68 add-mode candidate/validation cases; the upstream pricing autosave machinery has no counterpart here.
+// Portions Copyright (c) Cherry Studio contributors — AGPL-3.0 (see third_party/port-manifest.json); MODIFIED: rewritten for the wholesale-replace models PATCH against the real detail pane (recording fake Api, zh copy) — drawer open/prefill, exactly-one-entry replacement, inherit/empty fields absent, effective helper texts, invalid drafts disabling the save, the reset entry deletion and the R68 add-mode candidate/validation cases; the upstream pricing autosave machinery has no counterpart here (the R169 ④ 价格区 tests live in drawer-pricing.test.tsx).
 /*
  * The per-model edit/add drawer through the real detail pane (specs/web
  * R67/R68, card C8): tests adapted from the shape subset of Cherry Studio
@@ -71,13 +71,19 @@ function renderDetail(providerOverrides: Partial<Provider> = {}, behavior: World
   // ones leave it (the pane refetches after both operations).
   const addedModels: Model[] = []
   const removedIds = new Set<string>()
+  // R52/E60: the views always carry the effective saved price (absent =
+  // unpriced) — the fake projects the provider's override onto the list.
   const modelsOf = (): ModelList => ({
     items: [...(behavior.models ?? MODELS).items, ...addedModels]
       .filter((candidate) => !removedIds.has(candidate.id))
-      .map((candidate) => ({
-        ...candidate,
-        enabled: stored.models?.[candidate.id]?.enabled !== false,
-      })),
+      .map((candidate) => {
+        const pricing = stored.models?.[candidate.id]?.pricing
+        return {
+          ...candidate,
+          enabled: stored.models?.[candidate.id]?.enabled !== false,
+          ...(pricing !== undefined ? { pricing } : {}),
+        }
+      }),
     nextCursor: null,
   })
   const record: RecordedRequest[] = []

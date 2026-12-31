@@ -125,6 +125,8 @@ export interface TurnMachineOptions {
    * Absent → the variant is constant (`default`).
    */
   sessionMode?: (() => SessionMode | null | undefined) | undefined
+  /** specs/economy R3: joins the mode in the prompt-snapshot key. */
+  sessionEconomy?: (() => boolean | undefined) | undefined
   logger?: Logger | undefined
   /** Tool-call round ceiling (R9). */
   maxToolRounds?: number | undefined
@@ -230,6 +232,14 @@ export interface ActiveTurn {
   todoCadence: TodoCadence
   /** C28 R13: set once the turn's single honored Stop-hook continuation ran. */
   stopContinued: boolean
+  /**
+   * 〔2026-12-30 补 · 安全审查, specs/turn R42 补 / specs/permission R26〕true
+   * when the turn began with no user input (input `origin:"notification"`,
+   * the background-task completion wake — including a queued one). Drives the
+   * unattended permission tightening: non-read effects ask. Per-turn by
+   * construction — it never leaks into the next turn.
+   */
+  unattended: boolean
 }
 
 /** A `message.*` part under construction during a round. */

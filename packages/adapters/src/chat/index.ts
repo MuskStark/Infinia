@@ -70,6 +70,9 @@ export {
   type ModelCatalog,
   type ModelLimits,
 } from './catalog.js'
+// specs/economy R5: the subscription tier's quota proxy (the pure `quotaProxyOf`
+// core stays module-local; tests import it from './catalog-quota.js').
+export { catalogQuotaProxy } from './catalog-quota.js'
 export {
   UpstreamError,
   UpstreamErrorCodes,

@@ -1,0 +1,47 @@
+/*
+ * The website's warm neutral ramp (specs/website R47): the site overrides
+ * the semantic token names with its own values, on top of the ui stylesheet,
+ * for both themes. --accent stays with the ui tokens (R47) — other pages
+ * still use it — and --path / --path-ink are new (R49's run track, the
+ * page's only brand colour). Borders derive from --text so the ramp moves
+ * with the ink. This file is the one place colour literals are allowed
+ * (E19's exemption), and only inside these declarations.
+ */
+
+:root {
+  /* surfaces */
+  --bg: #f7f4ee;
+  --bg-subtle: #fdfbf7;
+  --bg-muted: #ece5d8;
+  --bg-hover: #ece5d8;
+  --border: color-mix(in srgb, var(--text) 10%, transparent);
+  --border-strong: color-mix(in srgb, var(--text) 20%, transparent);
+
+  /* text */
+  --text: #1f1b16;
+  --text-2: #5e554a;
+  --text-3: #6f6659;
+
+  /* the run track (R49) */
+  --path: #cf8a00;
+  --path-ink: #8a5d00;
+}
+
+[data-theme="dark"] {
+  /* surfaces */
+  --bg: #161513;
+  --bg-subtle: #1c1a18;
+  --bg-muted: #262421;
+  --bg-hover: #262421;
+  --border: color-mix(in srgb, var(--text) 10%, transparent);
+  --border-strong: color-mix(in srgb, var(--text) 20%, transparent);
+
+  /* text */
+  --text: #efe9de;
+  --text-2: #aaa398;
+  --text-3: #948d82;
+
+  /* the run track (R49) */
+  --path: #f0b032;
+  --path-ink: #f0b032;
+}

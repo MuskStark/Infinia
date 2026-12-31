@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { CostAmountSchema, UnpricedTokensSchema } from './provider.js'
+
 /**
  * Usage resources (S-15 路由表「系统」`GET /api/v1/usage` 行,
  * 〔2026-12-03 补〕): the token-usage aggregation folded from the session and
@@ -23,6 +25,10 @@ export const UsageDaySchema = z.strictObject({
   turns: z.number().int().nonnegative(),
   /** Model requests counted into this day (session rounds + run requests). */
   requests: z.number().int().nonnegative(),
+  /** S-15 R52〔2026-12-26 补〕: per-currency cost rows; absent = none priced. */
+  costs: z.array(CostAmountSchema).optional(),
+  /** S-15 R52: tokens of this day no price could be applied to (the HTTP layer always sets it). */
+  unpriced: UnpricedTokensSchema.optional(),
 })
 export type UsageDay = z.infer<typeof UsageDaySchema>
 
@@ -34,6 +40,8 @@ export const UsageModelUsageSchema = z.strictObject({
   outputTokens: z.number().int().nonnegative(),
   /** Model requests counted into this bucket over the window. */
   requests: z.number().int().nonnegative(),
+  /** S-15 R52〔2026-12-26 补〕: present only when the model is priced. */
+  cost: CostAmountSchema.optional(),
 })
 export type UsageModelUsage = z.infer<typeof UsageModelUsageSchema>
 
@@ -53,6 +61,10 @@ export const UsageSummarySchema = z.strictObject({
   models: z.array(UsageModelUsageSchema),
   /** Totals of the run-attributed spend inside the window (zero-safe). */
   runs: UsageRunTotalsSchema,
+  /** S-15 R52〔2026-12-26 补〕: the window's cost rows; absent = none priced. */
+  costs: z.array(CostAmountSchema).optional(),
+  /** S-15 R52: the window's tokens no price could be applied to (the HTTP layer always sets it). */
+  unpriced: UnpricedTokensSchema.optional(),
 })
 export type UsageSummary = z.infer<typeof UsageSummarySchema>
 
@@ -75,6 +87,10 @@ export const UsageSessionUsageSchema = z.strictObject({
   outputTokens: z.number().int().nonnegative(),
   turns: z.number().int().nonnegative(),
   requests: z.number().int().nonnegative(),
+  /** S-15 R52〔2026-12-26 补〕: this session's cost rows over the window. */
+  costs: z.array(CostAmountSchema).optional(),
+  /** S-15 R52: this session's tokens no price could be applied to (the HTTP layer always sets it). */
+  unpriced: UnpricedTokensSchema.optional(),
 })
 export type UsageSessionUsage = z.infer<typeof UsageSessionUsageSchema>
 

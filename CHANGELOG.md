@@ -6,6 +6,36 @@ entries. Sections are generated from Conventional-Commits release history by
 (one `## X.Y.Z (YYYY-MM-DD)` block per release, newest first); the execution
 plan remains the source of truth for scope.
 
+## 0.1.0-alpha.3 (2026-12-31) — Alpha 3
+
+This is Alpha 3 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.
+
+### Features
+
+- agent: sub-agent model roles with cost estimates and an economy mode (df882046)
+- website: redesign the home page as a canvas-first sheet (87c10ccf)
+
+### Fixes
+
+- scripts: check the untagged commits when the pushed base is unreachable (5fcf0473)
+- ci: remove the duplicated jobs key from the store publish workflow (203a1b4d)
+- infinia: wire the data import's random source and authority flag (1404efd1)
+- adapters: keep file effects inside their roots and private data private (de3820d3)
+- desktop: anchor the window to the child that proves the launch nonce (08cfd43f)
+- cloud: trust forwarded client addresses only from configured proxies (2ac4949d)
+- agent: mark machine-started turns and ask before their effects (15a52150)
+- runs: make webhook deliveries and workflow runs bounded and race-free (b66dc061)
+- packages: extract exactly the bytes inspection validated and keep a failed rollback coherent (26ddbb43)
+- agent: judge the whole command and bind workflow runs to the session sandbox (d7d681f3)
+- ci: pin every action step and take the store publish off pull requests (febd360f)
+- deploy: read the release's tag and date by their REST names when mirroring (d9b7346b)
+
+### Internal
+
+- web: derive the usage page fixture dates from the clock (d0ad9d7d)
+- release: refresh the 0.1.0-alpha.3 changelog (ec4501d9)
+- release: 0.1.0-alpha.3 New Year Edition (4f3fda0b)
+
 ## 0.1.0-alpha.2 (2026-12-25) — Alpha 2
 
 This is Alpha 2 — an early, unsupported build for trying Infinia and reporting problems. It is not a stable release.

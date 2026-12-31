@@ -11,16 +11,14 @@ import pagesEn from './segments/pages-en.js'
 import appearanceEn from './segments/appearance-en.js'
 import mcpAppsEn from './segments/mcpApps-en.js'
 // 〔2026-12-12 · card R10〕the in-app store, the account page, and the store settings fields both share.
-import storeEn from './segments/store-en.js'
-import accountEn from './segments/account-en.js'
-import storeConfigEn from './segments/storeConfig-en.js'
-import budgetEn from './segments/budget-en.js'
+import storeEn from './segments/store-en.js'; import accountEn from './segments/account-en.js'
+import storeConfigEn from './segments/storeConfig-en.js'; import budgetEn from './segments/budget-en.js'
 import connectionEn from './segments/connection-en.js'
 import webSearchEn from './segments/webSearch-en.js'; import generalExtEn from './segments/generalExt-en.js'; import dataEn from './segments/data-en.js'; import notificationsExtEn from './segments/notificationsExt-en.js'; import shortcutsExtEn from './segments/shortcutsExt-en.js'
 // 〔2026-12-13 · 卡 U21〕wired appearance preferences (specs/web R151).
 import appearanceExtEn from '../../settings/segments/appearanceExt-en.js'; import chatSidebarEn from './segments/chatSidebar-en.js'; import chatHeaderEn from './segments/chatHeader-en.js'; import chatMessagesEn from './segments/chatMessages-en.js'; import chatComposerEn from './segments/chatComposer-en.js'
 // 〔2026-12-14 · card W4〕canvas editor (ui-workflow R15–R22).
-import workflowEditorEn from './segments/workflowEditor-en.js'; import patchCopyEn from './segments/patchCopy-en.js'
+import workflowEditorEn from './segments/workflowEditor-en.js'; import patchCopyEn from './segments/patchCopy-en.js'; import subagentModelEn from './segments/subagentModel-en.js'; import providerBillingEn from './segments/providerBilling-en.js'; import usageCostEn from './segments/usageCost-en.js'; import chatCostEn from './segments/chatCost-en.js'
 
 const en = {
   'app.name': 'Infinia',
@@ -114,6 +112,8 @@ const en = {
   'app.chat.reasoning.thinking': 'Let me think this through',
   'app.chat.reasoning.thought': 'Deep reasoning (took {{seconds}}s)',
   'app.chat.user.avatar': 'User avatar',
+  // R171 (2026-12-30 security amendment): the wake's notification entry label.
+  'app.chat.notification.label': 'Background task notification',
 
   // Conversation view action bar and footer (specs/web R95-R99, card U9)
   'app.chat.actions.copy': 'Copy',
@@ -485,7 +485,8 @@ const merged: typeof en &
   typeof mcpAppsEn & typeof storeEn & typeof accountEn & typeof storeConfigEn &
   typeof budgetEn & typeof dataEn & typeof generalExtEn & typeof notificationsExtEn & typeof shortcutsExtEn &
   typeof appearanceExtEn &
-  typeof workflowEditorEn = {
+  typeof workflowEditorEn &
+  typeof subagentModelEn & typeof providerBillingEn & typeof usageCostEn & typeof chatCostEn = {
   ...en,
   ...toolsEn, ...workflowEn,
   ...settingsEn, ...providersEn,
@@ -493,7 +494,7 @@ const merged: typeof en &
   ...appearanceEn,
   ...mcpAppsEn,
   ...storeEn, ...accountEn, ...storeConfigEn, ...budgetEn, ...connectionEn, ...webSearchEn, ...generalExtEn, ...dataEn, ...notificationsExtEn, ...shortcutsExtEn, ...appearanceExtEn, ...chatSidebarEn, ...chatHeaderEn, ...chatMessagesEn, ...chatComposerEn,
-  ...workflowEditorEn, ...patchCopyEn,
+  ...workflowEditorEn, ...patchCopyEn, ...subagentModelEn, ...providerBillingEn, ...usageCostEn, ...chatCostEn,
 }
 
 export default merged

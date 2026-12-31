@@ -97,6 +97,13 @@ export interface UserMessageEntry {
   attachmentDetails?: AttachmentRef[]
   /** Paths/resources mentioned via `input.mentions`; present when carried. */
   mentions?: string[]
+  /**
+   * 〔2026-12-30 补 · 安全审查, specs/web R171 / specs/turn R42 补〕present
+   * only when the turn's input carried `origin:"notification"` — a
+   * background-task completion wake, rendered distinctly from a typed user
+   * message. User turns (origin `user` or absent) leave this unset.
+   */
+  origin?: 'notification'
 }
 
 /** One workspace file change projected from `file.changed` (S-15 gap fix). */

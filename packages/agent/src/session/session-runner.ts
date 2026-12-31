@@ -35,6 +35,13 @@ export interface RunnerContext {
   logger: Logger
   bridge: { signal: AbortSignal | null }
   activeTurnId(): string | null
+  /**
+   * 〔2026-12-30 补 · 安全审查, specs/permission R26 / specs/turn R42 补〕
+   * live read of whether the ACTIVE turn is unattended (started with no user
+   * input — the background-task completion wake); false when idle or on a
+   * typed user turn, so the tightening never leaks across turns.
+   */
+  unattendedTurn(): boolean
   /** The session's live effective root (specs/projects R4, card P2). */
   workspaceRoot(): string | null
 }
@@ -104,13 +111,16 @@ function registryRunner(options: SessionServiceOptions, context: RunnerContext):
   // runtime (restart, rewind) starts empty, so the model must re-read.
   const readState = createReadFileStateMap(() => options.clock.now())
   // C26 (specs/turn/SPEC.md「R38/R39 生产接线」(a)): the R38 judgment rides the
-  // same seam as execution; sandbox/policy/rules re-read per call below.
+  // same seam as execution; sandbox/policy/rules re-read per call below, and
+  // R26〔2026-12-30 补〕the unattended fact likewise (wake turns judge non-read
+  // calls as ask, so their network calls never enter a parallel group).
   const judgeParallel = createParallelJudge({
     registry,
     hooks: options.hooks,
     sandbox: () => effectiveSandbox(options, context.state),
     policy: () => context.state.approvalPolicy ?? 'on-request',
     rules: projectRulesReader(options, context),
+    unattended: () => context.unattendedTurn(),
   })
   return {
     run: (call, runContext) => {
@@ -127,6 +137,9 @@ function registryRunner(options: SessionServiceOptions, context: RunnerContext):
           rules: projectRulesReader(options, context)(),
           // S-03 R23: the mode is re-read per call, like sandbox/policy/rules.
           ...(context.state.mode === null ? {} : { mode: context.state.mode }),
+          // R26〔2026-12-30 补 · 安全审查〕: unattended (wake) turns tighten
+          // non-read allows to ask; re-read per call like the other facts.
+          ...(context.unattendedTurn() ? { unattended: true } : {}),
           ports,
           readState,
           ...(options.snapshots === undefined ? {} : { snapshots: options.snapshots }),
@@ -176,6 +189,9 @@ export function runnerContext(runtime: SessionRuntime): RunnerContext {
     logger: runtime.logger,
     bridge: runtime.bridge,
     activeTurnId: () => runtime.machine.activeTurnId,
+    // R26〔2026-12-30 补 · 安全审查〕: the machine derives the per-turn flag
+    // from the turn input's origin (notification = unattended).
+    unattendedTurn: () => runtime.machine.activeTurnUnattended,
     workspaceRoot: () => runtime.workspaceRoot,
   }
 }

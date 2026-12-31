@@ -97,6 +97,11 @@ export interface PermissionDecisionInput {
   rules: readonly UserRule[]
   /** Session mode (S-03 R23): `'plan'` denies write/execute before R1. */
   mode?: SessionMode
+  /**
+   * R26〔2026-12-30 补 · 安全审查〕: the call runs on an unattended turn
+   * (specs/turn R42 补); non-read allows raise to ask. Absent → unchanged.
+   */
+  unattended?: boolean
   /** `'command'` (the tool's `decisionKey`): composite keys take the S-03 R9 two-step flow. */
   decisionKey?: 'command'
 }

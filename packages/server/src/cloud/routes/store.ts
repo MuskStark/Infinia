@@ -17,7 +17,7 @@ export function registerStoreRoutes(app: FastifyInstance, deps: CloudRouteDeps):
   // GET /api/v1/store/catalog — 200 SignedCatalog + ETag; a matching
   // If-None-Match (a list or `*`) revalidates to 304 (R16, R24).
   app.get('/api/v1/store/catalog', async (request, reply) => {
-    throttle(request, deps.limiter, 'storeRead')
+    throttle(request, deps.limiter, 'storeRead', deps.trustedProxies)
     const envelope = await deps.store.issuer.issue()
     reply.header('etag', envelope.etag)
     if (ifNoneMatchMatches(request.headers['if-none-match'], envelope.etag)) {
@@ -63,7 +63,7 @@ export function registerStoreRoutes(app: FastifyInstance, deps: CloudRouteDeps):
   // account's entitlement (R27 〔2026-12-13 补 · 付费预留〕) — the service's
   // FORBIDDEN_ENTITLEMENT_REQUIRED is the 403.
   app.get('/api/v1/store/packages/:id/versions/:version/download', async (request, reply) => {
-    throttle(request, deps.limiter, 'storeRead')
+    throttle(request, deps.limiter, 'storeRead', deps.trustedProxies)
     const { id, version } = request.params as { id: string; version: string }
     const auth = await optionalAccount(request, deps, deps.publicUrl)
     const bytes = await deps.store.download(id, version, auth?.account.id ?? null)

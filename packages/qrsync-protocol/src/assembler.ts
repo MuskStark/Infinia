@@ -5,7 +5,11 @@
  * (≤ 512, oldest dropped), the peeling decoder with a 4096-entry pending cap
  * (first come first kept), the ≤ 64-unknown Gaussian fallback, and the
  * completion path (concatenate, truncate to `deflateSize`, inflate, verify
- * SHA-256). Snapshot/hydrate serve the App's IndexedDB persistence (R16).
+ * SHA-256). The per-bucket dedupe set (`seen`) is bounded: it mirrors the
+ * stash ring before the meta and holds in-window indices only after it, and
+ * a bucket fed frames but no meta for too long is dropped
+ * (specs/qrsync 接收端〔2026-12-29 补 · 安全审查〕). Snapshot/hydrate serve
+ * the App's IndexedDB persistence (R16).
  */
 
 import { unzlibSync } from 'fflate'
@@ -21,6 +25,13 @@ import { sha256Hex } from './sha256.js'
 const MAX_BUCKETS = 8
 const STASH_CAP = 512
 const PENDING_CAP = 4096
+/**
+ * 〔2026-12-29 补 · 安全审查〕A bucket that has taken this many frames while
+ * still without an M frame is dropped and rebuilt: its stash ring long since
+ * stopped holding the earliest entries, and the per-frame `touchedAt` bump
+ * would otherwise keep it exempt from LRU eviction forever.
+ */
+const PRE_META_INGEST_LIMIT = 4096
 const GAUSSIAN_UNKNOWN_LIMIT = 64
 const GAUSSIAN_ROW_CAP = 256
 const MAX_TOTAL_CHUNKS = 300000
@@ -85,6 +96,8 @@ interface Bucket {
   stash: StashEntry[]
   completed: CompleteResult | null
   touchedAt: number
+  /** Frames ingested since bucket creation while still without a meta. */
+  preMetaIngests: number
 }
 
 export interface QrsyncAssembler {
@@ -93,6 +106,8 @@ export interface QrsyncAssembler {
   sids(): string[]
   drop(sid: string): void
   pendingCount(sid: string): number
+  /** 〔2026-12-29 补 · 安全审查〕Size of the bounded dedupe set (tests). */
+  seenCount(sid: string): number
   snapshot(sid: string): AssemblerSnapshot | null
   hydrate(snapshot: AssemblerSnapshot): void
 }
@@ -257,6 +272,7 @@ export function createAssembler(): QrsyncAssembler {
       stash: [],
       completed: null,
       touchedAt: (tick += 1),
+      preMetaIngests: 0,
     }
     buckets.set(sid, bucket)
     return bucket
@@ -272,12 +288,22 @@ export function createAssembler(): QrsyncAssembler {
     if (bucket.seen.has(frame.blockIndex)) {
       return { type: 'duplicate', sid: bucket.sid, recovered: bucket.chunks.size, totalChunks: bucket.meta?.totalChunks ?? null }
     }
-    bucket.seen.add(frame.blockIndex)
     if (bucket.meta === null) {
-      if (bucket.stash.length >= STASH_CAP) bucket.stash.shift()
+      // 〔2026-12-29 补 · 安全审查〕Before the meta, `seen` mirrors the stash
+      // ring exactly: the evicted oldest entry frees its index again, so the
+      // set never exceeds STASH_CAP no matter how many distinct frames come.
+      if (bucket.stash.length >= STASH_CAP) {
+        const evicted = bucket.stash.shift()
+        if (evicted !== undefined) bucket.seen.delete(evicted.blockIndex)
+      }
       bucket.stash.push({ blockIndex: frame.blockIndex, totalChunks: frame.totalChunks, data: Uint8Array.from(bytes) })
+      bucket.seen.add(frame.blockIndex)
       return { type: 'chunk', sid: bucket.sid, recovered: 0, totalChunks: null }
     }
+    // 〔2026-12-29 补 · 安全审查〕With the meta present only systematic
+    // indices are tracked; out-of-window coding blocks re-enter through the
+    // capped pending table instead of growing the set without bound.
+    if (frame.blockIndex < bucket.meta.totalChunks) bucket.seen.add(frame.blockIndex)
     processBlock(bucket, frame.blockIndex, bytes)
     runGaussian(bucket)
     const completed = maybeComplete(bucket)
@@ -294,8 +320,15 @@ export function createAssembler(): QrsyncAssembler {
         if (bytes === null) return { type: 'ignored', reason: 'undecodable-payload' }
         if (crc32Hex(bytes) !== frame.crc32) return { type: 'bad-crc', sid: frame.sid }
         let bucket = buckets.get(frame.sid)
+        if (bucket !== undefined && bucket.meta === null && bucket.preMetaIngests >= PRE_META_INGEST_LIMIT) {
+          // 〔2026-12-29 补 · 安全审查〕Fed frames but no meta for too long:
+          // dropped and rebuilt from the current frame (see the constant).
+          buckets.delete(frame.sid)
+          bucket = undefined
+        }
         if (bucket === undefined) bucket = createBucket(frame.sid, frame.sid)
         bucket.touchedAt = tick += 1
+        if (bucket.meta === null) bucket.preMetaIngests += 1
         return ingestDataBytes(bucket, frame, bytes)
       }
       // Metadata frame: the plausibility gate runs before any bucket is
@@ -309,6 +342,12 @@ export function createAssembler(): QrsyncAssembler {
       const bucket = existing === undefined || reset ? createBucket(frame.sid, frame.sid) : existing
       bucket.touchedAt = tick += 1
       bucket.meta = frame
+      // 〔2026-12-29 补 · 安全审查〕The window is known now: drop the indices
+      // the pre-meta stash picked up at or past totalChunks, so `seen` holds
+      // in-window entries only from here on.
+      for (const index of bucket.seen) {
+        if (index >= frame.totalChunks) bucket.seen.delete(index)
+      }
       // Replay the pre-M stash in arrival order; a replay may itself complete.
       const stash = bucket.stash
       bucket.stash = []
@@ -344,6 +383,10 @@ export function createAssembler(): QrsyncAssembler {
 
     pendingCount(sid: string): number {
       return buckets.get(sid)?.pending.size ?? 0
+    },
+
+    seenCount(sid: string): number {
+      return buckets.get(sid)?.seen.size ?? 0
     },
 
     snapshot(sid: string): AssemblerSnapshot | null {
@@ -386,12 +429,14 @@ export function createAssembler(): QrsyncAssembler {
       for (const chunk of snapshot.chunks) {
         const bytes = base64ToBytes(chunk.dataB64)
         if (bytes !== null) bucket.chunks.set(chunk.index, bytes)
-        bucket.seen.add(chunk.index)
+        // 〔2026-12-29 补 · 安全审查〕In-window indices only, like `ingest`.
+        if (bucket.meta === null || chunk.index < bucket.meta.totalChunks) bucket.seen.add(chunk.index)
       }
       for (const pending of snapshot.pending) {
         const data = base64ToBytes(pending.dataB64)
         if (data === null) continue
-        bucket.seen.add(pending.blockIndex)
+        // Pending block indices are out-of-window coding blocks; they stay
+        // out of `seen` exactly as post-meta ingest keeps them out.
         const unknown = pending.members.filter((member) => !bucket.chunks.has(member))
         if (unknown.length === 1) {
           const solved = xorKnown(bucket, pending.members, data)
@@ -403,9 +448,12 @@ export function createAssembler(): QrsyncAssembler {
       for (const stashed of snapshot.stashed) {
         const data = base64ToBytes(stashed.dataB64)
         if (data === null) continue
-        bucket.seen.add(stashed.blockIndex)
-        if (bucket.stash.length >= STASH_CAP) bucket.stash.shift()
+        if (bucket.stash.length >= STASH_CAP) {
+          const evicted = bucket.stash.shift()
+          if (evicted !== undefined) bucket.seen.delete(evicted.blockIndex)
+        }
         bucket.stash.push({ blockIndex: stashed.blockIndex, totalChunks: stashed.totalChunks, data })
+        bucket.seen.add(stashed.blockIndex)
       }
     },
   }

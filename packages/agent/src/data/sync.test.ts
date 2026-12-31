@@ -49,6 +49,7 @@ function makeSync(transport: BackupTransportPort, extData: unknown, store: Store
     codec: CODEC,
     clock: CLOCK,
     sessions: { list: () => [], remove: async () => {} },
+    random: { bytes: (count) => new Uint8Array(count) },
   })
   return new SyncService({ store, settings: { get: async () => DOC(extData) }, transport, packer })
 }

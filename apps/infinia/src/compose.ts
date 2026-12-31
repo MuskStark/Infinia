@@ -11,6 +11,7 @@ import { InMemoryEventBus } from '@infinia/v2-server'
 
 import { createComposedApp } from './compose/app.js'
 import { createSuggestSeam, createTranslateSeam } from './compose/model-roles.js'
+import { createUsagePricingSource } from './compose/usage-pricing.js'
 import type { ComposedApp, ComposeOptions } from './compose/contracts.js'
 
 export type { ComposedApp, ComposeOptions } from './compose/contracts.js'
@@ -96,6 +97,10 @@ export function compose(options: ComposeOptions = {}): ComposedApp {
   // never touches a live database — it lands at the next boot).
   mkdirSync(dataDir, { recursive: true })
   applyPendingRestore(dataDir)
+  // The SQLite store's transactional `nextCounter` (specs/workflow R30-R31,
+  // specs/runs R18〔2026-12-29 补 · 安全审查〕): the run index, the schedule
+  // audit seq and the webhook ledger counters all need the read-modify-write
+  // to be atomic.
   const store = createSqliteStore(join(dataDir, 'infinia.sqlite'))
 
   const bus = new InMemoryEventBus()
@@ -246,6 +251,9 @@ export function compose(options: ComposeOptions = {}): ComposedApp {
   wireApprovalBridge({ bus, clock, notifications, notificationsRef: extensionRefs.notifications })
   // The budget sources behind the run gate AND the message entries' gate (R20);
   // workflows + schedules with the run-frame handoff — see `compose/automation.ts`.
+  // 〔2026-12-26 补〕S-15 R52: the usage reads are costed with the providers'
+  // current prices (compose/usage-pricing.ts).
+  const usagePricing = createUsagePricingSource(providers, () => defaultModelRef.current)
   const budgetSources = workflowBudgetSources({ settings, usage, clock })
   const automation = wireAutomation({
     store,
@@ -346,6 +354,13 @@ export function compose(options: ComposeOptions = {}): ComposedApp {
   const app = createComposedApp({
     token,
     version,
+    // 〔2026-12-30 补 · 安全审查，specs/http RULES R54〕the desktop supervisor
+    // injects a per-launch nonce; with it set, the exempt health answer
+    // carries the launch proof that anchors readiness to this child
+    // (specs/desktop R2). Plain `serve` leaves it unset — shape unchanged.
+    ...(env.INFINIA_LAUNCH_NONCE === undefined || env.INFINIA_LAUNCH_NONCE === ''
+      ? {}
+      : { launchNonce: env.INFINIA_LAUNCH_NONCE }),
     extraOrigins,
     local: !remote,
     webDir,
@@ -357,6 +372,7 @@ export function compose(options: ComposeOptions = {}): ComposedApp {
     listings,
     updates,
     usage,
+    usagePricing,
     accountService,
     catalog,
     pluginStore,
@@ -394,6 +410,7 @@ export function compose(options: ComposeOptions = {}): ComposedApp {
     schedules: automation.schedules,
     logsUpdates: { logger, listings, updates, logSource },
     usage,
+    usagePricing,
     installer: wiredPackages.installer,
     packagesCleanup: wiredPackages.cleanup,
     packageSkillRoots: wiredPackages.skillRoots,

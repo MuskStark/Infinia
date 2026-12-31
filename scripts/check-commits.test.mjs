@@ -7,7 +7,8 @@
  * a throwaway git repo (same pattern as check-provenance.test.mjs): a
  * conforming range passes, a non-Conventional or CJK commit fails with the
  * sha printed, merge commits are skipped, an empty range passes, and an
- * unresolvable range is a usage error.
+ * unresolvable head is a usage error; an unreachable base falls back to the
+ * head's commits that no tag reaches.
  */
 
 import { test } from 'node:test';
@@ -155,8 +156,32 @@ test('empty range passes with a notice', (t) => {
   assert.match(result.stdout, /nothing to check/);
 });
 
-test('unresolvable range is a usage error (exit 2)', (t) => {
-  const result = run(['--range', 'no-such-ref..HEAD', '--repo', makeTempRepo(t).dir]);
+test('a force-pushed head whose pushed-before base is unreachable checks the commits no tag reaches', (t) => {
+  // A snapshot re-push replaces main's history: github.event.before names a
+  // commit that no longer exists, so `before..after` cannot be resolved.
+  // The gate then checks what the push actually added — the head's commits
+  // that no tag reaches (the release workflow's own tag range is unaffected).
+  const { dir, git } = makeTempRepo(t);
+  git(['tag', 'v0.1.0']);
+  git(['checkout', '-q', '--orphan', 'snapshot']);
+  git(['commit', '--allow-empty', '-q', '-m', 'release: 0.1.0-alpha.3']);
+  const head = git(['rev-parse', 'HEAD']);
+  const unreachable = '0123456789abcdef0123456789abcdef01234567';
+  const ok = run(['--range', `${unreachable}..${head}`, '--repo', dir]);
+  assert.equal(ok.status, 0, `expected pass: ${ok.stdout} ${ok.stderr}`);
+  assert.match(ok.stdout, /check-commits: OK \(1 commits\)/);
+  git(['commit', '--allow-empty', '-q', '-m', 'updated stuff']);
+  const bad = git(['rev-parse', 'HEAD']);
+  const failed = run(['--range', `${unreachable}..${bad}`, '--repo', dir]);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /not a Conventional Commit/);
+  assert.match(failed.stdout, /1 of 2 commits/);
+});
+
+test('an unresolvable head is a usage error (exit 2)', (t) => {
+  // An unknown BASE falls back to the head's untagged commits (see the
+  // force-push test); a head that does not exist can mean nothing.
+  const result = run(['--range', 'no-such-base..no-such-head', '--repo', makeTempRepo(t).dir]);
   assert.equal(result.status, 2);
 });
 

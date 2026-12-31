@@ -116,6 +116,21 @@ describe('key-value state', () => {
     expect(await store.list('')).toEqual(['a/two', 'b/one'])
     expect(await store.list('zzz/')).toEqual([])
   })
+
+  it('setIfAbsent inserts once per key and never overwrites the winner (2026-12-30 安全审查)', async () => {
+    const store = makeStore()
+    // A fresh key is created by this caller (INSERT … ON CONFLICT DO NOTHING).
+    await expect(store.setIfAbsent('webhooks/event/wh_1/evt-1', { at: 't1' })).resolves.toBe(true)
+    // A second caller of the same key loses and leaves the value untouched.
+    await expect(store.setIfAbsent('webhooks/event/wh_1/evt-1', { at: 't2' })).resolves.toBe(false)
+    expect(await store.get('webhooks/event/wh_1/evt-1')).toEqual({ at: 't1' })
+    // After a delete the key is claimable again; other keys stay independent.
+    expect(await store.delete('webhooks/event/wh_1/evt-1')).toBe(true)
+    await expect(store.setIfAbsent('webhooks/event/wh_1/evt-1', { at: 't3' })).resolves.toBe(true)
+    await expect(store.setIfAbsent('webhooks/event/wh_1/evt-2', 7)).resolves.toBe(true)
+    expect(await store.get('webhooks/event/wh_1/evt-1')).toEqual({ at: 't3' })
+    expect(await store.get('webhooks/event/wh_1/evt-2')).toBe(7)
+  })
 })
 
 describe('session log', () => {

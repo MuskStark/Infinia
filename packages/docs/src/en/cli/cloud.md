@@ -32,13 +32,14 @@ From the first moment the service also answers `GET /api/v1/site/config` — the
 - `--mail <target>` — mail delivery, see [Mail](#mail).
 - `--releases <file>` — a JSON file describing the current release (`version`, `publishedAt`, download `assets`); it feeds the website's download page.
 - `--docs-url <url>`, `--repository-url <url>`, `--support-email <addr>`, `--business-email <addr>` — site information shown in the website's links and contact addresses.
-- `--trust-proxy` — required behind a reverse proxy, see the next section.
+- `--trusted-proxies <list>` — the proxies whose forwarded headers may name the client, see the next section.
+- `--trust-proxy` — the shorthand of earlier revisions for trusting the loopback and private-network proxies; `--trusted-proxies` wins when both are given.
 
-Every flag has an environment-variable default: `INFINIA_CLOUD_PORT`, `INFINIA_CLOUD_DATA_DIR`, `INFINIA_CLOUD_ORIGIN`, `INFINIA_CLOUD_MAIL`, `INFINIA_CLOUD_RELEASES`, `INFINIA_CLOUD_DOCS_URL`, `INFINIA_CLOUD_REPOSITORY_URL`, `INFINIA_CLOUD_SUPPORT_EMAIL`, `INFINIA_CLOUD_BUSINESS_EMAIL` and `INFINIA_CLOUD_TRUST_PROXY=1`. Flags win over the environment.
+Every flag has an environment-variable default: `INFINIA_CLOUD_PORT`, `INFINIA_CLOUD_DATA_DIR`, `INFINIA_CLOUD_ORIGIN`, `INFINIA_CLOUD_MAIL`, `INFINIA_CLOUD_RELEASES`, `INFINIA_CLOUD_DOCS_URL`, `INFINIA_CLOUD_REPOSITORY_URL`, `INFINIA_CLOUD_SUPPORT_EMAIL`, `INFINIA_CLOUD_BUSINESS_EMAIL` and `INFINIA_CLOUD_TRUSTED_PROXIES`. Flags win over the environment.
 
 ## Behind a reverse proxy
 
-Terminate TLS at the proxy, set `--origin` to the public https address, and pass `--trust-proxy` (or set `INFINIA_CLOUD_TRUST_PROXY=1`). Without it, every request's source address is the proxy itself, so sign-in and catalog rate limits would treat all users as one address. The flag only changes how the request source is read — from `X-Forwarded-For` / `X-Forwarded-Proto` — cookie security still follows `--origin`'s scheme.
+Terminate TLS at the proxy, set `--origin` to the public https address, and pass `--trusted-proxies` with the proxy's address or range, for example `--trusted-proxies 10.5.30.5/32`. Rate limiting and the audit trail key on the socket peer unless that peer is one of the listed proxies — only then do `CF-Connecting-IP` and `X-Forwarded-For` name the client (the rightmost entry a trusted proxy appended; a client-planted leftmost entry never wins, and a forged CDN header from any other peer is ignored). Without the list, every request's source address is the proxy itself, so sign-in and catalog rate limits would treat all users as one address. An entry that is not a valid IP or CIDR range is a usage error (exit code 1). The list only changes how the request source is read — cookie security still follows `--origin`'s scheme.
 
 ## Mail
 

@@ -97,11 +97,24 @@ export const TurnAttachmentSchema = z.union([
   }),
 ])
 export type TurnAttachment = z.infer<typeof TurnAttachmentSchema>
+/**
+ * 〔2026-12-30 补 · 安全审查, specs/turn R42 补 / specs/web R171〕turn input
+ * provenance: `user` (a typed user turn — the default when absent) or
+ * `notification` (a background-task completion wake started with no user
+ * input). Only the wake path writes `notification`; clients cannot send it
+ * (the HTTP body schema does not accept it), and the machine normalizes the
+ * absent field to `user` before publishing.
+ */
+export const TurnOrigins = ['user', 'notification'] as const
+export type TurnOrigin = (typeof TurnOrigins)[number]
+export const TurnOriginSchema = z.enum(TurnOrigins)
 /** `turn.started` user input: the user bubble is derived from it (§3.3). */
 export const TurnInputSchema = z.strictObject({
   text: z.string(),
   attachments: z.array(TurnAttachmentSchema).optional(),
   mentions: z.array(z.string()).optional(),
+  /** R42 补: provenance marker; absent reads as `user` (backwards compatible). */
+  origin: TurnOriginSchema.optional(),
 })
 export type TurnInput = z.infer<typeof TurnInputSchema>
 const MessageFields = { messageId: z.string(), part: PartSchema }

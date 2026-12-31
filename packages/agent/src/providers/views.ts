@@ -5,6 +5,7 @@ import type { Model, Provider, StorePort } from '@infinia/v2-protocol'
 import type { ModelCatalog } from '../context/index.js'
 
 import { ProviderError } from './errors.js'
+import { billingModeOf } from './billing.js'
 import { customModelViews } from './custom-models.js'
 import { effectiveKind, effectiveModelsOf } from './model-overrides.js'
 import { isCatalogDefaultContext } from './model-listing.js'
@@ -55,11 +56,18 @@ export function toModelViews(
     const known = catalog.find((limits) => limits.id === entry.id)
     const override = overrides?.[entry.id]
     const flagged = isCatalogDefaultContext(catalog, entry.id, entry.contextWindow)
+    // R29〔2026-12-26 补〕: the view's price is the override's saved price only
+    // — storage never persists one (the sync writes carry no price), so any
+    // stray stored key is dropped and an unpriced model keeps the key absent
+    // (never null, never 0, E70).
+    const { pricing: storedPricing, ...row } = entry
+    void storedPricing
     return {
-      ...entry,
+      ...row,
       providerId,
       enabled: override?.enabled !== false,
       kind: effectiveKind(catalog, entry.id, override),
+      ...(override?.pricing !== undefined ? { pricing: override.pricing } : {}),
       ...(known !== undefined ? { contextWindow: known.contextWindow } : {}),
       ...(flagged ? { contextWindowIsDefault: true } : {}),
     }
@@ -104,6 +112,11 @@ export async function providerViewOf(
     ...(record.baseUrl !== undefined ? { baseUrl: record.baseUrl } : {}),
     hasApiKey: secret !== null,
     headerNames: Object.keys(record.headers ?? {}),
+    // R29/R52〔2026-12-26 补〕: the view always carries the effective billing
+    // mode (absent storage reads as `free`, E69 legacy records); `currency`
+    // rides only when a value exists.
+    billingMode: billingModeOf(record),
+    ...(record.currency !== undefined ? { currency: record.currency } : {}),
     ...(record.models !== undefined ? { models: record.models } : {}),
     effectiveModels: effectiveModelsOf(catalog, record),
   }

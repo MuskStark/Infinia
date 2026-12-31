@@ -165,3 +165,29 @@ export function applySecurityPolicy(window: BrowserWindow, appUrl: string): void
 export async function loadAppUrl(window: BrowserWindow, url: string): Promise<void> {
   await window.loadURL(url).catch(() => {})
 }
+
+/** The desktop-shell settings group the close-to-tray decision reads. */
+export interface CloseToTrayGroup {
+  trayEnabled: boolean
+  trayOnClose: boolean
+}
+
+/**
+ * R6 〔2026-12-13 补〕: close-to-tray — the window hides instead of quitting
+ * while the tray is enabled and the user has trayOnClose on; a real quit path
+ * (`before-quit` sets the flag behind `isQuitting`) closes for real.
+ */
+export function attachCloseToTray(
+  window: BrowserWindow,
+  groupOf: () => CloseToTrayGroup,
+  isQuitting: () => boolean,
+): void {
+  window.on('close', (event) => {
+    if (isQuitting()) return
+    const group = groupOf()
+    if (group.trayEnabled && group.trayOnClose && !window.isDestroyed()) {
+      event.preventDefault()
+      window.hide()
+    }
+  })
+}

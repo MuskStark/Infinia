@@ -35,6 +35,11 @@ type WorkflowRouteDeps = NonNullable<RouteDeps['workflows']>
 /** The AI 搭建 stream seam (routes/workflow-assist.ts, card E5a). */
 type WorkflowAssistRouteDeps = NonNullable<RouteDeps['workflowAssist']>
 
+/** The production step-concurrency cap of one run (S-10 R31〔2026-12-29 补 · 安全审查〕). */
+const WORKFLOW_STEP_CONCURRENCY = 4
+/** The production live-run cap across the engine (S-10 R31〔2026-12-29 补 · 安全审查〕). */
+const WORKFLOW_MAX_LIVE_RUNS = 16
+
 /** The server layer's diagnostic entry: identical except `edge` is a string. */
 interface RouteDiagnostic {
   code: string
@@ -192,6 +197,12 @@ export function wireWorkflows(wiring: WorkflowWiring): WiredWorkflows {
     rules: () => projectRules,
     defaultSandbox: () => wiring.defaultSandboxRef.current,
     templates: WORKFLOW_TEMPLATE_CATALOG,
+    // S-10 R31〔2026-12-29 补 · 安全审查〕: the non-optional production
+    // resource bounds — 4 parallel steps per run and at most 16 live runs
+    // (executing or suspended) across the engine; a start past the live cap
+    // answers 429 `BUDGET_EXHAUSTED`.
+    concurrency: WORKFLOW_STEP_CONCURRENCY,
+    maxLiveRuns: WORKFLOW_MAX_LIVE_RUNS,
     // R20 run gate (E19): the same check the message entries consult.
     checkBudget: budgetCheck,
     // R26: the `llm` step model resolver (default-model chat, R11 leg 2).

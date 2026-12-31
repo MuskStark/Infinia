@@ -105,4 +105,54 @@ describe('FakeStorePort', () => {
     await store.deleteSession('s_1')
     await expect(store.listSessions()).resolves.toEqual(['s_2'])
   })
+
+  it('hands out distinct counter values to concurrent callers (2026-12-29 安全审查)', async () => {
+    const store = new FakeStorePort()
+    await expect(store.nextCounter('counters/ledger')).resolves.toBe(1)
+    await expect(store.nextCounter('counters/ledger')).resolves.toBe(2)
+    // Two concurrent callers never share a value.
+    const values = await Promise.all(
+      Array.from({ length: 8 }, () => store.nextCounter('counters/ledger')),
+    )
+    expect([...values].sort((a, b) => a - b)).toEqual([3, 4, 5, 6, 7, 8, 9, 10])
+    // Counters are independent per name.
+    await expect(store.nextCounter('counters/other')).resolves.toBe(1)
+  })
+
+  it('adopts the seed only for an absent counter (upgrade path)', async () => {
+    const store = new FakeStorePort()
+    let seedCalls = 0
+    const seed = (): number => {
+      seedCalls += 1
+      return 5
+    }
+    await expect(store.nextCounter('counters/legacy', seed)).resolves.toBe(6)
+    // An existing counter ignores the seed (the fallback is not evaluated).
+    await expect(store.nextCounter('counters/legacy', seed)).resolves.toBe(7)
+    expect(seedCalls).toBe(1)
+    // A number already stored at the counter key is adopted verbatim.
+    await store.set('counters/manual', 41)
+    await expect(store.nextCounter('counters/manual')).resolves.toBe(42)
+  })
+
+  it('hands the atomic insert to exactly one caller (2026-12-30 安全审查)', async () => {
+    const store = new FakeStorePort()
+    // A fresh key is created by this caller; the stored value is verbatim.
+    await expect(store.setIfAbsent('webhooks/event/wh_1/evt-1', { at: 't1' })).resolves.toBe(true)
+    await expect(store.get('webhooks/event/wh_1/evt-1')).resolves.toEqual({ at: 't1' })
+    // A second caller of the same key loses and never overwrites the value.
+    await expect(store.setIfAbsent('webhooks/event/wh_1/evt-1', { at: 't2' })).resolves.toBe(false)
+    await expect(store.get('webhooks/event/wh_1/evt-1')).resolves.toEqual({ at: 't1' })
+    // After a delete the key is claimable again.
+    await expect(store.delete('webhooks/event/wh_1/evt-1')).resolves.toBe(true)
+    await expect(store.setIfAbsent('webhooks/event/wh_1/evt-1', { at: 't3' })).resolves.toBe(true)
+    // Of two concurrent callers of one key, exactly one wins (the honest
+    // model of the SQLite ON CONFLICT DO NOTHING primitive).
+    const outcomes = await Promise.all([
+      store.setIfAbsent('webhooks/event/wh_1/evt-2', 1),
+      store.setIfAbsent('webhooks/event/wh_1/evt-2', 2),
+    ])
+    expect(outcomes.filter((won) => won)).toHaveLength(1)
+    await expect(store.get('webhooks/event/wh_1/evt-2')).resolves.toBe(1)
+  })
 })

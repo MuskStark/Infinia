@@ -25,7 +25,7 @@ describe('TurnMachine plain rounds (S-01 E1–E4, R3)', () => {
       sessionId: 's_1',
       turnId: 't_1',
       type: 'turn.started',
-      payload: { turnId: 't_1', input: { text: '帮我看看这个仓库的结构' } },
+      payload: { turnId: 't_1', input: { text: '帮我看看这个仓库的结构', origin: 'user' } },
     })
     expect(rig.machine.status).toBe('running')
     const outcome = await promise
@@ -53,6 +53,9 @@ describe('TurnMachine plain rounds (S-01 E1–E4, R3)', () => {
         text: '总结这份文档',
         attachments: [{ id: 'at_1', name: 'spec.md', mediaType: 'text/markdown' }],
         mentions: ['@file:README.md'],
+        // R42 补〔2026-12-30 · 安全审查〕: the machine normalizes the absent
+        // origin to `user` before publishing (only the wake writes notification).
+        origin: 'user',
       },
     })
   })
@@ -84,7 +87,7 @@ describe('TurnMachine plain rounds (S-01 E1–E4, R3)', () => {
         sessionId: 's_1',
         turnId: 't_1',
         type: 'turn.started',
-        payload: { turnId: 't_1', input: { text: '帮我看看这个仓库的结构' } },
+        payload: { turnId: 't_1', input: { text: '帮我看看这个仓库的结构', origin: 'user' } },
       },
       {
         ts: iso(T0 + 200),

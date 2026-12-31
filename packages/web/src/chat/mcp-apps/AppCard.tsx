@@ -95,6 +95,14 @@ export function AppCard(props: AppCardProps): ReactNode {
   const confirmRef = useRef<HTMLDivElement | null>(null)
   const hostedRef = useRef<ReturnType<typeof createAppBridge> | null>(null)
   const connectedRef = useRef(false)
+  /**
+   * 〔2026-12-29 补 · 安全审查〕(specs/mcp R26 补): whether the mounted srcdoc
+   * document has been confirmed by its `load` event. The bridge session
+   * belongs to that one document; the frame's new location is unreadable
+   * cross-origin, so the load events carry the signal — every load after the
+   * first means the frame left the mounted document, and the bridge must go.
+   */
+  const frameLoadedRef = useRef(false)
   const hostContextRef = useRef(hostContext)
   hostContextRef.current = hostContext
   /**
@@ -171,6 +179,30 @@ export function AppCard(props: AppCardProps): ReactNode {
       setPendingConfirm({ request, resolve })
     })
   }, [])
+
+  /**
+   * 〔2026-12-29 补 · 安全审查〕(specs/mcp R26 补): the iframe's `load` handler.
+   * The first load is the mounted srcdoc document itself; any later load means
+   * the app navigated itself away (the sandbox allows self-navigation and no
+   * CSP directive stops `location` assignment) or reloaded — the frame's
+   * document is no longer the one the host mounted, so the bridge session is
+   * torn down (the frame then stops receiving tool-input/tool-result, host
+   * context and every other host push) and the card shows the failure state.
+   * A retry re-reads the resource; it never re-runs the tool call (E20).
+   */
+  const handleFrameLoad = useCallback((): void => {
+    if (!frameLoadedRef.current) {
+      frameLoadedRef.current = true
+      return
+    }
+    if (hostedRef.current === null && !connectedRef.current) return // already torn down
+    log('error', 'the app frame loaded a document other than the mounted one; disconnecting it')
+    const hosted = hostedRef.current
+    hostedRef.current = null
+    connectedRef.current = false
+    if (hosted !== null) void hosted.dispose()
+    setPhase('error')
+  }, [log])
 
   const answerConfirm = (allowed: boolean): void => {
     setPendingConfirm((current) => {
@@ -285,6 +317,8 @@ export function AppCard(props: AppCardProps): ReactNode {
     )
     hostedRef.current = hosted
     connectedRef.current = false
+    // A fresh mount session starts a fresh load count (retry mounts a new frame).
+    frameLoadedRef.current = false
     setCalls([...hosted.calls])
     setMountHtml(injectCsp(resourceText, csp))
     return () => {
@@ -377,6 +411,7 @@ export function AppCard(props: AppCardProps): ReactNode {
       {renderIframe && mountHtml !== null ? (
         <iframe
           ref={connectIframe}
+          onLoad={handleFrameLoad}
           data-part="mcp-app-frame"
           title={appNameOf(resourceUri)}
           sandbox="allow-scripts allow-forms"

@@ -145,7 +145,10 @@ describe('trimPortsFor — the project rules file is not writable through the to
       await ports.fs.writeFile(ROOT, 'granted.json', RULE)
       await ports.fs.writeFile(ROOT, FILE, RULE)
       const trimmed = trimPortsFor(ports, sandbox).fs
-      for (const path of [FILE, `./${FILE}`, `.infinia/../${FILE}`, `${FILE}.tmp`]) {
+      // The case variants matter on a case-insensitive volume (the desktop's
+      // default): the entry they create is the one the loader reads.
+      const VARIANT = '.INFINIA/PERMISSIONS.JSON'
+      for (const path of [FILE, `./${FILE}`, `.infinia/../${FILE}`, `${FILE}.tmp`, VARIANT, `${VARIANT}.tmp`]) {
         expect(await denyOf(trimmed.writeFile(ROOT, path, RULE)), `writeFile ${path}`).toBe('PERMISSION_DENIED')
         expect(await denyOf(trimmed.writeBytes(ROOT, path, new Uint8Array(4))), `writeBytes ${path}`).toBe('PERMISSION_DENIED')
       }
@@ -154,6 +157,13 @@ describe('trimPortsFor — the project rules file is not writable through the to
       expect(await denyOf(trimmed.remove(ROOT, FILE))).toBe('PERMISSION_DENIED')
     })
   }
+
+  it('refuses the case variant on a fresh root, before the file exists', async () => {
+    const ports = makePorts()
+    const fs = trimPortsFor(ports, 'workspace-write').fs
+    expect(await denyOf(fs.writeFile(ROOT, '.INFINIA/PERMISSIONS.JSON', RULE))).toBe('PERMISSION_DENIED')
+    await expect(fs.readFile(ROOT, '.infinia/permissions.json')).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
 
   it('keeps the rest of the Infinia directory and the file readable', async () => {
     const ports = makePorts()

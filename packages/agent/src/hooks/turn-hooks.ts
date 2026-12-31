@@ -3,7 +3,7 @@ import type { ChatMessage, Logger } from '@infinia/v2-protocol'
 import type { HookEventOutcome, HookInputBase } from './aggregate.js'
 import { lifecycleHooks, runEventHooks } from './aggregate.js'
 import type { HooksRuntime } from './port.js'
-import { buildUserMessage } from '../turn/input-expansion.js'
+import { buildUserMessage, withTurnOrigin } from '../turn/input-expansion.js'
 import type { AttachmentLoader } from '../turn/input-expansion.js'
 import type { TurnInput } from '@infinia/v2-protocol'
 
@@ -82,7 +82,9 @@ export function appendGatedUserMessage(deps: GatedUserMessageDeps): Promise<Turn
   if (hooks === undefined || lifecycleHooks(hooks.definitions, 'UserPromptSubmit', deps.input.text).length === 0) {
     const loader = deps.loader
     if (loader === undefined) {
-      deps.history.push({ role: 'user', content: [{ type: 'text', text: deps.input.text }] })
+      // 〔2026-12-30 补 · 安全审查〕the wake turn's message carries the
+      // origin marker (R42 补); a user turn's stays byte-identical.
+      deps.history.push(withTurnOrigin({ role: 'user', content: [{ type: 'text', text: deps.input.text }] }, deps.input))
       return null
     }
     return buildUserMessage(deps.input, loader, deps.mentionMaxBytes, deps.sessionId).then((message) => {

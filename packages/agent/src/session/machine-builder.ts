@@ -8,6 +8,7 @@ import { TODO_STORE_KEY_PREFIX, todoUpdatedAtOf } from '../tools/system/index.js
 
 import { historyFromState } from './history.js'
 import { resolveTurnModel } from './context-policy.js'
+import { withEconomyPromptLine } from './economy-prompt.js'
 import { resolveTools } from './session-wiring.js'
 import type { OutboxEntry, SessionRuntime, SessionServiceOptions } from './session-wiring.js'
 
@@ -97,6 +98,7 @@ export function buildTurnMachine(
         }),
     // R41〔2026-12-04 补〕: the folded mode is the prompt snapshot's variant.
     sessionMode: () => runtime.state.mode,
+    sessionEconomy: () => runtime.state.economy,
     logger: runtime.logger,
     tools: resolveTools(options, state.id),
     // C28: the turn-level hook runtime + its spawn cwd (specs/hooks R12/R13).
@@ -116,7 +118,10 @@ export function buildTurnMachine(
             turnCount: () => Object.keys(state.turnStartedAt).length,
             log: runtime.logger,
           }, () =>
-            withPlanModePromptLine(() => options.systemPrompt!(state.id) ?? null, () => runtime.state.mode),
+            withEconomyPromptLine(
+              () => withPlanModePromptLine(() => options.systemPrompt!(state.id) ?? null, () => runtime.state.mode),
+              () => runtime.state.economy,
+            ),
           ),
         }),
     // S-01 R34 (宿主接线收尾): the compaction recovery-context provider.

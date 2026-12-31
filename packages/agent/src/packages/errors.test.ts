@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { PACKAGE_ERROR_CODES, PackageError } from './errors.js'
 
 /**
- * The error surface of specs/packages「接口」: one class, five stable codes,
- * plus the `PACKAGE_INVALID` reason and the offending entry path.
+ * The error surface of specs/packages「接口」: one class, the stable codes of
+ * the spec (five plus the R12 `PACKAGE_INSTALL_INCOMPLETE`〔2026-12-30 补 ·
+ * 安全审查〕), plus the `PACKAGE_INVALID` reason and the offending entry path.
  */
 
 describe('PackageError', () => {
@@ -20,13 +21,20 @@ describe('PackageError', () => {
     expect(withPath.path).toBe('a.sh')
   })
 
-  it('exposes exactly the five codes of the spec, in order', () => {
+  it('carries a cause for errors wrapping an fs failure', () => {
+    const cause = new Error('remove refused')
+    const error = new PackageError('PACKAGE_INSTALL_INCOMPLETE', 'partial state', undefined, undefined, { cause })
+    expect(error.cause).toBe(cause)
+  })
+
+  it('exposes exactly the codes of the spec, in order', () => {
     expect(PACKAGE_ERROR_CODES).toEqual([
       'PACKAGE_INVALID',
       'PACKAGE_INTEGRITY_FAILED',
       'PACKAGE_VERSION_CONFLICT',
       'PACKAGE_DEV_CONFLICT',
       'PACKAGE_NOT_FOUND',
+      'PACKAGE_INSTALL_INCOMPLETE',
     ])
   })
 })

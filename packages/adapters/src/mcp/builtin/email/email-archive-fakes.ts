@@ -173,6 +173,19 @@ export class FakeArchiveFs implements FsPort {
     this.files.set(this.key(root, toRel), bytes)
   }
 
+  /** Exclusive hard-link publish (specs/qrsync R7): never replaces `to`. */
+  async link(root: string, from: string, to: string): Promise<void> {
+    const fromRel = this.resolve(root, from)
+    const toRel = this.resolve(root, to)
+    const bytes = this.files.get(this.key(root, fromRel))
+    if (bytes === undefined) throw new FakeArchiveFsError('NOT_FOUND', `'${from}' does not exist`)
+    if (this.files.has(this.key(root, toRel))) {
+      throw new FakeArchiveFsError('ALREADY_EXISTS', `'${to}' already exists`)
+    }
+    this.calls.push(`link ${fromRel} -> ${toRel}`)
+    this.files.set(this.key(root, toRel), bytes)
+  }
+
   async remove(root: string, path: string): Promise<void> {
     const rel = this.resolve(root, path)
     const key = this.key(root, rel)

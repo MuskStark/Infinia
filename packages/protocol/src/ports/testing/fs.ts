@@ -48,7 +48,9 @@ function bytesOf(file: FileEntry): Uint8Array {
  * collapse, stored symlinks are expanded (with a hop limit), and any
  * resolution that escapes `root` throws `PATH_OUTSIDE_ROOT`. `rename` moves
  * files, symlinks or whole directories within the root and replaces an
- * existing target wholesale (rename(2) semantics). Files carry an `mtimeMs`
+ * existing target wholesale (rename(2) semantics); `link` publishes a file
+ * under a new name exclusively (link(2) semantics, `ALREADY_EXISTS` when the
+ * name exists). Files carry an `mtimeMs`
  * that advances on every seed or write, so the workspace snapshot comparison
  * (S-15 R32〔2026-12-03 补〕) can tell rewrites apart in tests.
  */
@@ -257,6 +259,30 @@ export class FakeFsPort implements FsPort {
         this.symlinks.delete(from)
       }
     }
+  }
+
+  async link(root: string, from: string, to: string): Promise<void> {
+    const src = this.resolve(root, from)
+    const dst = this.resolve(root, to)
+    if (src === '.' || dst === '.') {
+      throw new PortError('IS_DIRECTORY', 'cannot link to or from the root itself')
+    }
+    const sourceKey = this.key(root, src)
+    const file = this.files.get(sourceKey)
+    if (file === undefined) {
+      if (this.dirs.has(sourceKey) || this.symlinks.has(sourceKey)) {
+        throw new PortError('IS_DIRECTORY', `'${from}' is not a regular file`)
+      }
+      throw new PortError('NOT_FOUND', `'${from}' does not exist in root '${root}'`)
+    }
+    const targetKey = this.key(root, dst)
+    if (this.files.has(targetKey) || this.dirs.has(targetKey) || this.symlinks.has(targetKey)) {
+      // Exclusive create: link(2) never replaces an existing name (specs/qrsync R7).
+      throw new PortError('ALREADY_EXISTS', `'${to}' already exists in root '${root}'`)
+    }
+    // The copy shares the entry object, exactly as a hard link shares the
+    // inode; the source name stays in place until removed.
+    this.files.set(targetKey, file)
   }
 
   async remove(root: string, path: string): Promise<void> {

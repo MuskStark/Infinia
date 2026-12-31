@@ -195,3 +195,56 @@ describe('AppCard failure paths (E20/E28)', () => {
     }
   })
 })
+
+describe('AppCard self-navigation teardown (specs/mcp R26 补 〔2026-12-29 补 · 安全审查〕)', () => {
+  it('a load after the mounted document tears the bridge down and ends every host push', async () => {
+    const api = fakeApi()
+    const ApiHarness = harnessWith(api)
+    const { container } = render(
+      <ApiHarness>
+        <AppCard serverId="m1" resourceUri="ui://x/wizard" callId="c_10" autoOpen input={{ path: 'w.xlsx' }} result={{ sheets: [] }} />
+      </ApiHarness>,
+    )
+    await tick()
+    const iframe = await waitFor(() => iframeOf(container))
+    // jsdom fires no load for a srcdoc frame: the first one is the mounted
+    // document itself (the load the bridge lives on).
+    fireEvent.load(iframe)
+    const win = iframe.contentWindow
+    const postSpy = vi.spyOn(win as Window, 'postMessage')
+    await postFromFrame(win, { jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} })
+    await waitFor(() => expect(container.querySelector('[data-part="mcp-app-card"]')?.getAttribute('data-state')).toBe('ready'))
+    expect(postSpy.mock.calls.map((call) => (call[0] as { method?: string }).method)).toContain('ui/notifications/tool-input')
+    // The app navigated itself away or reloaded: the next load disconnects it.
+    fireEvent.load(iframe)
+    await waitFor(() => expect(container.querySelector('[data-part="mcp-app-card"]')?.getAttribute('data-state')).toBe('error'))
+    expect(container.querySelector('[data-part="mcp-app-frame"]')).toBeNull()
+    // Even a replayed handshake from the now-foreign document gets no data back.
+    const callsBefore = postSpy.mock.calls.length
+    await postFromFrame(win, { jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} })
+    await actFlush()
+    const replayed = postSpy.mock.calls.slice(callsBefore).map((call) => (call[0] as { method?: string }).method)
+    expect(replayed).not.toContain('ui/notifications/tool-input')
+    expect(replayed).not.toContain('ui/notifications/tool-result')
+    // The failure state offers the retry of E20/E28: the resource is re-read,
+    // the tool call never re-runs.
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    await waitFor(() => expect(api.mcp.readResource).toHaveBeenCalledTimes(2))
+    expect(api.mcp.callToolFromApp).not.toHaveBeenCalled()
+  })
+
+  it('the first load event alone never disconnects a healthy handshake', async () => {
+    const ApiHarness = harnessWith(null)
+    const { container } = render(
+      <ApiHarness>
+        <AppCard serverId="m1" resourceUri="ui://x/wizard" callId="c_11" autoOpen input={{ path: 'w.xlsx' }} />
+      </ApiHarness>,
+    )
+    await tick()
+    const iframe = await waitFor(() => iframeOf(container))
+    fireEvent.load(iframe)
+    await postFromFrame(iframe.contentWindow, { jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} })
+    await waitFor(() => expect(container.querySelector('[data-part="mcp-app-card"]')?.getAttribute('data-state')).toBe('ready'))
+    expect(container.querySelector('[data-part="mcp-app-frame"]')).not.toBeNull()
+  })
+})

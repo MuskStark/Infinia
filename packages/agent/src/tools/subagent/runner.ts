@@ -1,4 +1,4 @@
-import type { Effect } from '@infinia/v2-protocol'
+import type { CostAmount, Effect } from '@infinia/v2-protocol'
 
 import type { UsageSnapshot } from '../../context/usage.js'
 
@@ -47,9 +47,12 @@ export interface SubagentRunInput {
  * when the parent pinned one (the child inherits it); the `task` tool rides
  * it onto `ToolContext.reportUsage` so a run's `run.usage` frames keep the
  * per-model attribution. Absent when the parent follows the default.
+ * 〔2026-12-26 · R17〕`modelId` is now the child's EFFECTIVE model (its own
+ * pin, else the service default) and `cost` is that model's price of the
+ * child turn — `null` when the model has no price.
  */
 export type SubagentRunResult =
-  | { ok: true; text: string; sessionId: string; usage: UsageSnapshot; modelId?: string }
+  | { ok: true; text: string; sessionId: string; usage: UsageSnapshot; modelId?: string; cost?: CostAmount | null }
   | { ok: false; code: string; message: string }
 
 /** The injected port (SPEC.md §接口): a catalog view plus the run seam. */

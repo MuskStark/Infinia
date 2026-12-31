@@ -143,16 +143,22 @@ describe('ProviderService.syncModels with a selection (S-15 R49/E53)', () => {
     const { service, store, factory } = providerWorld(fakeFactory({ catalog: CATALOG, listings: UPSTREAM }))
     await createProvider(service)
     await store.set(modelsKey('p_1'), STORED)
-    await service.update('p_1', { models: { 'm-a': { enabled: false, reasoning: true } } })
+    // R29〔2026-12-26 补〕: the pricing override is preserved like every other
+    // override field, and the kept view carries it.
+    await service.update('p_1', { models: { 'm-a': { enabled: false, reasoning: true, pricing: { input: 0.5, output: 1.5 } } } })
     const page = await service.syncModels('p_1', { add: ['m-c'], keep: ['m-a'] })
     expect(page.items.map((model) => model.id)).toEqual(['m-a', 'm-b', 'm-c'])
     // The kept entry is the stored one, verbatim.
-    expect(page.items.find((model) => model.id === 'm-a')).toMatchObject({ contextWindow: 8192, enabled: false })
+    expect(page.items.find((model) => model.id === 'm-a')).toMatchObject({
+      contextWindow: 8192,
+      enabled: false,
+      pricing: { input: 0.5, output: 1.5 },
+    })
     const kept = (await store.get(modelsKey('p_1'))) as StoredModel[]
     expect(kept.find((entry) => entry.id === 'm-a')).toEqual(STORED[0])
     // The override survives (preserved unless unkept), the source is upstream.
     const record = (await store.get('providers/item/p_1')) as { models?: Record<string, ModelOverride> }
-    expect(record.models?.['m-a']).toEqual({ enabled: false, reasoning: true })
+    expect(record.models?.['m-a']).toEqual({ enabled: false, reasoning: true, pricing: { input: 0.5, output: 1.5 } })
     await expect(service.models('p_1')).resolves.toMatchObject({ items: page.items })
   })
 
@@ -205,15 +211,17 @@ describe('ProviderService.syncModels with a selection (S-15 R49/E53)', () => {
     const { service, store } = providerWorld(fakeFactory({ catalog: CATALOG, listings: UPSTREAM }))
     await createProvider(service)
     await store.set(modelsKey('p_1'), STORED)
-    await service.update('p_1', { models: { 'm-a': { enabled: false } } })
+    await service.update('p_1', { models: { 'm-a': { enabled: false, pricing: { input: 2, output: 8 } } } })
     const page = await service.syncModels('p_1')
     // R28〔2026-12-05 补, card C12〕: the wholesale replace drops m-a from the
     // synced list but leaves its override entry alone — so m-a re-appears at
     // the end of the response as a custom:true view (override-only id).
     expect(page.items.map((model) => model.id)).toEqual(['m-b', 'm-c', 'm-d', 'm-a'])
     expect(page.items.find((model) => model.id === 'm-a')?.custom).toBe(true)
+    // R29〔2026-12-26 补〕: the surviving override's pricing rides the view.
+    expect(page.items.find((model) => model.id === 'm-a')?.pricing).toEqual({ input: 2, output: 8 })
     const record = (await store.get('providers/item/p_1')) as { models?: Record<string, ModelOverride> }
-    expect(record.models?.['m-a']).toEqual({ enabled: false })
+    expect(record.models?.['m-a']).toEqual({ enabled: false, pricing: { input: 2, output: 8 } })
     await expect(service.models('p_1')).resolves.toMatchObject({ items: page.items })
   })
 })

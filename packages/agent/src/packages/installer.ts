@@ -2,11 +2,15 @@
  * The atomic package installer (specs/packages R8–R18, card R10.2, revised
  * 〔2026-12-12 · 复核〕): inspect → verify → development check → ledger check →
  * stage → swap → replace/remove MCP records → ledger → event, with the R12
- * rollback restoring every touched record byte-for-byte. Disk work goes
- * through the injected `FsPort` rooted at `dataDir`; MCP records through the
- * narrow {@link InstallerMcp} seam; the ledger lives under `store/ledger`.
- * `install`/`uninstall` are read-modify-write cycles, so they serialize on an
- * internal promise chain.
+ * rollback all-or-nothing 〔2026-12-29 补 · 安全审查〕: records are restored
+ * byte-for-byte only when the file steps rolled back too, and 〔2026-12-30 补 ·
+ * 安全审查〕 a rollback that cannot revert the bytes surfaces
+ * `PACKAGE_INSTALL_INCOMPLETE` and persists a failure marker that startup
+ * cleanup reports while protecting the only copy of the old version. Disk
+ * work goes through the injected `FsPort` rooted at `dataDir`; MCP records
+ * through the narrow {@link InstallerMcp} seam; the ledger lives under
+ * `store/ledger`. `install`/`uninstall` are read-modify-write cycles, so they
+ * serialize on an internal promise chain.
  */
 import { unzipSync } from 'fflate'
 import type {
@@ -24,9 +28,17 @@ import type {
 
 import type { StoredMcpServer } from '../mcp/service.js'
 import { PackageError } from './errors.js'
+import {
+  clearFailedInstall,
+  incompleteInstallError,
+  readFailedInstalls,
+  recordFailedInstall,
+  type FailedInstallState,
+} from './install-failure.js'
 import { readLedger, writeLedger } from './ledger.js'
 import { packageSkillId } from './ids.js'
-import { inspectIpk } from './ipk.js'
+import { inspectIpkValidated } from './ipk.js'
+import { assertValidatedExtraction, captureInflater, type ZipDirectoryEntry } from './zip-directory.js'
 
 const PACKAGES_DIR = 'packages'
 const STAGING_PREFIX = '.staging-'
@@ -140,7 +152,10 @@ export class PackageInstaller {
 
   /** R12/R18: verify first, mutate atomically, roll back and rethrow on failure. */
   private async installOnce(input: PackageInstallInput): Promise<InstalledRecord> {
-    const inspection = await inspectIpk(input.bytes, { sha256: this.sha256 })
+    // The validated central directory rides along so staging inflates exactly
+    // the entries — names and bytes — the inspection read (R2, 〔2026-12-29
+    // 补 · 安全审查〕 and 〔2026-12-30 补 · 安全审查〕).
+    const { inspection, entries } = await inspectIpkValidated(input.bytes, { sha256: this.sha256 })
     this.verifyExpect(input.expect, inspection)
     const id = inspection.manifest.id
     if ((await this.devPackageIds()).includes(id)) {
@@ -169,7 +184,7 @@ export class PackageInstaller {
       state.mcpBefore.set(serverId, await this.mcp.storedOf(serverId))
     }
     try {
-      await this.writeStaging(state.stagingDir, input.bytes, inspection.manifest)
+      await this.writeStaging(state.stagingDir, input.bytes, inspection.manifest, entries)
       state.staged = true
       // rename's target-exists semantics differ per platform: park the old
       // directory at a fresh .old- name instead of overwriting (R12).
@@ -187,6 +202,9 @@ export class PackageInstaller {
         packages: [...ledger.packages.filter((entry) => entry.packageId !== id), record],
       })
       if (state.oldSaved) await this.removeBestEffort(state.oldDir, id)
+      // A resolved install clears any failed-install marker left by an
+      // earlier broken update (R12, 〔2026-12-30 补 · 安全审查〕).
+      await this.clearFailureBestEffort(id)
       this.emit(previous === undefined ? 'installed' : 'updated', id, inspection.manifest.version)
       return record
     } catch (error) {
@@ -212,6 +230,7 @@ export class PackageInstaller {
       version: 1,
       packages: ledger.packages.filter((entry) => entry.packageId !== packageId),
     })
+    await this.clearFailureBestEffort(packageId)
     this.emit('uninstalled', packageId, null)
   }
 
@@ -221,12 +240,36 @@ export class PackageInstaller {
     return ledger.packages.map((record) => ({ ...record, servers: [...record.servers], skills: [...record.skills] }))
   }
 
-  /** R12's startup step: drop leftover `.staging-*` and `.old-*` directories. */
+  /**
+   * R12's startup step: report failed installs 〔2026-12-30 补 · 安全审查〕,
+   * then drop leftover `.staging-*` and `.old-*` directories — except an
+   * `.old-*` a failed-install marker names: it holds the only copy of the old
+   * version and must not be deleted silently.
+   */
   async cleanupLeftovers(): Promise<void> {
     if ((await this.fs.stat(this.dataDir, PACKAGES_DIR)) === null) return
-    const entries = await this.fs.listDir(this.dataDir, PACKAGES_DIR)
-    for (const entry of entries) {
-      if (!entry.name.startsWith(STAGING_PREFIX) && !entry.name.startsWith(OLD_PREFIX)) continue
+    const { states, unparsable } = await readFailedInstalls(this.fs, this.dataDir)
+    for (const [packageId, failure] of states) {
+      const old = failure.oldDir === null ? '' : `, the previous version survives only at '${failure.oldDir}'`
+      this.logger.error(
+        `package install of '${packageId}' is in a failed, partially completed state and needs attention: install directory '${failure.installDir}'${old}; failed step '${failure.step}' at ${failure.at}`,
+        { packageId },
+      )
+    }
+    for (const name of unparsable) {
+      this.logger.error(
+        `failed-install marker '${name}' under '${PACKAGES_DIR}' does not parse; resolve the failed install by hand and delete the marker`,
+        { marker: name },
+      )
+    }
+    const protectedOldDirs = new Set([...states.values()].flatMap((state) => (state.oldDir !== null ? [state.oldDir] : [])))
+    for (const entry of await this.fs.listDir(this.dataDir, PACKAGES_DIR)) {
+      if (entry.name.startsWith(STAGING_PREFIX)) {
+        await this.fs.remove(this.dataDir, `${PACKAGES_DIR}/${entry.name}`)
+        continue
+      }
+      if (!entry.name.startsWith(OLD_PREFIX)) continue
+      if (protectedOldDirs.has(`${PACKAGES_DIR}/${entry.name}`)) continue
       await this.fs.remove(this.dataDir, `${PACKAGES_DIR}/${entry.name}`)
     }
   }
@@ -242,8 +285,17 @@ export class PackageInstaller {
   }
 
   /** R8: writes the referenced entries only, into the staging directory. */
-  private async writeStaging(stagingDir: string, bytes: Uint8Array, manifest: PluginManifest): Promise<void> {
-    const parts = unzipSync(bytes, { filter: (file) => this.isWantedEntry(file.name, manifest) })
+  private async writeStaging(stagingDir: string, bytes: Uint8Array, manifest: PluginManifest, validated: ReadonlyMap<string, ZipDirectoryEntry>): Promise<void> {
+    const wanted = (name: string): boolean => this.isWantedEntry(name, manifest)
+    const bound = captureInflater(validated, wanted)
+    const parts = unzipSync(bytes, { filter: bound.filter })
+    // Before a single byte lands: the inflater must not have read a second
+    // central directory the inspection never validated (R2, 〔2026-12-29 补 ·
+    // 安全审查〕) — otherwise a hidden `skills/x/../../…` entry would be
+    // written outside `packages/<id>`. Nor may it hand out same-name entries
+    // with other bytes than the validated directory records (R2, 〔2026-12-30
+    // 补 · 安全审查〕); `captureInflater` already refused those in-flight.
+    assertValidatedExtraction(parts, validated, wanted, bound.infos)
     for (const [name, content] of Object.entries(parts)) {
       await this.fs.writeBytes(this.dataDir, `${stagingDir}/${this.stagedPath(name, manifest)}`, content)
     }
@@ -259,14 +311,22 @@ export class PackageInstaller {
 
   /** Skill directories land at `skills/<runtime skill id>/` regardless of their archive path (R8). */
   private stagedPath(name: string, manifest: PluginManifest): string {
+    let staged = name
     for (const skill of manifest.skills ?? []) {
       const prefix = `${skill.path}/`
       if (!name.startsWith(prefix)) continue
       const segments = skill.path.split('/').filter((segment) => segment !== '')
       const id = packageSkillId(manifest.id, segments[segments.length - 1] ?? '')
-      return `skills/${id}/${name.slice(prefix.length)}`
+      staged = `skills/${id}/${name.slice(prefix.length)}`
+      break
     }
-    return name
+    // Defence in depth (R8, 〔2026-12-29 补 · 安全审查〕): even if an entry name
+    // slipped past the central-directory grammar, a staged path never carries
+    // a parent-directory segment.
+    if (staged.split('/').some((segment) => segment === '..')) {
+      throw new PackageError('PACKAGE_INVALID', `entry '${name}' escapes the package directory`, 'PATH_ESCAPE', name)
+    }
+    return staged
   }
 
   /**
@@ -317,15 +377,35 @@ export class PackageInstaller {
     }
   }
 
-  /** R12: drop the new bytes, restore the parked old directory, undo every MCP change. */
+  /**
+   * R12: drop the new bytes, restore the parked old directory, undo every MCP
+   * change. All-or-nothing (〔2026-12-29 补 · 安全审查〕): the records may only
+   * be restored once the bytes rolled back too — old records point into
+   * `packages/<id>`, so restoring them over surviving new bytes would run new
+   * code under the old ledger. When a file step fails, the records stay as
+   * the failed install wrote them (consistent with the bytes on disk; the
+   * ledger is never written on the failure path), the error is a coded
+   * `PACKAGE_INSTALL_INCOMPLETE`, and the state is persisted as a marker so
+   * the next boot's `cleanupLeftovers` reports it and does not silently
+   * delete the only copy of the old version (〔2026-12-30 补 · 安全审查〕).
+   */
   private async rollback(state: InstallState, packageId: string): Promise<void> {
-    if (state.swapped) await this.removeBestEffort(state.installDir, packageId)
-    else if (state.staged) await this.removeBestEffort(state.stagingDir, packageId)
+    if (state.swapped) {
+      try {
+        await this.fs.remove(this.dataDir, state.installDir)
+      } catch (error) {
+        this.warn('package rollback could not remove the new install directory', packageId, error)
+        throw await this.recordIncompleteness(state, packageId, 'remove-new', error)
+      }
+    } else if (state.staged) {
+      await this.removeBestEffort(state.stagingDir, packageId)
+    }
     if (state.oldSaved) {
       try {
         await this.fs.rename(this.dataDir, state.oldDir, state.installDir)
       } catch (error) {
         this.warn('package rollback could not restore the old directory', packageId, error)
+        throw await this.recordIncompleteness(state, packageId, 'restore-old', error)
       }
     }
     // Byte-exact record restore: a snapshot record is re-upserted, an id
@@ -337,6 +417,35 @@ export class PackageInstaller {
       } catch (error) {
         this.warn('package rollback could not restore the MCP record', packageId, error)
       }
+    }
+  }
+
+  /**
+   * Persists the failed/partial state (best effort — the fs may be the very
+   * thing that is failing) and returns the coded error naming the leftovers.
+   */
+  private async recordIncompleteness(state: InstallState, packageId: string, step: FailedInstallState['step'], cause: unknown): Promise<Error> {
+    const failure: FailedInstallState = {
+      packageId,
+      installDir: state.installDir,
+      oldDir: state.oldSaved ? state.oldDir : null,
+      step,
+      at: new Date(this.clock.now()).toISOString(),
+    }
+    try {
+      await recordFailedInstall(this.fs, this.dataDir, failure)
+    } catch (markerError) {
+      this.warn('package failed-install marker could not be written', packageId, markerError)
+    }
+    return incompleteInstallError(failure, cause)
+  }
+
+  /** A resolved install or uninstall clears the package's failure marker. */
+  private async clearFailureBestEffort(packageId: string): Promise<void> {
+    try {
+      await clearFailedInstall(this.fs, this.dataDir, packageId)
+    } catch (error) {
+      this.warn('package failed-install marker could not be cleared', packageId, error)
     }
   }
 

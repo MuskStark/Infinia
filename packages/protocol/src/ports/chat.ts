@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 import { ReasoningEfforts } from '../http/session.js'
 import { JsonValueSchema } from '../http/workflow.js'
-import { UsageSchema } from '../events.js'
+import { TurnOriginSchema, UsageSchema } from '../events.js'
 
 /**
  * Provider-facing chat port (plan §3.8): `adapters/src/chat/` maps this
@@ -75,6 +75,13 @@ export const ChatMessageSchema = z.discriminatedUnion('role', [
   z.strictObject({
     role: z.literal('user'),
     content: z.array(z.union([TextPartSchema, ImagePartSchema])).min(1),
+    /**
+     * 〔2026-12-30 补 · 安全审查, specs/turn R42 补〕provenance marker copied
+     * from the turn input; present only when the turn began with no user
+     * input (`notification`). Request assembly strips it — providers never
+     * receive it (the field-by-field adapter mapping cannot carry it either).
+     */
+    origin: TurnOriginSchema.optional(),
   }),
   z.strictObject({
     role: z.literal('assistant'),

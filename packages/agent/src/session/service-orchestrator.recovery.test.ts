@@ -149,7 +149,8 @@ describe('SessionService edit-and-resend (S-01 R20/R21, E15–E17)', () => {
       sessionId: 's_1',
       turnId: 't_4',
       type: 'turn.started',
-      payload: { turnId: 't_4', input: { text: '新问题' } },
+      // R42 补〔2026-12-30 · 安全审查〕: the edit-resend input normalizes to origin user.
+      payload: { turnId: 't_4', input: { text: '新问题', origin: 'user' } },
     })
     const timeline = rig.service.get('s_1').timeline
     expect(timeline.filter((entry) => entry.kind === 'user')).toEqual([

@@ -326,10 +326,22 @@ export function parseDataSettings(stored: unknown): DataSettings {
 export const ModelRolesSchema = z.strictObject({
   quickModelId: z.string().min(1).nullable(),
   translateModelId: z.string().min(1).nullable(),
+  /**
+   * specs/settings R44〔2026-12-26 补〕: the model `task` child sessions use
+   * when the parent session follows (`subagentModel: null`); `null` = the
+   * child uses the parent session's own model (specs/subagents R16).
+   */
+  subagentModelId: z.string().min(1).nullable(),
+  /**
+   * specs/economy R10 (specs/settings R45): whether economy mode's
+   * automatic model choice may pick local (loopback) models; default
+   * `false`.
+   */
+  economyLocalModels: z.boolean(),
 })
 export type ModelRoles = z.infer<typeof ModelRolesSchema>
 
-export const DEFAULT_MODEL_ROLES: ModelRoles = { quickModelId: null, translateModelId: null }
+export const DEFAULT_MODEL_ROLES: ModelRoles = { quickModelId: null, translateModelId: null, subagentModelId: null, economyLocalModels: false }
 
 /** The stored `ext.models` group as the composition root reads it. */
 export function parseModelRoles(stored: unknown): ModelRoles {

@@ -11,7 +11,7 @@ import type {
   ToolSchemaInfo,
 } from './model.js'
 import { workflowDiagnostic } from './diagnostics.js'
-import { analyzeGraph, validateWorkflow } from './validate.js'
+import { analyzeGraph } from './validate.js'
 
 /**
  * Workflow compiler (S-10 §编译, card R2.8a): turns a validated graph into
@@ -32,17 +32,19 @@ function nodeKind(node: { data: Record<string, unknown> }): string {
 }
 
 export function compileWorkflow(graph: unknown, tools?: readonly ToolSchemaInfo[]): CompileResult {
-  const { errors } = validateWorkflow(graph, tools)
-  if (errors.length > 0) return { ok: false, errors }
+  // S-10 R30〔2026-12-29 补 · 安全审查〕: the analysis runs exactly once per
+  // compile — validation and planning share the same `analyzeGraph` product
+  // instead of walking the graph twice.
+  const analysis = analyzeGraph(graph, tools)
+  if (analysis.errors.length > 0) return { ok: false, errors: analysis.errors }
   const raw = readRawGraph(graph)
   if (raw === null) {
-    // Unreachable in practice: validateWorkflow already reported NO_START.
+    // Unreachable in practice: analyzeGraph already reported NO_START.
     return {
       ok: false,
       errors: [workflowDiagnostic('NO_START', 'graph is not a readable {nodes, edges} object')],
     }
   }
-  const analysis = analyzeGraph(graph, tools)
 
   const stepNodes = analysis.nodes.filter((n) => isStepKind(nodeKind(n)))
   const stepIds = new Set(stepNodes.map((n) => n.id))

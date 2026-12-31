@@ -121,6 +121,20 @@ export interface FsPort {
   rename(root: string, from: string, to: string): Promise<void>
 
   /**
+   * Publish `from` at `to` with an exclusive create — link(2) semantics: the
+   * hard link is created only when `to` does not exist yet; an existing `to`
+   * (any kind, a symbolic link included) is never traversed or replaced and
+   * rejects with `'ALREADY_EXISTS'`. This is the primitive for the
+   * write-temp-then-publish pattern whose concurrent writers must not
+   * overwrite one another (specs/qrsync R7〔2026-12-29 补 · 安全审查〕,
+   * where a `rename` publish let the later commit replace the earlier
+   * received file). Both paths follow the common path contract above; a
+   * missing endpoint rejects with `'NOT_FOUND'`. The new name shares the
+   * content of `from`, which stays in place until removed.
+   */
+  link(root: string, from: string, to: string): Promise<void>
+
+  /**
    * Delete a file or a whole directory tree within `root` (S-15 R35: the
    * revert of a tool-created file removes it). A missing path rejects with
    * `'NOT_FOUND'`; deleting the root itself rejects with `'IS_DIRECTORY'`;

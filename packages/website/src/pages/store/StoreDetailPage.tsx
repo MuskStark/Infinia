@@ -64,7 +64,7 @@ function PackageIdChip({ id }: { id: string }) {
 
 function DetailSkeleton() {
   return (
-    <div className="site-container pt-[72px]">
+    <div className="site-container">
       <div className="mt-8 flex items-center gap-4">
         <Skeleton className="h-16 w-16 rounded-2xl" />
         <div className="flex-1">
@@ -124,7 +124,7 @@ export function StoreDetailPage({ id }: { id: string }) {
   if (remote.status === 'failed') {
     if (hasStatus(remote.error, 404)) {
       return (
-        <div className="site-container pt-[72px]">
+        <div className="site-container">
           <div className="flex flex-col items-center py-24 text-center">
             <PackageSearch size={40} aria-hidden className="text-[color:var(--text-3)]" />
             <p className="mt-4 text-base font-semibold text-[color:var(--text)]">{t('error.PACKAGE_NOT_FOUND')}</p>
@@ -136,7 +136,7 @@ export function StoreDetailPage({ id }: { id: string }) {
       )
     }
     return (
-      <div className="site-container pt-[72px]">
+      <div className="site-container">
         <div className="py-24">
           <Notice kind="error" action={<Button onClick={remote.retry}>{t('store.error.retry')}</Button>}>
             {t(errorKeyOf(remote.error))}
@@ -170,7 +170,7 @@ export function StoreDetailPage({ id }: { id: string }) {
   }
 
   return (
-    <div className="site-container pt-[72px]">
+    <div className="site-container pt-8">
       <div className="text-sm text-[color:var(--text-3)]">
         <Link to="/store" className="hover:text-[color:var(--text)]">
           {t('nav.store')}
